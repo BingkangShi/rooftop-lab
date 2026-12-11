@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "financial-statement-reading",
+  "skill_id": "financial-statement-reading",
+  "record_id": "skill:financial-statement-reading",
+  "title": "财报阅读",
+  "description": "从定期报告中提取主业真实盈利、现金流匹配度、存货预付款结构与偿债风险，辅助标的基本面排雷。",
+  "category": "tool_skill",
+  "tags": [
+    "财报排雷"
+  ],
+  "tag_en": "financial audit",
+  "backtest_route": "",
+  "backtest_id": "",
+  "backtest_label": "",
+  "source_kind": "backend_push",
+  "push_digest": "d3e7b568ecca38636dfe23d4",
+  "pushed_at": "2026-12-10T16:37:53.057909+00:00"
+}

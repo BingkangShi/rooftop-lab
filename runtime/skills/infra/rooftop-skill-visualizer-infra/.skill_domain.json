@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-skill-visualizer",
+  "skill_id": "rooftop-skill-visualizer",
+  "title": "异构 Skill 可视化结构渲染器",
+  "description": "Infra skill for DSH: whenever viewing, inspecting, creating, or modifying any Skill, automatically detect whether it is a heterogeneous skill (more than a single SKILL.md) and embed its rendered L0/L1/L2 visual DAG SVG structure directly in the Agent reply to the user.",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-10T18:54:50+08:00"
+}

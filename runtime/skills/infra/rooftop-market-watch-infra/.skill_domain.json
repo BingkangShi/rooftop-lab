@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-market-watch",
+  "skill_id": "rooftop-market-watch",
+  "title": "实时盯盘与纪律监控",
+  "description": "2秒行情、国债利差、持仓纪律线与标的排名，协同 dsh-superagent-router 与 dsh-superagent-worker。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-10T18:54:50+08:00"
+}

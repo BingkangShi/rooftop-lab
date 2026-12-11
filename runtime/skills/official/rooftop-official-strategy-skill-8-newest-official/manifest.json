@@ -1,0 +1,19 @@
+{
+  "name": "rooftop-official-strategy-skill-8-newest",
+  "skill_id": "rooftop_official_strategy_skill_8_newest",
+  "strategy_id": "rooftop_official_strategy_skill_8_newest",
+  "title": "天台官方推荐策略skill-8-newest",
+  "base_skill_name": "rooftop-official-strategy-skill-8-original",
+  "base_strategy_id": "rooftop_official_strategy_skill_8_original",
+  "version_tag": "20261211_0300",
+  "is_versioned_snapshot": true,
+  "is_daily_update": true,
+  "variant": "newest",
+  "creator_id": "official_fundamental",
+  "creator_name": "天台官方投研",
+  "method_id": "official_strategy_8",
+  "paradigm": "heterogeneous_skill",
+  "skill_category": "strategy_skill",
+  "operators_file": "operators/strategy_operators.py",
+  "updated_at": ""
+}

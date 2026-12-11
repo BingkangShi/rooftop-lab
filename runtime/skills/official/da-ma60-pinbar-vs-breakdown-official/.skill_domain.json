@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "da-ma60-pinbar-vs-breakdown",
+  "skill_id": "da-ma60-pinbar-vs-breakdown",
+  "record_id": "skill:da-ma60-pinbar-vs-breakdown",
+  "title": "均线结构·单针探底插针 vs 反抽不过有效跌破鉴别 Skill",
+  "description": "围绕60日均线支撑带量化长下影单针探底回抽韧性与缩量反抽受阻再下破结构，区分假跌破洗盘与趋势破位风险。",
+  "category": "data_analysis_skill",
+  "tags": [
+    "量价诊断"
+  ],
+  "tag_en": "price-volume",
+  "backtest_route": "dataskillbt",
+  "backtest_id": "da-ma60-pinbar-vs-breakdown",
+  "backtest_label": "前往「数据处理skill测试」",
+  "source_kind": "backend_push",
+  "push_digest": "93f09eba9b73070c56be547f",
+  "pushed_at": "2026-12-10T16:37:53.057909+00:00"
+}

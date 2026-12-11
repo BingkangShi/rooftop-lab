@@ -1,0 +1,30 @@
+{
+  "id": "finance-library",
+  "name": "财经资料库",
+  "sidebar_view": "reports",
+  "sidebar_section": "main",
+  "sidebar_order": 40,
+  "order": 40,
+  "title": "财经资料库 · 全文散点图谱、精确与向量语义检索、研报库与视频图文证据",
+  "thread_workers": 6,
+  "process_offload": false,
+  "sub_units": [
+    { "id": "finance_library", "name": "财经资料散点图谱与全文阅读", "mode": "thread", "workers": 3 },
+    { "id": "semantic_search", "name": "精确与向量语义检索引擎", "mode": "thread", "workers": 2 },
+    { "id": "video_evidence", "name": "视频图文解析与创作者证据", "mode": "thread", "workers": 1 }
+  ],
+  "owned_routes": [
+    "GET /api/finance-library",
+    "GET /api/finance-library/<id>",
+    "GET /api/reports/library",
+    "GET /api/search",
+    "GET /api/search/status",
+    "GET /api/research/context",
+    "GET /api/video-articles/jobs/<id>",
+    "POST /api/finance-library/sync",
+    "POST /api/reports/refresh",
+    "POST /api/search/reindex",
+    "POST /api/video-articles/jobs",
+    "POST /api/tools/finance-library"
+  ]
+}

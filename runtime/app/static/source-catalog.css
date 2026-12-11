@@ -1,0 +1,19 @@
+.source-catalog .panel-head{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.source-catalog .source-category-button,.source-catalog .source-card-heading a,.source-catalog .source-card-heading strong,.source-catalog .source-content-tags span,.source-catalog .source-subscription,.source-catalog .source-catalog-card p,.source-catalog .source-catalog-card footer,.source-catalog .source-category-heading p{color:var(--text)}
+.source-catalog .source-category-button[aria-pressed=true],.source-catalog .source-subscription.is-selected{background:var(--panel-2);color:var(--text);border-color:var(--accent)}
+.source-catalog .source-category-button:focus-visible{outline-color:var(--accent)}
+.source-market-card{padding:20px;gap:14px;background:var(--panel)}
+.source-market-card .source-card-heading a,.source-market-card .source-card-heading strong{font-size:16px}
+.source-catalog .source-latency{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;padding:14px 0 0;color:var(--text)}
+.source-catalog .source-latency strong{font-size:24px;font-variant-numeric:tabular-nums;font-weight:650}
+.source-catalog .source-market-card footer{display:flex;flex-direction:row;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;font-size:12px;line-height:1.6}
+.source-market-card time{font-variant-numeric:tabular-nums}
+.source-latency-state{color:var(--text)}
+.event-pipeline-panel .sync-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.event-pipeline-panel .sync-toolbar button{white-space:normal;height:auto;min-height:40px;line-height:1.5}
+.event-pipeline-panel .event-topic-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-top:14px}
+.event-topic-link{display:flex;flex-direction:column;gap:8px;text-align:left;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--text);font:inherit;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.event-topic-link strong{font-size:16px}.event-topic-link span{font-size:12px;line-height:1.6}
+.event-topic-link:hover{border-color:var(--accent)}.event-topic-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.source-latency-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.source-latency-actions .secondary-button{white-space:normal;min-height:36px}

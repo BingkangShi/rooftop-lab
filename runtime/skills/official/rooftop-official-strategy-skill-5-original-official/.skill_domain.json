@@ -1,0 +1,18 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "rooftop-official-strategy-skill-5-original",
+  "skill_id": "rooftop_official_strategy_skill_5_original",
+  "title": "天台官方推荐策略skill-5-original",
+  "description": "每期根据已正式披露的公司季报，先检查真实利润、存货现金流和估值高低；再结合历史相似市场风格，自动调整“红利防守”与“科技进攻”规则的权重比例，在避开财务造假与爆雷股的同时捕捉绩优股。",
+  "category": "strategy_skill",
+  "tags": [],
+  "tag_en": "",
+  "backtest_route": "models",
+  "backtest_id": "rooftop_official_strategy_skill_5_original",
+  "backtest_label": "前往「策略回测」",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-05T14:48:33+08:00"
+}

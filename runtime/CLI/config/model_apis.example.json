@@ -1,0 +1,35 @@
+[
+  {
+    "model": "gpt-6-astra",
+    "base_url": "https://api.openai.com/v1",
+    "api_key": "<your API KEY>",
+    "api_style": "responses",
+    "stream": false,
+    "tasks": ["chart_verify"],
+    "rpm": null,
+    "tpm": null,
+    "setup_note": "中英文图表理解与核对；填写支持图片输入的 Responses 接口。"
+  },
+  {
+    "model": "qwen3-asr-flash-filetrans",
+    "base_url": "https://<your WorkspaceId>.cn-beijing.maas.aliyuncs.com/api/v1",
+    "api_key": "<your API KEY>",
+    "api_style": "dashscope_asr_async",
+    "stream": false,
+    "tasks": ["audio_transcribe"],
+    "rpm": 100,
+    "tpm": null,
+    "setup_note": "逐句转写及原生时间戳；需接入 DashScope 异步任务和临时音频 URL，当前不要加入运行路由。"
+  },
+  {
+    "model": "qwen3.8-omni-flash",
+    "base_url": "https://<your WorkspaceId>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "api_key": "<your API KEY>",
+    "api_style": "responses",
+    "stream": false,
+    "tasks": ["audio_understand", "video_understand"],
+    "rpm": 30000,
+    "tpm": 2000000,
+    "setup_note": "北京地域基础档限额；使用非流式 Responses。音频可传 Base64；直接视频理解需要可访问的视频 URL。"
+  }
+]

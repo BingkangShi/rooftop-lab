@@ -1,0 +1,18 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "rooftop-official-strategy-skill-3-original",
+  "skill_id": "rooftop_official_strategy_skill_3_original",
+  "title": "天台官方推荐策略skill-3-original",
+  "description": "把复杂的宏观投资拆成“先看大环境 → 再选大类资产 → 最后按固定公式算买卖点”三步走。所有买卖阈值都固化为清晰的数学规则，不靠临时主观拍脑袋，对高确定性机会重点加码。",
+  "category": "strategy_skill",
+  "tags": [],
+  "tag_en": "",
+  "backtest_route": "models",
+  "backtest_id": "rooftop_official_strategy_skill_3_original",
+  "backtest_label": "前往「策略回测」",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-05T14:48:33+08:00"
+}

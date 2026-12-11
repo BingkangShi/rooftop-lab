@@ -1,0 +1,12 @@
+{
+  "skill_id": "da-chip-divergence-nonparam",
+  "title": "筹码振幅收敛与量价背离非参数检验 Skill",
+  "category": "data_analysis_skill",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "subskills": [
+    "subskills/L1_01_Module1.md",
+    "subskills/L1_02_Module2.md"
+  ],
+  "has_generated_code": true
+}

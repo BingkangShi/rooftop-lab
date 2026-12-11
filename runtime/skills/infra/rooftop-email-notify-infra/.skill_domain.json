@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-email-notify",
+  "skill_id": "rooftop-email-notify",
+  "title": "邮件通知与盯盘简报",
+  "description": "SMTP检查、异动提醒与盯盘简报发送，协同 dsh-superagent-router 与 dsh-superagent-worker。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-10T18:54:50+08:00"
+}

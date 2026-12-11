@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "name": "rooftop-lab",
+  "displayName": {
+    "zh": "RoofTop Lab",
+    "en": "RoofTop Lab"
+  },
+  "description": {
+    "zh": "量化因子与策略挖掘回测、因果事件图谱推演、财经证据资料库及数据后端 LLM 模型供给原生 DSH 插件（支持 Windows 与 macOS）。",
+    "en": "Native DSH bundle for quantitative factor & strategy backtesting, causal event graph forecasting, financial evidence library, and Data Backend LLM provider (Windows & macOS)."
+  },
+  "category": "tools",
+  "tags": [
+    "dsh-plugin",
+    "quant",
+    "backtest",
+    "event-forecast",
+    "finance",
+    "llm-provider",
+    "skills"
+  ],
+  "author": "RoofTop Lab Team",
+  "license": "MIT",
+  "repository": "https://github.com/BingkangShi/rooftop-lab",
+  "tarball": "https://github.com/BingkangShi/rooftop-lab/releases/latest/download/rooftop-lab-latest.tgz",
+  "engines": {
+    "dsh": ">=0.2.0-0",
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "platforms": [
+    "win32",
+    "darwin"
+  ]
+}

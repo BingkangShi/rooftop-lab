@@ -1,0 +1,35 @@
+# Smithery universal MCP marketplace manifest (https://smithery.ai)
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      dataBackendUrl:
+        type: string
+        default: "http://127.0.0.1:8770"
+        description: "RoofTop Lab Data Backend endpoint URL (passed to the Python research sidecar as ROOFTOP_DATA_BACKEND_URL)."
+      sidecarPort:
+        type: integer
+        default: 18765
+        minimum: 1024
+        maximum: 65535
+        description: "Preferred loopback HTTP port for the local RoofTop Lab Python research sidecar."
+      pythonPath:
+        type: string
+        description: "Optional Python 3.10+ executable path override (auto-detected on Windows, macOS, and Linux when omitted)."
+    required: []
+  commandFunction:
+    |-
+    (config) => ({
+      command: 'node',
+      args: ['mcp/rooftop-lab-mcp.mjs'],
+      env: {
+        ROOFTOP_DATA_BACKEND_URL: config.dataBackendUrl || 'http://127.0.0.1:8770',
+        ARGUS_REMOTE_BACKEND_URL: config.dataBackendUrl || 'http://127.0.0.1:8770',
+        ROOFTOP_SIDECAR_PORT: String(config.sidecarPort || 18765),
+        ...(config.pythonPath ? { ROOFTOP_PYTHON_PATH: config.pythonPath } : {})
+      }
+    })
+  exampleConfig:
+    dataBackendUrl: "http://127.0.0.1:8770"
+    sidecarPort: 18765

@@ -1,0 +1,12 @@
+{
+  "skill_id": "da-cross-asset-tail-contagion",
+  "title": "跨资产领滞相关性与尾部极端风险传染分析 Skill",
+  "category": "data_analysis_skill",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "subskills": [
+    "subskills/L1_01_Module1.md",
+    "subskills/L1_02_Module2.md"
+  ],
+  "has_generated_code": true
+}

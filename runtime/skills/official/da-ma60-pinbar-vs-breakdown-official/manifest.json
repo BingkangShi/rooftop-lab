@@ -1,0 +1,12 @@
+{
+  "skill_id": "da-ma60-pinbar-vs-breakdown",
+  "title": "均线结构·单针探底插针 vs 反抽不过有效跌破鉴别 Skill",
+  "category": "data_analysis_skill",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "subskills": [
+    "subskills/L1_01_Module1.md",
+    "subskills/L1_02_Module2.md"
+  ],
+  "has_generated_code": true
+}

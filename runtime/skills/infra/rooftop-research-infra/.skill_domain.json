@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-research",
+  "skill_id": "rooftop-research",
+  "title": "新闻检索与事件推演",
+  "description": "查询本机财经证据、信源延迟、模型路由状态并执行事件图推演与历史案例回放。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-10T18:54:50+08:00"
+}

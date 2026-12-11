@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "da-three-band-cost-overheat",
+  "skill_id": "da-three-band-cost-overheat",
+  "record_id": "skill:da-three-band-cost-overheat",
+  "title": "成本通道·三段式成本通道偏离与过热反噬冲击诊断 Skill",
+  "description": "基于长期滚动均价与波动通道构建底仓安全带、顺势扩张带与极端偏离过热带三段式诊断序列，识别高位过热反噬拐点。",
+  "category": "data_analysis_skill",
+  "tags": [
+    "量价诊断"
+  ],
+  "tag_en": "price-volume",
+  "backtest_route": "dataskillbt",
+  "backtest_id": "da-three-band-cost-overheat",
+  "backtest_label": "前往「数据处理skill测试」",
+  "source_kind": "backend_push",
+  "push_digest": "369d6c7253926db8ea4e947f",
+  "pushed_at": "2026-12-10T16:37:53.057909+00:00"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "da-ma60-pinbar-vs-breakdown",
+  "skill_id": "da-ma60-pinbar-vs-breakdown",
+  "title": "均线结构·单针探底插针 vs 反抽不过有效跌破鉴别 Skill",
+  "description": "量化 MA60 关键支撑位附近的单针探底下影线吸收比率与跌破后 3 日反抽斜率/量能结构，统计鉴别“洗盘单针探底”与“反抽不过有效破位”。",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_data_analysis",
+  "creator_id": "official_quant",
+  "creator_name": "天台官方投研",
+  "version": "3.0.0",
+  "architecture": "L0 MA60支撑区定位 -> L1 下影线买盘吸收比 vs 跌破后3日反抽无力张力 -> L2 结构变盘显著性检验",
+  "analysis_category": "均线结构·关键均线真假破位鉴别",
+  "ground_truth_mode": "atr_inflection",
+  "ground_truth_label": "事后 T+H 窗口均线附近结构变盘（单针探底V反修复或有效破位加速 > 1.5× ATR）",
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
+}

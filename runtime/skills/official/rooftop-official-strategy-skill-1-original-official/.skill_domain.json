@@ -1,0 +1,18 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "rooftop-official-strategy-skill-1-original",
+  "skill_id": "rooftop_official_strategy_skill_1_original",
+  "title": "天台官方推荐策略skill-1-original",
+  "description": "每20个交易日自动对比当前市场环境与历史相似行情，哪条分析规则在类似行情下更准，就自动调高它的决策权重；同时根据利率、金价、油价和科技板块位置，把资金稳健分配到黄金、科技ETF和国债现金中。",
+  "category": "strategy_skill",
+  "tags": [],
+  "tag_en": "",
+  "backtest_route": "models",
+  "backtest_id": "rooftop_official_strategy_skill_1_original",
+  "backtest_label": "前往「策略回测」",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-05T14:48:33+08:00"
+}

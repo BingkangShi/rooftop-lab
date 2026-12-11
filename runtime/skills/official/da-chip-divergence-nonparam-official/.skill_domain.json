@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "da-chip-divergence-nonparam",
+  "skill_id": "da-chip-divergence-nonparam",
+  "record_id": "skill:da-chip-divergence-nonparam",
+  "title": "筹码振幅收敛与量价背离非参数检验 Skill",
+  "description": "结合日内真实波幅收敛度与滚动Spearman秩相关量价背离非参数统计量，识别筹码沉淀后的变盘突破或高位派发。",
+  "category": "data_analysis_skill",
+  "tags": [
+    "量价诊断"
+  ],
+  "tag_en": "price-volume",
+  "backtest_route": "dataskillbt",
+  "backtest_id": "da-chip-divergence-nonparam",
+  "backtest_label": "前往「数据处理skill测试」",
+  "source_kind": "backend_push",
+  "push_digest": "04e9eb1029857843ba88a3f3",
+  "pushed_at": "2026-12-10T16:37:53.057909+00:00"
+}

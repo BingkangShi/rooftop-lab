@@ -1,0 +1,255 @@
+/* Event Graph Forecast & Multi-Role Simulation — Dual-Theme (Light & Dark) Institutional Stylesheet */
+:root, :root[data-theme="light"] {
+  --eg-c-gold:#b45309;
+  --eg-c-red:#dc2626;
+  --eg-c-blue:#0369a1;
+  --eg-c-green:#047857;
+  --eg-c-orange:#c2410c;
+  --eg-c-purple:#4f46e5;
+  --eg-c-pink:#be185d;
+  --eg-c-slate:#475569;
+  --eg-fan-fill:rgba(2,132,199,.08);
+  --eg-sell-fill:rgba(5,150,105,.1);
+  --eg-sell-stroke:rgba(5,150,105,.45);
+  --eg-src-fill:#64748b;
+  --eg-src-stroke:#334155;
+}
+:root[data-theme="dark"] {
+  --eg-c-gold:#fbbf24;
+  --eg-c-red:#f87171;
+  --eg-c-blue:#38bdf8;
+  --eg-c-green:#34d399;
+  --eg-c-orange:#fb923c;
+  --eg-c-purple:#a78bfa;
+  --eg-c-pink:#f472b6;
+  --eg-c-slate:#94a3b8;
+  --eg-fan-fill:rgba(56,189,248,.1);
+  --eg-sell-fill:rgba(16,185,129,.14);
+  --eg-sell-stroke:rgba(52,211,153,.45);
+  --eg-src-fill:#94a3b8;
+  --eg-src-stroke:#cbd5e1;
+}
+
+.event-pipeline-panel p,.event-pipeline-panel button,.event-pipeline-panel summary {font-size:13px;line-height:1.65}
+.event-pipeline-panel table,#syncCoverageResult table {min-width:580px;font-size:13px;line-height:1.6}
+.event-pipeline-panel th,.event-pipeline-panel td,#syncCoverageResult th,#syncCoverageResult td {font-size:13px;color:var(--text);padding:11px 10px;vertical-align:top}
+
+/* 1. Main Event Graph Panel Header & Topic Picker */
+#graphsView .graph-panel {display:flex;flex-direction:column;gap:16px;padding:22px 24px;background:var(--panel);color:var(--text)}
+#graphsView .graph-panel>.panel-head {display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+#graphsView .eg-brand-head .eyebrow {margin:0 0 4px}
+#graphsView .eg-brand-head h2 {margin:0;font-size:21px;font-weight:700;color:var(--text)!important;letter-spacing:-.01em}
+#graphsView .eg-toolbar-right {display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px}
+#graphsView .eg-select-label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:var(--muted)}
+#graphsView .eg-select-label select {min-width:360px;max-width:min(560px,78vw);font-size:13.5px;font-weight:650;border-color:var(--accent)!important;box-shadow:0 0 0 2px var(--accent-soft)}
+
+/* 2. Executive KPI Strip (#graphContext) */
+#graphContext {display:flex;flex-direction:column;gap:12px}
+#graphsView .eg-kpi-strip {display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+#graphsView .eg-pill {display:inline-flex;align-items:center;padding:5px 13px;border-radius:999px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
+#graphsView .eg-pill-mode {background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent)}
+#graphsView .eg-pill-war,#graphsView .eg-pill-iran {background:var(--danger-soft);color:var(--red);border:1px solid var(--red)}
+#graphsView .eg-pill-yemen {background:var(--warning-soft);color:var(--amber);border:1px solid var(--amber)}
+#graphsView .eg-pill-ru {background:var(--accent-soft);color:var(--cyan);border:1px solid var(--cyan)}
+#graphsView .eg-pill-count {background:var(--green-dim);color:var(--green);border:1px solid var(--green)}
+#graphsView .eg-kpi-meta {display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:999px;background:var(--panel-2);border:1px solid var(--line);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#graphsView .eg-kpi-meta strong {color:var(--text);font-weight:650}
+
+/* 3. Event Graph Workspace: Curved-Arrow SVG Canvas + Node Dossier Inspector */
+#graphsView .graph-workspace {display:grid;grid-template-columns:minmax(0,1fr) 375px;gap:18px;align-items:stretch;min-width:0}
+#graphsView .graph-canvas {position:relative;min-width:0;display:flex;flex-direction:column;height:680px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background-color:var(--panel-2);background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
+#graphsView .graph-controls {flex-shrink:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel);color:var(--muted);z-index:2}
+#graphsView .graph-controls>span {font-size:12px;line-height:1.5;color:var(--muted)}
+#graphsView .graph-controls .graph-active-title {font-size:12.5px;font-weight:750;color:var(--accent);padding:4px 10px;border-radius:6px;background:var(--accent-soft);border:1px solid var(--accent);flex:1 1 320px;line-height:1.35;overflow-wrap:anywhere}
+#graphsView .graph-zoom-buttons {display:flex;align-items:center;gap:6px}
+#graphsView .graph-controls label {display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);margin-right:6px;cursor:pointer}
+#graphsView .graph-controls input {width:auto}
+#graphsView .graph-controls button {min-width:32px;min-height:30px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--text);cursor:pointer;font-size:12.5px;font-weight:600;transition:background .14s ease,border-color .14s ease}
+#graphsView .graph-controls button:hover:not(:disabled) {background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+#graphsView .graph-controls button:disabled {opacity:.4;cursor:default}
+#graphsView .graph-controls output {min-width:48px;text-align:center;color:var(--text);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+#graphsView .graph-canvas svg {flex:1;min-height:0;height:auto;width:100%;display:block;touch-action:none;user-select:none;cursor:grab}
+#graphsView .graph-canvas svg.is-dragging,#graphsView .graph-canvas svg.is-dragging .graph-node {cursor:grabbing}
+#graphsView .graph-edge-group {cursor:pointer}
+#graphsView .graph-edge {fill:none;stroke:var(--muted);stroke-opacity:.62;stroke-width:1.9px;stroke-linecap:round;pointer-events:stroke;transition:stroke .15s ease,stroke-width .15s ease,stroke-opacity .15s ease}
+#graphsView .graph-arrow {fill:var(--muted);fill-opacity:.85;stroke:none;transition:fill .15s ease,fill-opacity .15s ease}
+#graphsView .graph-edge-group.highlighted .graph-edge,#graphsView .graph-edge-group:hover .graph-edge {stroke:var(--accent);stroke-opacity:1;stroke-width:2.8px}
+#graphsView .graph-edge-group.highlighted .graph-arrow,#graphsView .graph-edge-group:hover .graph-arrow {fill:var(--accent);fill-opacity:1}
+#graphsView .edge-label {font-size:10.5px;font-weight:600;fill:var(--muted);text-anchor:middle;paint-order:stroke;stroke:var(--panel-2);stroke-width:3.5px;stroke-linejoin:round;pointer-events:all;opacity:.92}
+#graphsView .graph-edge-group.highlighted .edge-label,#graphsView .graph-edge-group:hover .edge-label {fill:var(--accent);font-weight:700;opacity:1}
+#graphsView .hide-edge-labels .edge-label {display:none}
+#graphsView .graph-node {cursor:grab}
+#graphsView .graph-node circle {stroke:var(--panel);stroke-width:2.5px;filter:drop-shadow(0 2px 5px rgba(15,23,42,.18));transition:stroke .15s ease,stroke-width .15s ease,filter .15s ease}
+#graphsView .graph-node[data-node-type="source"] circle,#graphsView .graph-node[data-node-type="SOURCE"] circle,#graphsView .graph-node[data-node-type="claim"] circle {fill:var(--eg-src-fill)!important;stroke:var(--eg-src-stroke);stroke-width:2px;filter:none}
+#graphsView .graph-node:hover circle {stroke:var(--accent);stroke-width:3.2px}
+#graphsView .graph-node.selected circle,#graphsView .graph-node:focus-visible circle {stroke:var(--red);stroke-width:4px}
+#graphsView .graph-node text,#graphsView .graph-node text:last-child {font-size:12.5px;font-weight:700;fill:var(--text)!important;text-anchor:start;paint-order:stroke;stroke:var(--panel-2);stroke-width:3.8px;stroke-linejoin:round;letter-spacing:.01em}
+#graphsView .graph-node.selected text {fill:var(--accent)!important;font-weight:800}
+#graphsView .graph-controls button:focus-visible,#graphsView .event-graph-svg:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#graphsView .graph-legend {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 14px;border-top:1px solid var(--line);background:var(--panel);color:var(--text);font-size:12px;z-index:2}
+#graphsView .graph-legend span {display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--text)}
+#graphsView .graph-legend i {width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1.5px var(--line)}
+#graphsView .graph-tooltip {position:absolute;right:14px;top:58px;width:min(360px,84%);max-height:230px;overflow:auto;z-index:4;padding:12px 14px;background:var(--panel);border:1.5px solid var(--accent);border-radius:8px;box-shadow:var(--shadow);color:var(--text);overflow-wrap:anywhere;font-size:12.5px;line-height:1.58}
+#graphsView .graph-tooltip strong {display:block;font-size:13.5px;margin-bottom:4px;color:var(--text)}
+#graphsView .graph-tooltip div {font-size:11.5px;color:var(--accent);font-weight:700}
+#graphsView .graph-tooltip p {white-space:pre-wrap;margin:6px 0 0;color:var(--muted)}
+#graphsView .graph-tooltip[hidden] {display:none}
+
+/* 4. Right-Hand Node Dossier Inspector (#graphInspector) */
+#graphsView .graph-inspector {min-width:0;height:680px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);overflow-wrap:anywhere;font-size:13px;line-height:1.6}
+#graphsView .eg-inspector-Modes {display:flex;flex-direction:column;gap:6px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+#graphsView .eg-view-tabs {display:flex;flex-wrap:wrap;gap:6px}
+#graphsView .eg-view-tabs button {min-height:30px;padding:4px 10px;font-size:12px;border-radius:6px}
+#graphsView .eg-view-count {margin:0;font-size:11.5px;color:var(--muted)!important;font-variant-numeric:tabular-nums}
+#graphsView .eg-node-picker-label {display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:var(--muted)}
+#graphNodeSelect {display:block;width:100%;margin:0;font-size:12.5px}
+#graphsView .eg-node-dossier {display:flex;flex-direction:column;gap:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--text)}
+#graphsView .eg-dossier-badges {display:flex;flex-wrap:wrap;gap:6px}
+#graphsView .eg-type-tag,#graphsView .eg-fact-tag {display:inline-flex;align-items:center;padding:2px 8px;border-radius:5px;font-size:11.5px;font-weight:650;background:var(--panel-2);color:var(--text);border:1px solid var(--line)}
+#graphsView .eg-type-tag {background:var(--accent-soft);color:var(--accent);border-color:transparent}
+#graphsView .eg-prob-badge {padding:3px 9px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+#graphsView .eg-horizon-badge {padding:3px 9px;border-radius:999px;background:var(--panel-2);border:1px solid var(--line);color:var(--muted);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums}
+#graphsView .eg-node-dossier>h3 {margin:0;font-size:15px;font-weight:700;color:var(--text)!important;line-height:1.45}
+#graphsView .eg-dossier-section {padding:10px 12px;border-radius:7px;background:var(--panel-2);border:1px solid var(--line)}
+#graphsView .eg-dossier-section h4 {margin:0 0 6px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--accent)}
+#graphsView .eg-dossier-section p {margin:0;font-size:12.5px;line-height:1.62;color:var(--text)!important}
+#graphsView .eg-dossier-trigger {background:var(--warning-soft);border-color:var(--line);border-left:3px solid var(--amber)}
+#graphsView .eg-dossier-trigger h4 {color:var(--amber)}
+#graphsView .eg-dossier-invalid {background:var(--danger-soft);border-color:var(--line);border-left:3px solid var(--red)}
+#graphsView .eg-dossier-invalid h4,#graphsView .eg-dossier-invalid p {color:var(--red)!important}
+#graphsView .eg-dossier-impacts {display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.55}
+#graphsView .eg-dossier-impacts>div {padding:6px 8px;border-radius:5px;background:var(--panel);border:1px solid var(--line);color:var(--text)}
+#graphsView .eg-dossier-impacts strong {color:var(--accent)}
+#graphsView .graph-full-content {white-space:pre-wrap;max-height:220px;overflow:auto;font-size:12.5px;line-height:1.65;color:var(--text)!important}
+#graphsView .eg-dossier-meta {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0;padding-top:4px}
+#graphsView .eg-dossier-meta>div {padding:6px 8px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line)}
+#graphsView .eg-dossier-meta dt {font-size:10.5px;color:var(--muted)}
+#graphsView .eg-dossier-meta dd {margin:2px 0 0;font-size:11.5px;font-weight:600;color:var(--text)}
+#graphsView .eg-raw-props {font-size:11.5px;color:var(--muted)}
+#graphsView .eg-raw-props summary {cursor:pointer;font-weight:600;color:var(--accent)}
+#graphsView .eg-raw-props p {margin:6px 0 0;padding:8px;border-radius:6px;background:var(--panel-2);color:var(--text)!important;font-family:Consolas,monospace;font-size:11px;max-height:140px;overflow:auto}
+
+/* 5. Multi-Role Scenario Simulation Box (#graphSimulationBox / .eg-unified-simulation-box) */
+#graphsView .eg-unified-simulation-box {margin:14px 0;padding:18px 20px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:var(--text)}
+#graphsView .simulation-unified-box {display:flex;flex-direction:column;gap:12px;color:var(--text)}
+#graphsView .simulation-unified-head {display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#graphsView .sim-head-left {display:flex;flex-direction:column;gap:6px}
+#graphsView .simulation-unified-head h3 {margin:0;font-size:17px!important;font-weight:750!important;color:var(--text)!important;line-height:1.4}
+#graphsView .sim-roles-dropdown {margin:0}
+#graphsView .sim-roles-dropdown>summary {display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:7px;background:var(--panel);border:1px solid var(--line);color:var(--accent);font-size:12.5px;font-weight:700;cursor:pointer;user-select:none}
+#graphsView .sim-roles-dropdown>summary:hover {background:var(--accent-soft);border-color:var(--accent)}
+#graphsView .simulation-roles {display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+#graphsView .simulation-roles span {padding:6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--text);font-size:12px;line-height:1.5}
+#graphsView .simulation-roles span strong {color:var(--accent);font-weight:750}
+#graphsView .sim-head-right {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#graphsView .sim-custom-launcher {position:relative;margin:0}
+#graphsView .sim-custom-launcher>summary {list-style:none}
+#graphsView .sim-custom-launcher>summary::-webkit-details-marker {display:none}
+#graphsView .sim-custom-form {margin-top:10px;padding:14px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);min-width:340px}
+#graphsView .sim-custom-form label {font-size:12.5px;font-weight:650;color:var(--text)}
+#graphsView .sim-custom-form textarea {display:block;width:100%;box-sizing:border-box;padding:8px 10px;margin:6px 0 10px;font:inherit}
+#graphsView .simulation-status {display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-radius:9px;background:var(--panel);border:1px solid var(--line);color:var(--text);margin-top:4px}
+#graphsView .simulation-status strong {padding:4px 11px;border-radius:999px;background:var(--green-dim);color:var(--green);font-size:12.5px;font-weight:750}
+#graphsView .simulation-status span {font-size:12.5px;color:var(--muted);font-weight:600}
+#graphsView #simulationProjectGraph.is-active-topology {background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:750}
+#graphsView .simulation-report {margin:10px 0 4px;display:flex;flex-direction:column;gap:12px}
+#graphsView .simulation-summary-card {padding:16px 18px;border-radius:11px;background:var(--accent-soft);border:1px solid var(--accent);color:var(--text);font-size:13.5px;line-height:1.68;display:flex;flex-direction:column;gap:14px}
+#graphsView .sim-summary-head {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#graphsView .sim-summary-head strong {color:var(--accent);font-weight:800;font-size:15px;letter-spacing:.01em}
+#graphsView .sim-summary-target {padding:3px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+#graphsView .sim-summary-lead {margin:0;padding:10px 14px;border-radius:8px;background:var(--panel);border:1px solid var(--line);color:var(--text)!important;font-size:13px;line-height:1.65}
+#graphsView .sim-nested-points-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+#graphsView .sim-nested-point-card {padding:14px 16px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);display:flex;flex-direction:column;gap:8px;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+#graphsView .sim-point-head {display:flex;align-items:center;gap:9px}
+#graphsView .sim-point-index {display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;border-radius:6px;background:var(--accent);color:var(--accent-ink,#fff);font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;flex-shrink:0}
+#graphsView .sim-point-head h5 {margin:0;font-size:14px;font-weight:750;color:var(--text)!important;line-height:1.4}
+#graphsView .sim-point-submeta {margin:0;padding:4px 8px;border-radius:5px;background:var(--panel-2);border:1px solid var(--line);font-size:11.5px!important;line-height:1.5!important;color:var(--muted)!important}
+#graphsView .sim-point-body {margin:0;font-size:13px!important;line-height:1.68!important;color:var(--text)!important;flex:1}
+#graphsView .simulation-refs {margin:2px 0 0;padding-top:6px;border-top:1px dashed var(--line);font-size:11.5px!important;color:var(--muted)!important}
+#graphsView .simulation-refs a {color:var(--accent);text-decoration:none;font-weight:650}
+#graphsView .simulation-refs a:hover {text-decoration:underline}
+#graphsView .sim-turns-details {margin-top:8px;padding:12px 16px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+#graphsView .sim-turns-details>summary {cursor:pointer;font-weight:750;font-size:13.5px;color:var(--accent);user-select:none}
+#graphsView .simulation-turns {display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:12px 0 4px}
+#graphsView .simulation-turns article {padding:14px 16px;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);color:var(--text);display:flex;flex-direction:column;gap:8px}
+#graphsView .simulation-turns article h4 {margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--text)!important}
+#graphsView .simulation-turns article p {margin:0;font-size:12.5px;line-height:1.6;color:var(--text)!important}
+#graphsView .sim-stance-badge {padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--panel);border:1px solid var(--line);color:var(--text)}
+#graphsView .sim-stance-bullish {background:var(--danger-soft);color:var(--red);border-color:transparent}
+#graphsView .sim-stance-bearish {background:var(--green-dim);color:var(--green);border-color:transparent}
+#graphsView .sim-stance-conditional {background:var(--accent-soft);color:var(--accent);border-color:transparent}
+#graphsView .sim-turn-inv {color:var(--amber)!important;font-weight:600}
+#graphsView .sim-turn-gaps {color:var(--muted)!important;font-size:12px}
+
+/* 6. Stage Direction & Time-Price Multi-Scenario Forecast Curves (.eg-price-curve-panel) */
+#graphsView .eg-price-curve-panel {margin:12px 0;padding:18px 20px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);box-shadow:var(--shadow)}
+#graphsView .eg-pc-header {display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#graphsView .eg-pc-kicker {display:block;margin:0 0 4px;font-size:11.5px;font-weight:800;letter-spacing:.06em;color:var(--accent);text-transform:uppercase}
+#graphsView .eg-pc-header h3 {margin:0;font-size:18px!important;font-weight:800!important;color:var(--text)!important;line-height:1.4}
+#graphsView .eg-pc-subtitle {margin:6px 0 0;font-size:13px!important;color:var(--muted)!important;line-height:1.55}
+#graphsView .eg-price-curve-accordion {display:flex;flex-direction:column;gap:12px}
+#graphsView .eg-price-curve-item {border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);overflow:hidden;transition:border-color .15s ease,box-shadow .15s ease}
+#graphsView .eg-price-curve-item[open] {border-color:var(--accent);box-shadow:var(--shadow)}
+#graphsView .eg-price-curve-summary {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 16px;cursor:pointer;background:var(--panel);color:var(--text);list-style:none;user-select:none;transition:background .15s ease}
+#graphsView .eg-price-curve-summary::-webkit-details-marker {display:none}
+#graphsView .eg-price-curve-summary:hover,#graphsView .eg-price-curve-item[open]>.eg-price-curve-summary {background:var(--accent-soft)}
+#graphsView .eg-pcs-left {display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+#graphsView .eg-pcs-index {padding:3px 9px;border-radius:6px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;flex-shrink:0}
+#graphsView .eg-pcs-title {font-size:15.5px!important;font-weight:800!important;color:var(--text)!important;line-height:1.4}
+#graphsView .eg-pcs-stage {padding:3px 10px;border-radius:999px;font-size:12px;font-weight:750;flex-shrink:0}
+#graphsView .eg-pcs-stage.is-up {background:var(--danger-soft);color:var(--red)}
+#graphsView .eg-pcs-stage.is-down {background:var(--green-dim);color:var(--green)}
+#graphsView .eg-pcs-stage.is-flat {background:var(--warning-soft);color:var(--amber)}
+#graphsView .eg-pcs-right {display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+#graphsView .eg-pcs-right b {color:var(--text);font-weight:800}
+#graphsView .eg-pcs-right b.is-gold {color:var(--eg-c-gold)!important}
+#graphsView .eg-pcs-right b.is-emerald {color:var(--eg-c-green)!important}
+#graphsView .eg-pcs-right b.is-red {color:var(--eg-c-red)!important}
+#graphsView .eg-pcs-toggle-hint {font-style:normal;font-size:12px;color:var(--accent)!important;font-weight:750}
+#graphsView .eg-price-pane {display:block;padding:14px 16px 16px;border-top:1px solid var(--line);background:var(--panel)}
+#graphsView .eg-pc-kpi-row {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}
+#graphsView .eg-pc-kpi {padding:11px 14px;border-radius:8px;background:var(--panel-2);border:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+#graphsView .eg-pc-kpi span {font-size:12px;color:var(--muted)!important;font-weight:650}
+#graphsView .eg-pc-kpi strong {font-size:19px;font-weight:800;color:var(--text)!important;font-variant-numeric:tabular-nums}
+#graphsView .eg-pc-kpi strong.is-gold {color:var(--eg-c-gold)!important}
+#graphsView .eg-pc-kpi strong.is-red {color:var(--eg-c-red)!important}
+#graphsView .eg-pc-kpi strong.is-emerald {color:var(--eg-c-green)!important}
+#graphsView .eg-pc-kpi small {font-size:11.5px;color:var(--muted)!important}
+#graphsView .eg-pc-svg-wrap {width:100%;overflow-x:auto;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:12px 14px}
+#graphsView .eg-pc-chart-head {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:0 4px 10px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+#graphsView .eg-pc-chart-title {display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+#graphsView .eg-pc-chart-title strong {font-size:15px!important;font-weight:800!important;color:var(--text)!important}
+#graphsView .eg-pc-chart-title span {font-size:12px;font-weight:650;color:var(--muted)}
+#graphsView .eg-pc-chart-legend {display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+#graphsView .eg-pc-legend-item {display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text)}
+#graphsView .eg-pc-legend-item.is-exp {font-weight:750}
+#graphsView .eg-pc-legend-item i {width:10px;height:10px;border-radius:50%;display:inline-block;flex-shrink:0}
+#graphsView .eg-pc-legend-item b {font-weight:750;color:var(--text)}
+#graphsView .eg-pc-legend-item span {color:var(--muted)}
+#graphsView .eg-pc-legend-item em {font-style:normal;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+#graphsView .eg-pc-svg {width:100%;min-width:860px;height:auto;display:block;font-family:inherit}
+#graphsView .eg-pc-grid {stroke:var(--line);stroke-width:1;stroke-dasharray:3 3}
+#graphsView .eg-pc-vgrid {stroke:var(--line);stroke-width:1}
+#graphsView .eg-pc-vgrid.is-now {stroke:var(--eg-c-gold);stroke-width:1.6;stroke-dasharray:4 4}
+#graphsView .eg-pc-tick-stem {stroke:var(--line);stroke-width:1;stroke-dasharray:2 2;opacity:.75}
+#graphsView .eg-pc-tick-stem.is-now {stroke:var(--eg-c-gold);stroke-width:1.3;stroke-dasharray:none;opacity:.9}
+#graphsView .eg-pc-axis-txt {fill:var(--muted)!important;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:var(--panel);stroke-width:2.5px;stroke-linejoin:round}
+#graphsView .eg-pc-axis-txt.is-now {fill:var(--eg-c-gold)!important;font-weight:800}
+#graphsView .eg-pc-stage-txt {fill:var(--text)!important;opacity:.88;font-size:11px;font-weight:650;paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+#graphsView .eg-pc-stage-txt.is-now {fill:var(--eg-c-gold)!important;opacity:1;font-weight:800}
+#graphsView .eg-pc-fan {fill:var(--eg-fan-fill);stroke:none}
+#graphsView .eg-pc-sell-band {fill:var(--eg-sell-fill);stroke:var(--eg-sell-stroke);stroke-width:1.2;stroke-dasharray:4 3}
+#graphsView .eg-pc-band-txt {fill:var(--eg-c-green)!important;font-size:11.5px;font-weight:750;paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+#graphsView .eg-pc-msrp {stroke:var(--muted);stroke-width:1.4;stroke-dasharray:6 4}
+#graphsView .eg-pc-msrp-txt {fill:var(--text)!important;font-size:11.5px;font-weight:700;paint-order:stroke;stroke:var(--panel);stroke-width:3.5px;stroke-linejoin:round}
+#graphsView .eg-pc-now-line {stroke:var(--eg-c-gold);stroke-width:1.8;stroke-dasharray:5 4}
+#graphsView .eg-pc-now-pill {fill:var(--warning-soft);stroke:var(--eg-c-gold);stroke-width:1.2}
+#graphsView .eg-pc-now-txt {fill:var(--eg-c-gold)!important;font-size:11px;font-weight:800}
+#graphsView .eg-pc-series {cursor:pointer;transition:opacity .15s ease}
+#graphsView .eg-pc-path-hist {fill:none;stroke-width:2.5;stroke-linecap:round}
+#graphsView .eg-pc-path-fore {fill:none;stroke-width:2.4;stroke-dasharray:6 3;stroke-linecap:round}
+#graphsView .eg-pc-path-hist.is-exp,#graphsView .eg-pc-path-fore.is-exp {stroke-width:3.8;stroke-dasharray:none}
+#graphsView .eg-pc-end-label {font-size:11.5px;font-weight:750;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:var(--panel);stroke-width:3.5px;stroke-linejoin:round}
+#graphsView .eg-pc-end-label.is-exp {font-size:12px;font-weight:800}
+
+@media(max-width:1180px){#graphsView .graph-workspace{grid-template-columns:minmax(0,1fr)}#graphsView .graph-inspector{height:auto;max-height:460px}#graphsView .eg-select-label select{min-width:240px}}

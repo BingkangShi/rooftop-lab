@@ -1,0 +1,13 @@
+{
+  "name": "rooftop-lab",
+  "displayName": "RoofTop Lab",
+  "version": "0.6.0",
+  "author": "RoofTop Lab Team",
+  "description": "量化因子与策略挖掘回测、因果事件图谱情景推演、财经资料库证据核验与四视图可视化投研工作台。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 RoofTop Lab 总览面板，查看当前核心指数行情与实盘盯盘策略状态",
+    "检索因子与策略市场中的经典量化策略，并查看 rooftop-lab-tutorial 异构 Skill 结构图",
+    "调阅最新因果事件预测图谱，并在财经资料库中检索相关研报与公告证据"
+  ]
+}

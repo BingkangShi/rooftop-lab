@@ -1,0 +1,613 @@
+/* Strategy Reference Library — Top Search/Filters + Middle Scatter Atlas + Bottom Multi-Role Conclusion Cards */
+#strategyrefsView {
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+#strategyrefsView p,
+#strategyrefsView label,
+#strategyrefsView summary {
+  color: var(--text);
+  opacity: 1;
+}
+
+.sr-atlas-panel {
+  padding: 0 !important;
+  overflow: hidden;
+}
+.sr-atlas-heading {
+  padding: 20px 22px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sr-atlas-heading h2 {
+  font-size: 18px !important;
+  font-weight: 700;
+  margin: 2px 0 0;
+  color: var(--text);
+}
+.sr-atlas-heading p {
+  font-size: 13px;
+  color: var(--muted) !important;
+  margin: 6px 0 0;
+}
+.sr-search-form {
+  padding: 14px 22px 12px;
+}
+.sr-cluster-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Middle: Interactive Strategy Scatter Plot Stage */
+.sr-scatter-stage {
+  position: relative;
+  width: 100%;
+  height: 520px;
+  min-height: 460px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background-color: var(--panel);
+  background-image: radial-gradient(ellipse at 50% 48%, rgba(37, 99, 235, 0.05) 0%, transparent 72%);
+  overflow: hidden;
+}
+:root[data-theme="dark"] .sr-scatter-stage {
+  background-color: #07111a;
+  background-image: radial-gradient(ellipse at 50% 48%, rgba(56, 189, 248, 0.08) 0%, rgba(15, 23, 42, 0.35) 60%, transparent 85%);
+}
+.sr-scatter-canvas {
+  width: 100%;
+  height: 100%;
+}
+#srScatterSvg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+#srScatterSvg.is-panning {
+  cursor: grabbing;
+}
+.sr-scatter-hint {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500 !important;
+}
+.sr-scatter-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 0.18s ease;
+}
+.sr-scatter-node.is-muted {
+  opacity: 0.2;
+  pointer-events: none;
+}
+.sr-scatter-node:hover .sr-node-dot,
+.sr-scatter-node:focus .sr-node-dot,
+.sr-scatter-node.is-selected .sr-node-dot {
+  stroke: var(--text);
+  stroke-width: 2.6px;
+}
+.sr-node-label {
+  fill: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+:root[data-theme="dark"] .sr-node-label {
+  stroke: #07111a;
+}
+.sr-scatter-node.is-selected .sr-node-label {
+  fill: var(--accent);
+  font-weight: 800;
+  font-size: 12px;
+}
+.sr-cluster-anchor {
+  cursor: pointer;
+  outline: none;
+}
+.sr-cluster-anchor:hover rect {
+  stroke-width: 2.2px;
+}
+.sr-scatter-tip {
+  left: 18px !important;
+  bottom: 18px !important;
+  max-width: 480px;
+}
+
+/* Bottom: Selected & Filtered Strategy Cards (modeled after Event Simulation .simulation-summary-card) */
+.sr-selected-section {
+  padding: 20px 22px 24px;
+  background: var(--panel);
+}
+.sr-selected-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.sr-selected-header h3 {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sr-filtered-pills {
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sr-cards-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+#strategyrefsView .simulation-summary-card {
+  padding: 18px 20px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.68;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#strategyrefsView .simulation-summary-card.is-primary-selected {
+  box-shadow: 0 4px 18px rgba(37, 99, 235, 0.12);
+}
+#strategyrefsView .sim-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sr-sim-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+#strategyrefsView .sim-summary-head strong {
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 15.5px;
+  letter-spacing: 0.01em;
+}
+.sr-sim-head-badges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#strategyrefsView .sim-summary-target {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sr-relpath-inline {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+#strategyrefsView .sim-summary-lead {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text) !important;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+#strategyrefsView .sim-nested-points-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#strategyrefsView .sim-nested-point-card {
+  padding: 14px 16px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+#strategyrefsView .sim-point-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#strategyrefsView .sim-point-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+#strategyrefsView .sim-point-head h5 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--text) !important;
+  line-height: 1.4;
+}
+#strategyrefsView .sim-point-submeta {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+  color: var(--muted) !important;
+}
+#strategyrefsView .sim-point-body {
+  margin: 0;
+  font-size: 13px !important;
+  line-height: 1.68 !important;
+  color: var(--text) !important;
+  flex: 1;
+}
+#strategyrefsView .simulation-refs {
+  margin: 2px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 12.5px !important;
+  color: var(--muted) !important;
+}
+.sr-sim-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.sr-sim-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sr-more-filtered-details {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.sr-more-filtered-details > summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Auto-Watch Bar & Inline Config Drawer in Strategy Reference Library */
+.sr-watch-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 22px 12px;
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: var(--panel-2);
+  border: 1px solid rgba(49, 214, 160, 0.38);
+}
+.sr-watch-bar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.sr-watch-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(49, 214, 160, 0.14);
+  border: 1px solid #31d6a0;
+  color: #31d6a0;
+  font-weight: 800;
+  font-size: 12px;
+}
+.sr-watch-active-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text);
+}
+.sr-watch-config-drawer {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid #31d6a0;
+}
+.sr-watch-config-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.sr-watch-config-head h4 {
+  margin: 0;
+  font-size: 14px;
+  color: #31d6a0;
+}
+.sr-watch-config-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.sr-watch-config-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sr-watch-config-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sr-watch-running-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(49, 214, 160, 0.16);
+  border: 1px solid #31d6a0;
+  color: #31d6a0;
+  font-size: 12px;
+  font-weight: 800;
+}
+.sr-collected-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(49, 214, 160, 0.14);
+  border: 1px solid #31d6a0;
+  color: #10b981;
+  font-size: 12px;
+  font-weight: 700;
+}
+:root[data-theme="dark"] .sr-collected-badge {
+  color: #31d6a0;
+}
+.sr-uncollected-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sr-modified-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(104, 169, 255, 0.14);
+  border: 1px solid #68a9ff;
+  color: #3b82f6;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+:root[data-theme="dark"] .sr-modified-badge {
+  color: #68a9ff;
+}
+.sr-update-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(245, 188, 96, 0.18);
+  border: 1px solid #f5bc60;
+  color: #d97706;
+  font-size: 12px;
+  font-weight: 800;
+}
+:root[data-theme="dark"] .sr-update-badge {
+  color: #f5bc60;
+}
+.sr-lock-hint {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+@media (max-width: 960px) {
+  #strategyrefsView .sim-nested-points-grid {
+    grid-template-columns: 1fr;
+  }
+  .sr-watch-config-grid {
+    grid-template-columns: 1fr;
+  }
+  .sr-scatter-stage {
+    height: 440px;
+  }
+}
+
+.sr-watch-notify-box {
+  margin-bottom: 12px;
+}
+.sr-watch-notify-ok {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 8px;
+  background: rgba(49, 214, 160, 0.12);
+  border: 1px solid rgba(49, 214, 160, 0.45);
+  color: var(--text);
+  font-size: 13px;
+}
+.sr-watch-notify-ok strong {
+  color: #10b981;
+}
+:root[data-theme="dark"] .sr-watch-notify-ok strong {
+  color: #31d6a0;
+}
+.sr-watch-notify-warn {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: rgba(245, 185, 66, 0.12);
+  border: 1px solid rgba(245, 185, 66, 0.52);
+  font-size: 13px;
+}
+.sr-watch-notify-warn-title {
+  font-weight: 700;
+  color: #d97706;
+}
+:root[data-theme="dark"] .sr-watch-notify-warn-title {
+  color: #f5b942;
+}
+.sr-watch-notify-quick-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sr-watch-notify-quick-row input[type="email"] {
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+.sr-notify-link-btn {
+  padding: 6px 11px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sr-init-holdings-details {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--panel-2, rgba(148, 163, 184, 0.06));
+  border: 1px dashed var(--line);
+}
+.sr-init-holdings-details > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  user-select: none;
+}
+.sr-init-holdings-body {
+  margin-top: 8px;
+}
+.sr-init-pos-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.sr-init-pos-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.1fr) minmax(110px, 1.2fr) minmax(110px, 1fr) minmax(110px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .sr-init-pos-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.sr-add-init-pos-btn {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+.sr-init-pos-remove {
+  padding: 5px 9px;
+  font-size: 12px;
+  line-height: 1;
+}
+.wf-hint-text.is-error {
+  color: #ef4444;
+  font-weight: 700;
+}
+.qbt-watch-startup-dialog {
+  width: min(680px, 94vw);
+  max-width: 680px;
+  padding: 0;
+  border: 1px solid #31d6a0;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42);
+}
+.qbt-watch-startup-dialog::backdrop {
+  background: rgba(8, 15, 28, 0.62);
+}
+.qbt-watch-dialog-inner {
+  padding: 18px 20px;
+}
+.qbt-watch-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.qbt-watch-dialog-head h4 {
+  margin: 0;
+  font-size: 15px;
+  color: #31d6a0;
+}

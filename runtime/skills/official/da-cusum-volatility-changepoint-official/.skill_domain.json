@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "da-cusum-volatility-changepoint",
+  "skill_id": "da-cusum-volatility-changepoint",
+  "record_id": "skill:da-cusum-volatility-changepoint",
+  "title": "时间序列方差变点与波动率制度突变检测 Skill",
+  "description": "采用因果滚动对数平方收益CUSUM累积和统计量检测波动率制度由低波平静期向高波湍流期的结构变点。",
+  "category": "data_analysis_skill",
+  "tags": [
+    "波动率检测"
+  ],
+  "tag_en": "volatility",
+  "backtest_route": "dataskillbt",
+  "backtest_id": "da-cusum-volatility-changepoint",
+  "backtest_label": "前往「数据处理skill测试」",
+  "source_kind": "backend_push",
+  "push_digest": "c60fe059a41fc0ee5125876b",
+  "pushed_at": "2026-12-10T16:37:53.057909+00:00"
+}

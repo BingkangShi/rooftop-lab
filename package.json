@@ -1,0 +1,111 @@
+{
+  "name": "rooftop-lab",
+  "mcpName": "io.github.BingkangShi/rooftop-lab",
+  "author": "RoofTop Lab Team",
+  "license": "MIT",
+  "version": "0.6.0",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "RoofTop Lab native DeepSeek Harness (DSH) bundle & universal MCP / Agent Skills server: quantitative factor & strategy lab, causal event forecasting, financial evidence library, and Data Backend LLM provider.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "agent-skills",
+    "codex",
+    "antigravity",
+    "hermes-agent",
+    "rooftop-lab",
+    "quant",
+    "backtest",
+    "factor-mining",
+    "event-forecast",
+    "finance"
+  ],
+  "homepage": "https://github.com/BingkangShi/rooftop-lab",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BingkangShi/rooftop-lab.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BingkangShi/rooftop-lab/issues"
+  },
+  "type": "module",
+  "bin": {
+    "rooftop-lab": "./mcp/rooftop-lab-mcp.mjs",
+    "rooftop-lab-mcp": "./mcp/rooftop-lab-mcp.mjs"
+  },
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": "./lib/client.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib",
+    "mcp",
+    "runtime",
+    "adapters",
+    "marketplaces",
+    "LICENSES",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "server.json",
+    "smithery.yaml",
+    "glama.json",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    },
+    "manifestVersion": 1
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.0-0"
+  },
+  "packageManager": "pnpm@11.7.0",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.0-0",
+    "@deepseek-ai/dsh-agent": ">=0.2.0-0",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.0-0",
+    "@deepseek-ai/dsh-client-ui-layout": ">=0.2.0-0",
+    "@deepseek-ai/dsh-client-ui-renderer": ">=0.2.0-0",
+    "@deepseek-ai/dsh-client-ui-settings": ">=0.2.0-0",
+    "@deepseek-ai/dsh-client-ui-sidebar": ">=0.2.0-0",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.0-0",
+    "@deepseek-ai/dsh-client-ui-workspace": ">=0.2.0-0",
+    "@deepseek-ai/dsh-host-webserver": ">=0.2.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.2.0-0",
+    "@deepseek-ai/dsh-scope": ">=0.2.0-0",
+    "@deepseek-ai/dsh-session": ">=0.2.0-0",
+    "@deepseek-ai/dsh-skill": ">=0.2.0-0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.2.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.2.0-0",
+    "@deepseek-ai/schemastery": ">=3.18.0-0"
+  }
+}

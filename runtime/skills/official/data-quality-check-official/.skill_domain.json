@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "data-quality-check",
+  "skill_id": "data-quality-check",
+  "record_id": "skill:data-quality-check",
+  "title": "数据质量检查",
+  "description": "核查客户端日频/分钟行情与基金净值时序的交易日缺口、主键重复、OHLC恒等关系及复权口径一致性。",
+  "category": "tool_skill",
+  "tags": [
+    "数据质检"
+  ],
+  "tag_en": "data quality",
+  "backtest_route": "",
+  "backtest_id": "",
+  "backtest_label": "",
+  "source_kind": "backend_push",
+  "push_digest": "fef8fa61a843833d5d6408cc",
+  "pushed_at": "2026-12-10T16:37:53.057909+00:00"
+}

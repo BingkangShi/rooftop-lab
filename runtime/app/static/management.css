@@ -1,0 +1,65 @@
+/* Shared management spacing; all colors follow the selected theme. */
+#databaseView .sync-panel,#researchpoolView .sync-panel,.settings-layout .settings-content{max-width:none;padding:24px;border-radius:16px;min-width:0}
+#databaseView .panel-head,#researchpoolView .pool-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+#databaseView h2,#researchpoolView h2,.settings-layout .settings-content h2{color:var(--text);font-size:19px;line-height:1.4}
+#databaseView h3,#researchpoolView h3,.settings-layout h3{color:var(--text);line-height:1.5}
+#databaseView p,#researchpoolView p,.settings-layout .settings-content p{color:var(--muted);font-size:13px;line-height:1.65}
+#databaseView .sync-error:empty,#researchpoolView .sync-error:empty,.settings-layout .sync-error:empty{display:none}
+#databaseView .sync-error,#researchpoolView .sync-error,.settings-layout .sync-error{color:var(--red);margin:12px 0}
+#databaseView .primary-button,#databaseView .secondary-button,#researchpoolView button,.settings-layout .settings-content button{position:static;min-height:40px;margin:0;padding:9px 15px;line-height:1.4;flex-shrink:0;white-space:normal;overflow-wrap:anywhere}
+#databaseView label,#researchpoolView label,.settings-layout .sync-setting label{display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.5;color:var(--text);min-width:0}
+#databaseView input,#databaseView select,#researchpoolView input,#researchpoolView select,.settings-layout .sync-panel input:not([type=checkbox]),.settings-layout .sync-panel select{box-sizing:border-box;min-width:0;max-width:none;min-height:42px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;color:var(--text)!important;background:var(--bg)!important;font:inherit}
+#databaseView .sync-update-actions{gap:16px;margin:22px 0}
+#databaseView .sync-update-card{padding:20px;border-radius:12px;background:var(--panel-2);display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+#databaseView .sync-update-card p{margin:0;min-height:0}
+#databaseView .sync-update-card .primary-button{width:100%}
+#databaseView .sync-job-heading{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:10px;padding-top:20px;border-top:1px solid var(--line);margin-top:24px}
+#databaseView .sync-job-heading h3{flex:1 0 100%;margin:0 0 4px}
+#databaseView #syncJobHistory{width:100%}
+#databaseView .sync-job-heading+label{margin-top:16px}
+#databaseView #syncJob,#databaseView #syncCoverageResult{margin-top:14px;overflow-wrap:anywhere}
+#databaseView #syncJob h3{margin:10px 0}
+#databaseView #syncCoverageResult>button{margin:8px 8px 0 0}
+#databaseView .sync-panel>section{padding-top:22px;border-top:1px solid var(--line);margin-top:22px}
+#databaseView details{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}
+#databaseView summary{cursor:pointer;font-size:13px;color:var(--text);line-height:1.5}
+#databaseView td,#databaseView th,#researchpoolView td,#researchpoolView th{color:var(--text);font-size:13px}
+#researchpoolView .pool-heading p{margin:7px 0 0}
+.pool-type-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0 20px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+#researchpoolView .pool-type-tab{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--text);cursor:pointer;padding:9px 13px}
+.pool-type-tab span{font-size:12px;min-width:22px;text-align:center;font-variant-numeric:tabular-nums;color:inherit}
+#researchpoolView .pool-type-tab[aria-selected=true]{border-color:var(--accent,var(--blue));background:var(--accent-soft,var(--panel-2));box-shadow:inset 0 -2px var(--accent,var(--blue));font-weight:700}
+.pool-filters{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(140px,180px);align-items:end;gap:12px}
+.pool-add-details{border:1px solid var(--line);border-radius:12px;padding:15px 18px;margin-top:20px;background:var(--panel-2)}
+.pool-add-details summary{color:var(--text);cursor:pointer;font-size:13px;line-height:1.5}
+.pool-add-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+.pool-add-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pool-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:22px}
+#researchpoolView .pool-list-heading h3{font-size:15px;margin:0}
+.pool-list-heading span{color:var(--muted);font-size:12px}
+.pool-table{table-layout:fixed;min-width:770px;margin-top:14px}
+.pool-table th:nth-child(1){width:25%}.pool-table th:nth-child(2){width:17%}.pool-table th:nth-child(3){width:21%}.pool-table th:nth-child(4){width:17%}.pool-table th:nth-child(5){width:20%}
+#researchpoolView .pool-table th{padding:12px;background:var(--panel-2);font-weight:600}
+#researchpoolView .pool-table td{padding:15px 12px;vertical-align:middle;overflow-wrap:anywhere;border-color:var(--line)}
+#researchpoolView .pool-table td strong{font-size:14px;color:var(--text);font-weight:600}
+#researchpoolView .pool-table small{display:inline-block;margin-top:5px;font-size:12px;color:var(--muted);line-height:1.5}
+.pool-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#researchpoolView .pool-row-actions button{min-height:36px;padding:7px 10px;font-size:12px}
+#researchpoolView .pool-row-actions .is-watched{border-color:var(--accent,var(--blue));color:var(--accent,var(--blue));background:var(--accent-soft,var(--panel-2))}
+#researchpoolView .pool-remove{background:transparent;color:var(--muted);border-color:var(--line)}
+.pool-pagination{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px;color:var(--muted);font-size:12px}
+.pool-pagination>div{display:flex;gap:8px;flex-wrap:wrap}
+.settings-layout #syncSettingsForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:22px;align-items:start}
+.settings-layout .sync-setting{margin:0;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2);min-width:0;display:flex;flex-direction:column;gap:14px}
+.settings-layout .sync-setting h3{margin:0;font-size:15px}
+.settings-layout .sync-setting p{margin:0}
+.settings-layout .sync-setting label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:10px}
+.settings-layout .sync-setting input[type=checkbox]{width:18px;height:18px;flex:0 0 18px;accent-color:var(--accent,var(--blue));margin:0}
+.settings-layout #syncSettingsForm>button{justify-self:start;margin-top:4px;align-self:center}
+.settings-layout #syncSaved{align-self:center;color:var(--text);font-size:13px}
+.settings-layout #notificationsView .wf-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0}
+.settings-layout #notificationsView form>button{margin:6px 10px 6px 0}
+.settings-layout #notificationsView .wf-fields label,.settings-layout #notificationsView form>label,.settings-layout #notificationsView th,.settings-layout #notificationsView td{color:var(--text)}
+.settings-layout #notificationsView .wf-fields input,.settings-layout #notificationsView .wf-fields select{border-color:var(--line);background:var(--bg)!important;color:var(--text)!important}
+@media(max-width:1100px){.settings-layout #syncSettingsForm{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:650px){#databaseView .sync-panel,#researchpoolView .sync-panel,.settings-layout .settings-content{padding:16px}.pool-filters{grid-template-columns:minmax(0,1fr) auto}.pool-filters>label:last-child{grid-column:1/-1}.pool-add-fields,.settings-layout #notificationsView .wf-fields{grid-template-columns:minmax(0,1fr)}.pool-type-tabs{gap:6px}.pool-add-actions>button{width:100%}.pool-heading>button{width:100%}}

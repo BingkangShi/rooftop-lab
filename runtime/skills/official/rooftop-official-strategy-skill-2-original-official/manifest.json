@@ -1,0 +1,89 @@
+{
+  "name": "rooftop-official-strategy-skill-2-original",
+  "skill_id": "rooftop_official_strategy_skill_2_original",
+  "strategy_id": "rooftop_official_strategy_skill_2_original",
+  "title": "天台官方推荐策略skill-2-original",
+  "creator_id": "official_macro",
+  "creator_name": "天台官方投研",
+  "method_id": "official_strategy_2",
+  "paradigm": "heterogeneous_skill",
+  "skill_category": "strategy_skill",
+  "unit_count": 9,
+  "unit_breakdown": "1个任务编排器 + 5个专科分析模块 + 2个看多/看空对抗辩论节点 + 1个风控一票否决门",
+  "architecture": "多角色分工协作 + 看多看空对抗辩论 + 风控一票否决",
+  "operating_mode": "模拟专业投委会开会：先由5个专科分析模块分别研究利率、资金面、黄金、原油和科技股，再让“看多方”和“看空方”互相挑刺辩论，砍掉理由不充分的杂音交易，最后由风控官审核通过后才下单。",
+  "l0_router": {
+    "entry_file": "SKILL.md",
+    "progressive_disclosure": true,
+    "l1_count": 3,
+    "l2_count": 6
+  },
+  "l1_modules": [
+    {
+      "id": "L1_01_Macro_Liquidity",
+      "title": "L1 领域子 Skill · 宏观长端利率拆解与美元存量流动性抽水监控",
+      "children": [
+        "L2_M_R01_US10Y_3FACTOR",
+        "L2_M_R02_LIQUIDITY_DRAIN_TRIAD"
+      ],
+      "file": "subskills/L1_01_Macro_Liquidity.md"
+    },
+    {
+      "id": "L1_02_Commodities_PreciousMetals_Energy",
+      "title": "L1 领域子 Skill · 实物贵金属央行底与原油边际生产成本三段论",
+      "children": [
+        "L2_M_R03_GOLD_CB_FLOOR",
+        "L2_M_R04_WTI_SHALE_BAND"
+      ],
+      "file": "subskills/L1_02_Commodities_PreciousMetals_Energy.md"
+    },
+    {
+      "id": "L1_03_TechRotation_And_20_40_40_Portfolio",
+      "title": "L1 领域子 Skill · 科技硬件向现金流应用轮动与 20/40/40 全天候仓位铁律",
+      "children": [
+        "L2_M_R05_SEMI_THREE_AXES",
+        "L2_M_R06_PORTFOLIO_20_40_40"
+      ],
+      "file": "subskills/L1_03_TechRotation_And_20_40_40_Portfolio.md"
+    }
+  ],
+  "l2_subskills": [
+    {
+      "id": "L2_M_R01_US10Y_3FACTOR",
+      "title": "L2 算子子 Skill · 10Y美债三因子拆解与期限溢价紧缩门 (M_R01)",
+      "operator": "calc_us10y_three_factor_regime",
+      "file": "subskills/L2_M_R01_US10Y_3FACTOR.md"
+    },
+    {
+      "id": "L2_M_R02_LIQUIDITY_DRAIN_TRIAD",
+      "title": "L2 算子子 Skill · 美元流动性三方抢钱与准备金枯竭检测器 (M_R02)",
+      "operator": "calc_usd_net_liquidity_drain",
+      "file": "subskills/L2_M_R02_LIQUIDITY_DRAIN_TRIAD.md"
+    },
+    {
+      "id": "L2_M_R03_GOLD_CB_FLOOR",
+      "title": "L2 算子子 Skill · 实物黄金央行托底背离与2Y利率拐点扳机 (M_R03)",
+      "operator": "calc_gold_cb_floor_and_curve_trigger",
+      "file": "subskills/L2_M_R03_GOLD_CB_FLOOR.md"
+    },
+    {
+      "id": "L2_M_R04_WTI_SHALE_BAND",
+      "title": "L2 算子子 Skill · 原油边际生产成本带与通胀反噬三段论 (M_R04)",
+      "operator": "calc_wti_three_band_regime",
+      "file": "subskills/L2_M_R04_WTI_SHALE_BAND.md"
+    },
+    {
+      "id": "L2_M_R05_SEMI_THREE_AXES",
+      "title": "L2 算子子 Skill · 高Beta半导体三板斧与云软件现金流轮动 (M_R05)",
+      "operator": "calc_semi_three_axes_risk_gate",
+      "file": "subskills/L2_M_R05_SEMI_THREE_AXES.md"
+    },
+    {
+      "id": "L2_M_R06_PORTFOLIO_20_40_40",
+      "title": "L2 算子子 Skill · 全天候 20/40/40 跨资产配置与三档成本止损门 (M_R06)",
+      "operator": "calc_macro_portfolio_allocation",
+      "file": "subskills/L2_M_R06_PORTFOLIO_20_40_40.md"
+    }
+  ],
+  "operators_file": "operators/strategy_operators.py"
+}

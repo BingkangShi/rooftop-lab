@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "1.0",
+  "id": "rooftop-lab",
+  "mcpName": "io.github.BingkangShi/rooftop-lab",
+  "name": {
+    "zh": "RoofTop Lab（量化投研与因果推演实验室）",
+    "en": "RoofTop Lab"
+  },
+  "summary": {
+    "zh": "集量化因子与策略挖掘回测、因果事件图谱多智能体推演、财经证据资料库混合检索于一体的跨平台投研 MCP 服务与 Agent 技能包。",
+    "en": "Unified quantitative factor & strategy backtesting, causal event forecasting, and financial evidence library MCP server & Agent Skills bundle."
+  },
+  "description": {
+    "zh": "RoofTop Lab 通过标准 stdio MCP 协议（`npx -y rooftop-lab`）一键接入魔搭 MCP 广场、阿里云百炼、Claude Code、Cursor、Cherry Studio、Antigravity、Codex、Hermes Agent 与 DeepSeek Harness (DSH)。内置跨平台 Python 投研 Sidecar 自动生命周期管理，提供沙箱因子挖掘与回测（`rooftop_quant_lab`）、因果事件图谱情景推演（`rooftop_event_forecast`）以及财报/公告/研报混合语义检索（`rooftop_finance_library`）。",
+    "en": "RoofTop Lab starts immediately via `npx -y rooftop-lab` over stdio MCP across ModelScope, Alibaba Cloud Bailian, Claude Code, Cursor, Cherry Studio, Antigravity, Codex, Hermes Agent, and DeepSeek Harness (DSH), supervising a local Python research sidecar for factor/strategy backtesting, causal event graph simulation, and hybrid financial document search."
+  },
+  "version": "0.6.0",
+  "author": "RoofTop Lab Team (@BingkangShi)",
+  "license": "MIT",
+  "homepage": "https://github.com/BingkangShi/rooftop-lab",
+  "repository": "https://github.com/BingkangShi/rooftop-lab",
+  "npmPackage": "rooftop-lab",
+  "categories": [
+    "金融量化",
+    "数据分析",
+    "投研回测"
+  ],
+  "tags": [
+    "金融量化",
+    "数据分析",
+    "投研回测",
+    "因子挖掘",
+    "事件推演",
+    "财经资料库",
+    "quant",
+    "backtest",
+    "event-forecast",
+    "finance",
+    "mcp-server"
+  ],
+  "platforms": [
+    "win32",
+    "darwin",
+    "linux"
+  ],
+  "transport": "stdio",
+  "mcpServers": {
+    "rooftop-lab": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "rooftop-lab"
+      ],
+      "env": {
+        "ROOFTOP_DATA_BACKEND_URL": "http://127.0.0.1:8770",
+        "ROOFTOP_SIDECAR_PORT": "18765"
+      }
+    }
+  },
+  "mcpServersChinaMirror": {
+    "rooftop-lab": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "--registry=https://registry.npmmirror.com",
+        "rooftop-lab"
+      ],
+      "env": {
+        "ROOFTOP_DATA_BACKEND_URL": "http://127.0.0.1:8770",
+        "ROOFTOP_SIDECAR_PORT": "18765"
+      }
+    }
+  },
+  "environmentVariables": [
+    {
+      "name": "ROOFTOP_DATA_BACKEND_URL",
+      "default": "http://127.0.0.1:8770",
+      "required": false,
+      "secret": false,
+      "description": {
+        "zh": "RoofTop Lab 数据后端服务地址（默认 http://127.0.0.1:8770）。",
+        "en": "RoofTop Lab Data Backend service URL (defaults to http://127.0.0.1:8770)."
+      }
+    },
+    {
+      "name": "ROOFTOP_SIDECAR_PORT",
+      "default": "18765",
+      "required": false,
+      "secret": false,
+      "description": {
+        "zh": "本地 Python 投研 Sidecar 监听端口（默认 18765，占用时自动探测空闲端口或复用健康实例）。",
+        "en": "Preferred loopback port for the local Python research sidecar (defaults to 18765)."
+      }
+    }
+  ],
+  "tools": [
+    {
+      "name": "rooftop_quant_lab",
+      "title": {
+        "zh": "量化因子与策略回测实验室",
+        "en": "Quantitative Factor & Strategy Backtesting Lab"
+      },
+      "description": {
+        "zh": "执行量化因子与策略挖掘、异构技能结构审视、沙箱历史行情回测及绩效归因指标计算。",
+        "en": "Mine quantitative factors and strategies, inspect heterogeneous research skills, run sandbox historical backtests, and compute performance attribution metrics."
+      }
+    },
+    {
+      "name": "rooftop_event_forecast",
+      "title": {
+        "zh": "因果事件图谱与情景推演",
+        "en": "Causal Event Graph & Scenario Forecasting"
+      },
+      "description": {
+        "zh": "构建宏观与行业事件因果演化图谱，执行多智能体博弈情景模拟与概率路径推演。",
+        "en": "Construct macro and sector causal event graphs and execute multi-agent scenario simulations with probability path forecasting."
+      }
+    },
+    {
+      "name": "rooftop_finance_library",
+      "title": {
+        "zh": "财经证据资料库混合检索",
+        "en": "Financial Evidence Library Hybrid Search"
+      },
+      "description": {
+        "zh": "跨财报、上市公司公告、研报与创作者证据库进行语义向量 + 精确关键词混合检索与溯源引用。",
+        "en": "Run hybrid semantic and exact keyword search with traceable citations across financial statements, corporate filings, research reports, and creator evidence."
+      }
+    }
+  ]
+}

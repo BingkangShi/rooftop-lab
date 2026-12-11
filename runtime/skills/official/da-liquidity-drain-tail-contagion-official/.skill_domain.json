@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "da-liquidity-drain-tail-contagion",
+  "skill_id": "da-liquidity-drain-tail-contagion",
+  "record_id": "skill:da-liquidity-drain-tail-contagion",
+  "title": "流动性结构·存量流动性抽水与高Beta拥挤踩踏预警 Skill",
+  "description": "跟踪成交额收缩斜率、Amihud非流动性跳升与高波动拥挤度共振，提前识别存量流动性抽水引发的尾部回撤冲击。",
+  "category": "data_analysis_skill",
+  "tags": [
+    "流动性预警"
+  ],
+  "tag_en": "liquidity",
+  "backtest_route": "dataskillbt",
+  "backtest_id": "da-liquidity-drain-tail-contagion",
+  "backtest_label": "前往「数据处理skill测试」",
+  "source_kind": "backend_push",
+  "push_digest": "eae1be11970ca04a35cc4fd6",
+  "pushed_at": "2026-12-10T16:37:53.057909+00:00"
+}

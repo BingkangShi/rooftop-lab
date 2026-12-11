@@ -1,0 +1,18 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "rooftop-official-strategy-skill-6-original",
+  "skill_id": "rooftop_official_strategy_skill_6_original",
+  "title": "天台官方推荐策略skill-6-original",
+  "description": "让5个不同专长的分析模块分别审查利润真伪、存货预付款、估值贵贱、散户情绪和红利性价比，接着让看多方与看空方对争议股票展开辩论，任何有财务瑕疵或估值严重透支的股票都会被排雷官直接拉黑清零。",
+  "category": "strategy_skill",
+  "tags": [],
+  "tag_en": "",
+  "backtest_route": "models",
+  "backtest_id": "rooftop_official_strategy_skill_6_original",
+  "backtest_label": "前往「策略回测」",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-05T14:48:33+08:00"
+}

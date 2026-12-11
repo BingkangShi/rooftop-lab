@@ -1,0 +1,726 @@
+/* RoofTop Lab — Standalone Top Strip & Fluid Adaptive Layout Across All Views */
+
+/* 1. Shell, Fluid Main Container & Zero Horizontal Overflow */
+html,
+body {
+  min-width: 0 !important;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.shell,
+body.design-workspace .shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) !important;
+  min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+}
+
+main {
+  padding: 12px clamp(12px, 2.2vw, 28px) 36px !important;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: clip;
+}
+
+body.plugin-settings-mode main {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 14px clamp(12px, 2.2vw, 28px) 40px !important;
+}
+
+body.embedded-workbench main {
+  padding: 0 4px 24px !important;
+}
+
+.view,
+.panel,
+.metric-card,
+.main-grid > *,
+.lower-grid > *,
+.chart-body-grid > *,
+.overview-market-board > *,
+.wf-columns > *,
+.graph-workspace > *,
+.finance-workspace > *,
+.remote-skill-layout > * {
+  min-width: 0;
+}
+
+/* 2. Standalone Top Strip (#standaloneTopStrip) — Visible Only When window.self === window.top & !plugin-settings */
+body.in-host-frame #standaloneTopStrip,
+body.plugin-settings-mode #standaloneTopStrip {
+  display: none !important;
+}
+
+body.in-host-frame #openPluginSettingsBtn {
+  display: none !important;
+}
+
+.standalone-top-strip {
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  margin: -12px calc(-1 * clamp(12px, 2.2vw, 28px)) 10px;
+  padding: 5px clamp(12px, 2.2vw, 28px);
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--ui-border, var(--line));
+  background: color-mix(in srgb, var(--ui-paper, var(--panel)) 94%, transparent);
+  backdrop-filter: blur(10px);
+  box-sizing: border-box;
+}
+
+.standalone-strip-left,
+.standalone-strip-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.standalone-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+  color: var(--ui-ink, var(--text));
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  padding: 2px 4px 2px 0;
+  white-space: nowrap;
+}
+
+.standalone-brand-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.standalone-brand-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.standalone-strip-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--ui-border, var(--line));
+  flex-shrink: 0;
+}
+
+.top-nav-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.top-nav-pills .nav-item {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 5px 11px;
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--muted, var(--ui-ink));
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none !important;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.top-nav-pills .nav-item:hover {
+  background: var(--ui-soft, var(--panel-2));
+  color: var(--ui-ink, var(--text));
+}
+
+.top-nav-pills .nav-item.active {
+  background: var(--accent-soft, var(--ui-soft));
+  color: var(--accent, var(--ui-blue));
+  border-color: color-mix(in srgb, var(--accent, var(--ui-blue)) 26%, transparent);
+  font-weight: 700;
+}
+
+.top-nav-pills .nav-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+}
+
+.top-nav-pills .nav-label {
+  display: inline-block;
+  width: auto;
+  font-size: 12.5px;
+  color: inherit;
+}
+
+.top-quick-find-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border, var(--line));
+  background: var(--ui-ground, var(--panel-2));
+  color: var(--ui-ink, var(--text));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.top-quick-find-btn:hover {
+  background: var(--ui-soft, var(--accent-soft));
+  border-color: var(--accent, var(--ui-blue));
+  color: var(--accent, var(--ui-blue));
+}
+
+.standalone-brand:focus-visible,
+.top-nav-pills .nav-item:focus-visible,
+.top-quick-find-btn:focus-visible {
+  outline: 2px solid var(--accent, var(--ui-blue));
+  outline-offset: 2px;
+}
+
+.top-find-icon {
+  width: 13.5px;
+  height: 13.5px;
+  flex: 0 0 13.5px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.top-quick-find-btn kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border, var(--line));
+  background: var(--ui-paper, var(--panel));
+  color: var(--muted);
+}
+
+.top-running-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #22c55e 34%, var(--ui-border, var(--line)));
+  background: color-mix(in srgb, #22c55e 10%, var(--ui-paper, var(--panel-2)));
+  color: var(--ui-ink, var(--text));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.top-running-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 7px rgba(34, 197, 94, 0.72);
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+/* 3. Compact Topbar (.topbar) & Sub-tabs */
+.topbar,
+.design-workspace .topbar {
+  min-height: 52px !important;
+  height: auto !important;
+  padding: 10px 0 14px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.page-heading {
+  min-width: 0;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+}
+
+.page-heading h1,
+.topbar h1,
+.design-workspace .topbar h1 {
+  font-size: clamp(18px, 2vw, 24px) !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.top-actions,
+.topbar .top-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  min-width: 0;
+}
+
+.workspace-tabs,
+.design-workspace .workspace-tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+/* 4. Overview Market Board, Summary Cards & KPI Grids */
+.overview-market-board {
+  grid-template-columns: minmax(0, 3.1fr) minmax(220px, 1fr);
+  gap: 10px;
+}
+
+.summary-grid,
+.research-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)) !important;
+  gap: 10px !important;
+}
+
+.overview-total-metrics-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)) !important;
+  gap: 12px;
+}
+
+.overview-account-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)) !important;
+  gap: 10px;
+}
+
+.mq-kpi-strip,
+.pm-kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)) !important;
+  gap: 10px;
+}
+
+/* 5. Overview K-Line, Hover Stats, Toolbars & Risk Panel */
+.main-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 290px);
+  gap: 14px;
+}
+
+.chart-body-grid {
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 8px;
+}
+
+.chart-hover-stats {
+  height: auto !important;
+  min-height: 36px !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px 10px !important;
+}
+
+.chart-hover-stats b {
+  display: inline !important;
+  margin-top: 0 !important;
+  margin-left: 3px;
+}
+
+.quote-row,
+.panel-head,
+.chart-toolbar,
+.chart-zoom-bar {
+  flex-wrap: wrap !important;
+  gap: 8px 12px !important;
+}
+
+.legend {
+  margin-left: 0 !important;
+  flex-wrap: wrap !important;
+  gap: 8px 12px;
+}
+
+.asset-picker {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.asset-picker select {
+  margin-left: 0;
+  max-width: min(100%, 280px) !important;
+}
+
+/* 6. Event Forecast & Finance Library Fluid Guards */
+#graphsView .sim-nested-points-grid,
+#graphsView .simulation-turns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)) !important;
+}
+
+#graphsView .eg-pc-kpi-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)) !important;
+}
+
+#graphsView .sim-custom-form {
+  min-width: 0 !important;
+  width: min(100%, 420px);
+}
+
+#graphsView .eg-select-label select {
+  min-width: 0 !important;
+  width: min(100%, 460px);
+  max-width: 100% !important;
+}
+
+/* 7. Medium / Split-Pane Breakpoints */
+@media (max-width: 1040px) {
+  .overview-market-board {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .yield-board {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important;
+    grid-template-rows: auto !important;
+  }
+
+  .yield-board > h2 {
+    grid-column: 1 / -1;
+  }
+
+  .yield-tile + .yield-tile {
+    border-top: 0 !important;
+  }
+
+  .yield-tile {
+    border-top: 1px solid var(--line) !important;
+    border-right: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 1024px) {
+  .main-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 960px) {
+  /* Backtest & Factor / Strategy / Data Skill Views */
+  .wf-columns,
+  .bw-layout,
+  .bw-grid,
+  .strategy-grid,
+  .factor-grid,
+  .formula-strat-grid,
+  .wf-eval-dual-svg,
+  .da-confusion-split,
+  .skill-bt-param-row,
+  .sbt-arch-flow,
+  .da-pipeline-flow,
+  .wf-struct-flow {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .sbt-arch-arrow-col,
+  .wf-struct-arrow {
+    transform: rotate(90deg);
+    padding: 2px 0;
+  }
+
+  .skill-bt-param-actions {
+    padding-top: 4px;
+  }
+
+  .skill-bt-result-groups,
+  .skill-bt-plain-grid,
+  .wf-factor-struct-grid,
+  .da-assertion-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)) !important;
+  }
+
+  .wf-metrics,
+  .wf-risk-fields,
+  .factor-score {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .dsh-traj-split {
+    flex-direction: column;
+    max-height: none;
+  }
+
+  .dsh-traj-details {
+    width: 100% !important;
+    border-left: 0 !important;
+    border-top: 1px solid var(--line);
+    max-height: 380px;
+  }
+
+  /* Event Forecast (#graphsView) */
+  .graph-workspace,
+  #graphsView .graph-workspace,
+  .ep-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  #graphsView .graph-canvas {
+    height: clamp(420px, 58vh, 560px);
+  }
+
+  #graphsView .graph-inspector {
+    height: auto !important;
+    max-height: 440px;
+  }
+
+  /* Finance Library (#reportsView) */
+  .finance-workspace,
+  .fl-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+      "graph"
+      "detail" !important;
+  }
+
+  .finance-workspace.list-mode {
+    grid-template-areas:
+      "list"
+      "detail" !important;
+  }
+
+  .finance-details {
+    border-left: 0 !important;
+    border-top: 1px solid var(--border);
+  }
+
+  .finance-details-content {
+    max-height: none;
+  }
+
+  /* Overview Risk & Strategy Market / Skills / Settings */
+  .overview-risk-grid,
+  .strat-risk-layout,
+  #strategyrefsView .sim-nested-points-grid,
+  .sr-watch-config-grid,
+  .remote-skills:not(.is-editing) .remote-skill-layout,
+  #syncSettingsForm,
+  .design-workspace .settings-layout #syncSettingsForm {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 820px) {
+  .chart-body-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    height: auto !important;
+  }
+
+  .chart-left-stack {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .chip-side-panel {
+    height: 220px !important;
+    grid-template-rows: 156px 64px !important;
+  }
+
+  .chip-side-panel > svg {
+    height: 156px !important;
+  }
+
+  .chip-footer {
+    min-height: 64px !important;
+    height: 64px !important;
+    padding: 6px 10px !important;
+  }
+
+  .chart {
+    min-height: 0 !important;
+  }
+
+  .strat-fund-chart-host {
+    min-height: 0 !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .index-row {
+    overflow-x: auto;
+    grid-template-columns: 30px repeat(var(--market-columns), minmax(136px, 1fr)) !important;
+    scrollbar-width: thin;
+  }
+
+  html[lang="en"] .index-row {
+    grid-template-columns: 58px repeat(var(--market-columns), minmax(140px, 1fr)) !important;
+  }
+
+  .index-row h2 {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--panel);
+  }
+
+  .market-tile {
+    padding: 8px 9px;
+  }
+}
+
+@media (max-width: 720px) {
+  .top-quick-find-btn kbd {
+    display: none;
+  }
+
+  .wf-fields,
+  .wf-fields-3,
+  .wf-risk-fields,
+  .wf-metrics,
+  .factor-pros-cons,
+  .factor-score,
+  .skill-bt-result-groups,
+  .skill-bt-plain-grid,
+  .skill-bt-kpi-pair,
+  .wf-factor-struct-grid,
+  .da-cm-grid,
+  .da-assertion-grid,
+  .pool-add-fields,
+  .pool-filters,
+  .pm-form-grid,
+  .appearance-options,
+  .feature-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .skill-bt-select-inline select {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1 1 100%;
+  }
+
+  .dsh-traj-toolbar-trailing {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .dsh-traj-search-box {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+
+  .search-panel {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .mq-jump-form {
+    flex: 1 1 100%;
+  }
+
+  .mq-jump-form input {
+    width: 100%;
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .mq-asset-picker-wrap select {
+    max-width: min(100%, 220px);
+  }
+
+  .finance-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 14px 14px 8px;
+  }
+
+  .cosmo-filters-panel {
+    width: 184px;
+    bottom: auto;
+    max-height: 54%;
+  }
+
+  .finance-legend {
+    left: 14px;
+    right: 14px;
+    width: auto;
+    max-width: calc(100% - 28px);
+    bottom: 94px;
+  }
+}
+
+@media (max-width: 600px) {
+  .standalone-brand strong {
+    display: none;
+  }
+
+  .top-nav-pills .nav-item {
+    padding: 4px 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  .panel,
+  .overview-strategies,
+  .overview-account-card,
+  .overview-total-return-card,
+  #graphsView .graph-panel,
+  .market-quote-page {
+    padding: 14px !important;
+  }
+
+  .asof {
+    padding-right: 10px;
+    text-align: left;
+  }
+
+  #graphsView .eg-dossier-meta {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .finance-legend {
+    display: none !important;
+  }
+}
