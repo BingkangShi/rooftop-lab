@@ -1,0 +1,19 @@
+{
+  "name": "da-three-band-cost-overheat",
+  "skill_id": "da-three-band-cost-overheat",
+  "title": "成本通道·三段式成本通道偏离与过热反噬冲击诊断 Skill",
+  "description": "构建滚动 VWAP 复合中枢成本带，计算价格相对成本中枢比值 Cost_Band_Ratio 与实现波动率扩张 Z-Score，定量诊断 >=1.25x 过热冲击区的事后高波反噬真值。",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_data_analysis",
+  "creator_id": "official_quant",
+  "creator_name": "天台官方投研",
+  "version": "3.0.0",
+  "architecture": "L0 滚动成交额加权成本中枢锚定 -> L1 三段式成本偏离度 × 波动率扩张Z值合成 -> L2 过热反噬真值检验",
+  "analysis_category": "成本通道·三段式成本带与过热冲击诊断",
+  "ground_truth_mode": "vol_jump",
+  "ground_truth_label": "事后 T+H 窗口波动率跃迁与过热均值回归反噬冲击事件（实现波动率 > 1.35× 中位数或 > 2.2σ 冲击）",
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
+}

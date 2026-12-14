@@ -1,0 +1,83 @@
+{
+  "id": "rooftop-skill-visualizer",
+  "skill_id": "rooftop-skill-visualizer",
+  "name": "RoofTop Lab 异构 Skill 结构可视化器",
+  "title": "异构 Skill 可视化结构渲染器",
+  "domain": "infra",
+  "paradigm": "heterogeneous_skill",
+  "skill_type": "heterogeneous_visualizer",
+  "skill_category": "infra_skill",
+  "version": "1.0.0",
+  "entry": "SKILL.md",
+  "description": "在 DSH 中每次查看、创建或修改任意异构 Skill（非单一 SKILL.md）时，自动检测 L0/L1/L2 拓扑并渲染纯 SVG 1.1 可视化结构图内嵌至 Agent 回复。",
+  "architecture": "L0 强制输出契约与清单 (SKILL.md + manifest.json) -> L1 异构分层与跨平台 SVG 规范 (subskills/heterogeneous_dag_spec.md) -> L2 DAG 检测与纯 SVG 渲染算子 (operators/render_structure.py)",
+  "subskills": [
+    {
+      "id": "heterogeneous_dag_spec",
+      "layer": 1,
+      "title": "L0/L1/L2 异构 DAG 分层与 DSH SVG 渲染规范",
+      "file": "subskills/heterogeneous_dag_spec.md",
+      "summary": "定义单文件与异构 Skill 严格判定准则、L0/L1/L2(+L3) 节点视觉层级与色板，以及 Windows (C:/...) 与 macOS (/Users/...) 在 DSH Markdown 中的本地 SVG 内联渲染规则。"
+    }
+  ],
+  "operators": [
+    "operators/render_structure.py"
+  ],
+  "workflow": [
+    {
+      "layer": "L0",
+      "stage": "contract_and_manifest",
+      "title": "L0 DSH 输出契约与组件清单",
+      "files": ["SKILL.md", "manifest.json"],
+      "next": ["subskills/heterogeneous_dag_spec.md"]
+    },
+    {
+      "layer": "L1",
+      "stage": "dag_and_svg_specification",
+      "title": "L1 异构分层拓扑与跨平台 SVG 嵌入规范",
+      "files": ["subskills/heterogeneous_dag_spec.md"],
+      "next": ["operators/render_structure.py"]
+    },
+    {
+      "layer": "L2",
+      "stage": "svg_dag_renderer",
+      "title": "L2 跨平台异构检测与纯 SVG 1.1 布局渲染算子",
+      "files": ["operators/render_structure.py"],
+      "next": []
+    }
+  ],
+  "edges": [
+    {
+      "source": "SKILL.md",
+      "target": "manifest.json",
+      "from": "SKILL.md",
+      "to": "manifest.json",
+      "label": "结构清单",
+      "kind": "config"
+    },
+    {
+      "source": "manifest.json",
+      "target": "subskills/heterogeneous_dag_spec.md",
+      "from": "manifest.json",
+      "to": "subskills/heterogeneous_dag_spec.md",
+      "label": "编排规范",
+      "kind": "config"
+    },
+    {
+      "source": "SKILL.md",
+      "target": "subskills/heterogeneous_dag_spec.md",
+      "from": "SKILL.md",
+      "to": "subskills/heterogeneous_dag_spec.md",
+      "label": "分层规范",
+      "kind": "hierarchy"
+    },
+    {
+      "source": "subskills/heterogeneous_dag_spec.md",
+      "target": "operators/render_structure.py",
+      "from": "subskills/heterogeneous_dag_spec.md",
+      "to": "operators/render_structure.py",
+      "label": "渲染算子",
+      "kind": "code"
+    }
+  ]
+}

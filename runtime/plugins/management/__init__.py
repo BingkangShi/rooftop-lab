@@ -1,0 +1,1 @@
+"""Management sidebar plugin."""

@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-lab-tutorial",
+  "skill_id": "rooftop-lab-tutorial",
+  "title": "RoofTop Lab 章节化交互教程",
+  "description": "RoofTop Lab 按章节组织的 L0/L1/L2 异构交互教程（架构总览、因子与策略回测、事件预测、财经资料库、实盘盯盘通知、插件设置与跨平台 CLI）。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-10T10:22:00+08:00"
+}

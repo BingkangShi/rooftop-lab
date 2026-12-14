@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "clear-writing",
+  "skill_id": "clear-writing",
+  "record_id": "skill:clear-writing",
+  "title": "清晰写作",
+  "description": "将投研分析、回测评估与持仓复核结论整理为结论先行、口径明确、可直接执行的精炼文本。",
+  "category": "tool_skill",
+  "tags": [
+    "投研写作"
+  ],
+  "tag_en": "research writing",
+  "backtest_route": "",
+  "backtest_id": "",
+  "backtest_label": "",
+  "source_kind": "backend_push",
+  "push_digest": "24182d634933227afc09f76c",
+  "pushed_at": "2026-12-14T06:20:41.865433+00:00"
+}

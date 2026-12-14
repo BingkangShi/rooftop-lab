@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-event-forecast",
+  "skill_id": "rooftop-event-forecast",
+  "title": "RoofTop Lab 因果事件预测与多角色情景博弈",
+  "description": "查询与构建 RoofTop Lab 宏观及产业链有向因果事件图谱（DAG），执行 11 角色多轮情景博弈推演（preview 免费预检 → run 确认执行），并对固定信息截止日（cutoff）历史案例进行后验校准评测。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-13T18:40:13+08:00"
+}

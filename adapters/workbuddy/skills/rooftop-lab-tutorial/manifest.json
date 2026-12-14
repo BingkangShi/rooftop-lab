@@ -1,0 +1,216 @@
+{
+  "id": "rooftop-lab-tutorial",
+  "skill_id": "rooftop-lab-tutorial",
+  "name": "RoofTop Lab 章节化交互教程",
+  "title": "RoofTop Lab 章节化交互教程",
+  "domain": "infra",
+  "paradigm": "heterogeneous_skill",
+  "skill_type": "heterogeneous_tutorial",
+  "skill_category": "infra_skill",
+  "version": "1.0.0",
+  "entry": "SKILL.md",
+  "description": "按章节组织的 RoofTop Lab 异构交互教程知识库，涵盖架构连接、因子与策略回测、事件预测、财经资料库、交易时段盯盘调仓通知、插件设置与跨平台 CLI。",
+  "architecture": "L0 教程路由入口 (SKILL.md + manifest.json) -> L1 六大异构教学章节 (chapters/01..06) -> L2 零依赖章节检索算子 (operators/tutorial_helper.py)",
+  "chapters": [
+    {
+      "id": "01_quickstart_and_architecture",
+      "number": 1,
+      "layer": 1,
+      "title": "架构总览与跨平台快速连接",
+      "file": "chapters/01_quickstart_and_architecture.md",
+      "summary": "RoofTop Lab 插件三合一原生工具、五视图扩展界面（总览/因子&策略市场/回测/事件预测/财经资料库）与云端数据服务在 Windows 与 macOS 上的启动与连接机制。",
+      "keywords": ["架构", "安装", "快速开始", "Windows", "macOS", "MCP", "DSH", "三大工具", "五视图"]
+    },
+    {
+      "id": "02_factor_strategy_and_backtest",
+      "number": 2,
+      "layer": 1,
+      "title": "工具一：因子、策略挖掘与回测",
+      "file": "chapters/02_factor_strategy_and_backtest.md",
+      "summary": "在顶栏“因子&策略市场”点击“收藏并使用”复制到用户域、使用 60日均线突破等异构因子与策略 Skill，以及在 rooftop_quant_lab 与“回测”面板联动验证与一键启动盯盘。",
+      "keywords": ["因子", "策略", "回测", "rooftop_quant_lab", "因子&策略市场", "收藏并使用", "60日均线突破", "数据处理", "样本外"]
+    },
+    {
+      "id": "03_event_forecast",
+      "number": 3,
+      "layer": 1,
+      "title": "工具二：事件预测与多角色推演",
+      "file": "chapters/03_event_forecast.md",
+      "summary": "通过 rooftop_event_forecast 与“事件预测”面板构建因果事件图谱、运行多角色情景博弈推演、解读价格影响曲线并执行历史信息截止日回溯评测。",
+      "keywords": ["事件预测", "rooftop_event_forecast", "因果图谱", "多角色推演", "价格影响曲线", "信息截止日", "历史回溯"]
+    },
+    {
+      "id": "04_finance_library",
+      "number": 4,
+      "layer": 1,
+      "title": "工具三：财经资料库与原文核验",
+      "file": "chapters/04_finance_library.md",
+      "summary": "通过 rooftop_finance_library 与“财经资料库”面板对券商研报、财报公告、宏观日历与创作者视频/图文证据库进行向量语义检索与原文时间戳核验。",
+      "keywords": ["财经资料库", "rooftop_finance_library", "研报", "财报公告", "宏观日历", "视频证据", "向量检索", "原文核验"]
+    },
+    {
+      "id": "05_live_watch_and_alerts",
+      "number": 5,
+      "layer": 1,
+      "title": "实盘交易时段盯盘与调仓通知",
+      "file": "chapters/05_live_watch_and_alerts.md",
+      "summary": "在 DSH 插件设置绑定邮箱/SMTP/微信/飞书、仅标的交易时段发信、30 分钟未确认重发、收盘过期、回复“确认调仓 / 不接受调仓内容”闭环机制及“总览”面板实时 K 线与持仓纪律线。",
+      "keywords": ["盯盘", "调仓通知", "邮箱", "SMTP", "微信", "飞书", "交易时段", "30分钟", "确认调仓", "不接受调仓内容", "总览", "纪律线"]
+    },
+    {
+      "id": "06_plugin_settings_skills_and_cli",
+      "number": 6,
+      "layer": 1,
+      "title": "插件设置、异构 Skill 开发规范与 CLI 速查",
+      "file": "chapters/06_plugin_settings_skills_and_cli.md",
+      "summary": "统一 DSH 插件设置面板详解、三域隔离与 L0/L1/L2 异构 Skill 开发及可视化契约，以及 Windows PowerShell 与 macOS zsh 下的 rooftop-lab CLI 速查手册。",
+      "keywords": ["插件设置", "异构Skill", "manifest.json", "可视化", "CLI", "rooftop-lab", "PowerShell", "zsh"]
+    }
+  ],
+  "operators": [
+    "operators/tutorial_helper.py"
+  ],
+  "workflow": [
+    {
+      "layer": "L0",
+      "stage": "entry_and_manifest",
+      "title": "L0 教程入口与章节清单",
+      "files": ["SKILL.md", "manifest.json"],
+      "next": [
+        "chapters/01_quickstart_and_architecture.md",
+        "chapters/02_factor_strategy_and_backtest.md",
+        "chapters/03_event_forecast.md",
+        "chapters/04_finance_library.md",
+        "chapters/05_live_watch_and_alerts.md",
+        "chapters/06_plugin_settings_skills_and_cli.md"
+      ]
+    },
+    {
+      "layer": "L1",
+      "stage": "heterogeneous_chapters",
+      "title": "L1 按章节异构教学文档",
+      "files": [
+        "chapters/01_quickstart_and_architecture.md",
+        "chapters/02_factor_strategy_and_backtest.md",
+        "chapters/03_event_forecast.md",
+        "chapters/04_finance_library.md",
+        "chapters/05_live_watch_and_alerts.md",
+        "chapters/06_plugin_settings_skills_and_cli.md"
+      ],
+      "next": ["operators/tutorial_helper.py"]
+    },
+    {
+      "layer": "L2",
+      "stage": "operator_execution",
+      "title": "L2 章节目录读取与全文检索算子",
+      "files": ["operators/tutorial_helper.py"],
+      "next": []
+    }
+  ],
+  "edges": [
+    {
+      "source": "SKILL.md",
+      "target": "manifest.json",
+      "from": "SKILL.md",
+      "to": "manifest.json",
+      "label": "章节清单",
+      "kind": "config"
+    },
+    {
+      "source": "SKILL.md",
+      "target": "chapters/01_quickstart_and_architecture.md",
+      "from": "SKILL.md",
+      "to": "chapters/01_quickstart_and_architecture.md",
+      "label": "第1章路由",
+      "kind": "chapter"
+    },
+    {
+      "source": "SKILL.md",
+      "target": "chapters/02_factor_strategy_and_backtest.md",
+      "from": "SKILL.md",
+      "to": "chapters/02_factor_strategy_and_backtest.md",
+      "label": "第2章路由",
+      "kind": "chapter"
+    },
+    {
+      "source": "SKILL.md",
+      "target": "chapters/03_event_forecast.md",
+      "from": "SKILL.md",
+      "to": "chapters/03_event_forecast.md",
+      "label": "第3章路由",
+      "kind": "chapter"
+    },
+    {
+      "source": "SKILL.md",
+      "target": "chapters/04_finance_library.md",
+      "from": "SKILL.md",
+      "to": "chapters/04_finance_library.md",
+      "label": "第4章路由",
+      "kind": "chapter"
+    },
+    {
+      "source": "SKILL.md",
+      "target": "chapters/05_live_watch_and_alerts.md",
+      "from": "SKILL.md",
+      "to": "chapters/05_live_watch_and_alerts.md",
+      "label": "第5章路由",
+      "kind": "chapter"
+    },
+    {
+      "source": "SKILL.md",
+      "target": "chapters/06_plugin_settings_skills_and_cli.md",
+      "from": "SKILL.md",
+      "to": "chapters/06_plugin_settings_skills_and_cli.md",
+      "label": "第6章路由",
+      "kind": "chapter"
+    },
+    {
+      "source": "chapters/01_quickstart_and_architecture.md",
+      "target": "operators/tutorial_helper.py",
+      "from": "chapters/01_quickstart_and_architecture.md",
+      "to": "operators/tutorial_helper.py",
+      "label": "检索算子",
+      "kind": "operator"
+    },
+    {
+      "source": "chapters/02_factor_strategy_and_backtest.md",
+      "target": "operators/tutorial_helper.py",
+      "from": "chapters/02_factor_strategy_and_backtest.md",
+      "to": "operators/tutorial_helper.py",
+      "label": "检索算子",
+      "kind": "operator"
+    },
+    {
+      "source": "chapters/03_event_forecast.md",
+      "target": "operators/tutorial_helper.py",
+      "from": "chapters/03_event_forecast.md",
+      "to": "operators/tutorial_helper.py",
+      "label": "检索算子",
+      "kind": "operator"
+    },
+    {
+      "source": "chapters/04_finance_library.md",
+      "target": "operators/tutorial_helper.py",
+      "from": "chapters/04_finance_library.md",
+      "to": "operators/tutorial_helper.py",
+      "label": "检索算子",
+      "kind": "operator"
+    },
+    {
+      "source": "chapters/05_live_watch_and_alerts.md",
+      "target": "operators/tutorial_helper.py",
+      "from": "chapters/05_live_watch_and_alerts.md",
+      "to": "operators/tutorial_helper.py",
+      "label": "检索算子",
+      "kind": "operator"
+    },
+    {
+      "source": "chapters/06_plugin_settings_skills_and_cli.md",
+      "target": "operators/tutorial_helper.py",
+      "from": "chapters/06_plugin_settings_skills_and_cli.md",
+      "to": "operators/tutorial_helper.py",
+      "label": "检索算子",
+      "kind": "operator"
+    }
+  ]
+}

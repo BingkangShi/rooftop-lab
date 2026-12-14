@@ -1,0 +1,6 @@
+{
+  "skill_id": "da-cusum-volatility-changepoint",
+  "passed": true,
+  "ast_safe": true,
+  "lookahead_free": true
+}

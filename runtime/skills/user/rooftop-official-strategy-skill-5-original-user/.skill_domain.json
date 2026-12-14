@@ -1,0 +1,13 @@
+{
+  "domain": "user",
+  "domain_label": "本地",
+  "domain_tag": "本地",
+  "folder_suffix": "-user",
+  "base_slug": "rooftop-official-strategy-skill-5-original",
+  "title": "RoofTop官方推荐策略skill-5-original",
+  "description": "每期根据已正式披露的公司季报，先检查真实利润、存货现金流和估值高低；再结合历史相似市场风格，自动调整“红利防守”与“科技进攻”规则的权重比例，在避开财务造假与爆雷股的同时捕捉绩优股。",
+  "category": "strategy_skill",
+  "tags": [],
+  "tag_en": "",
+  "updated_at": ""
+}

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "rooftop-lab": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp/rooftop-lab-mcp.mjs"
+      ]
+    }
+  }
+}

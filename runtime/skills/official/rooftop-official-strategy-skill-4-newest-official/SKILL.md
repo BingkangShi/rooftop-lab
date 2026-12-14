@@ -1,0 +1,100 @@
+---
+name: rooftop-official-strategy-skill-4-newest
+title: "RoofTop官方推荐策略skill-4-newest"
+base_skill_name: "rooftop-official-strategy-skill-4-original"
+version_tag: "20261214_0300"
+description: 7-Layer cognitive portfolio architecture and 4-dimensional structured investment methodology (Macro-Geopolitics, US Treasury Liquidity, Precious Metals, Energy & Cross-Market Strategy).
+version: "2.3.0-20261214_0300"
+architecture: "宏观跨资产 · 历史错题反事实比对与尾部风控"
+pit_cutoff: "2026-09-15"
+updated_at: "2026-12-14 03:00:18+08:00"
+reasoning_effort: "xhigh"
+thinking_mode: "enabled"
+backtest_policy: "client_side_only"
+---
+
+## 1. Seven-Layer Cognitive Portfolio Engine Architecture
+
+| Layer | Core Responsibility & Epistemic Boundary |
+| :--- | :--- |
+| **Layer 1: Multi-Market Primary Data Ingestion** | Cross-market OHLCV, 3-statement filings, UST auction XML, 宏观统计数据库 & ETF share flows |
+| **Layer 2: Point-in-Time Epistemic Cleansing** | Notice-date lag alignment, FX & non-recurring item restoration, unit normalization |
+| **Layer 3: D1 Fundamental Data Cognition** | Forensic balance-sheet auditing (Inventory + Prepayments) & UST 3-factor decomposition |
+| **Layer 4: D2 Advanced Logic & Valuation Bands** | Implied PE overdraft years, 10Y dividend channel, Chive L1-L5 crowding & 2Y curve pivot |
+| **Layer 5: D3 Cross-Market & Supply-Chain Deduction** | Upstream vs module margin transmission, Hormuz/crude non-linear loop, AI hardware-to-cloud shift |
+| **Layer 6: D4 Dynamic Portfolio Construction** | 20/40/40 macro allocation or Dividend-Tech barbell (8:2 / 5:5 / 3:7) with cluster overlap check |
+| **Layer 7: Circuit-Breaker & Post-Mortem Attribution Loop** | 3-tier cost stop-loss enforcement, landmine avoidance recall, and realized alpha attribution |
+
+## 2. Four-Dimensional Cognitive Spectrum (`D1 -> D2 -> D3 -> D4`)
+
+### 2.1 维度一：基础数据认知 (Fundamental Data Cognition) (`D1_fundamental_cognition` | Mapped to Layer 1, Layer 2, Layer 3)
+- **Core Cognitive Principles**:
+  - 名义美债收益率必须拆解为 10Y TIPS 实际利率 + 10Y Breakeven 通胀预期 + 期限溢价三因子
+  - 黄金唯一定价基准锚定国际标准化黄金期货与低溢价实物资产类别（ARCHETYPE_PHYSICAL_GOLD），原油锚定页岩油全周期边际开采成本比值（ARCHETYPE_CRUDE_ENERGY）
+  - 非农与通胀数据核验必须剔除政府雇佣与统计口径水分，跟踪仓储物流与餐饮真实高频客流
+- **Bound Operational Rules**:
+  - **`M_R01_US10Y_3FACTOR` (10Y美债名义利率三因子拆解与期限溢价紧缩预警)**: Trigger `IF US10Y_Nominal_20D_Delta > 0 AND 10Y_Breakeven_20D_Delta <= 0 AND (US10Y_TIPS_Real + Term_Premium) / US10Y_Nominal >= 0.45` -> Target `ARCHETYPE_LONG_DURATION_TECH_EQ, ARCHETYPE_SOVEREIGN_BOND, ARCHETYPE_PHYSICAL_GOLD` (*Invalidation*: 央行启动实质性扩表(QE)或收益率曲线控制(YCC)压制长端实际利率与期限溢价)
+- **Mandatory Diagnostic Checklist**:
+  - [x] 核对美债三因子残差及 ON RRP / TGA / 银行准备金周度流量表
+  - [x] 区分黄金 ETF 资金流出与全球央行资产负债表实物购金托底
+
+### 2.2 维度二：高阶逻辑分析 (Advanced Logic Analysis) (`D2_advanced_logic` | Mapped to Layer 4)
+- **Core Cognitive Principles**:
+  - 紧盯 2Y 美债收益率触顶回落与 10Y-2Y 期限利差走阔作为黄金主升浪核心宏观扳机
+  - 利用周线/月线双头结构、前高密集成交压力区计算盈亏比（距离强阻力 < 3%-4% 坚决不追高）
+  - 严格区分单针探底插针与反抽不过的收盘有效跌破
+- **Bound Operational Rules**:
+  - **`M_R03_GOLD_CB_FLOOR_AND_2Y_PIVOT` (实物贵金属央行托底背离识别与短端利率/期限利差主升浪扳机)**: Trigger `IF (Gold_ETF_Flow_Delta_4W < 0 AND Gold_Close >= 0.985 * Gold_MA60) OR (Short_2Y_Yield_10D_Slope <= -0.05 AND Spread_10Y_2Y_10D_Delta >= 0.04)` -> Target `ARCHETYPE_PHYSICAL_GOLD, ARCHETYPE_PRECIOUS_METALS` (*Invalidation*: 贵金属基准收盘有效跌破MA60支撑区（下破后反抽不过再次下杀，非单针探底插针）且短端实际利率继续创出滚动新高)
+- **Mandatory Diagnostic Checklist**:
+  - [x] 计算标的价格距上方60日密集成交压力区百分比空间
+  - [x] 检查汇率干预信号与美元指数二次抬头背离结构
+
+### 2.3 维度三：跨市场与产业链策略推演 (Cross-Market & Supply-Chain Strategy Deduction) (`D3_cross_market_deduction` | Mapped to Layer 5)
+- **Core Cognitive Principles**:
+  - 美债、美股、AI企业债“三方抢夺存量准备金”推演：当 ON RRP 枯竭且不扩表时，高估值科技与半导体必遭流动性抽水
+  - 航运咽喉与原油三段式非线性传导：页岩油边际成本底仓区（Ratio <= 1.02）-> 补库波段区（1.08~1.25，跌破1.08硬止损）-> 滞胀冲击区（Ratio >= 1.35）挤压亚洲出口国美元流动性并压制股指
+  - AI产业链内部从高CapEx算力硬件（ARCHETYPE_AI_SEMI_HARDWARE）向具备自由现金流与Token定价权的AI云软件服务（ARCHETYPE_AI_CLOUD_MONETIZATION）轮动
+- **Bound Operational Rules**:
+  - **`M_R02_LIQUIDITY_DRAIN_TRIAD` (美元存量流动性“三方抢钱”机制与准备金枯竭预警)**: Trigger `IF ON_RRP_Buffer_Ratio <= 0.05 AND TGA_Rebuild_Delta > 0 AND CentralBank_Assets_Slope <= 0` -> Target `ARCHETYPE_HIGH_BETA_TECH_HARDWARE, ARCHETYPE_SOVEREIGN_BOND` (*Invalidation*: 央行重启扩表或财政账户大幅释放存款补充银行准备金)
+  - **`M_R04_WTI_SHALE_FLOOR_AND_HORMUZ_NONLINEAR` (原油边际生产成本带锚定与地缘供给冲击非线性传导三段论)**: Trigger `IF Crude_To_Marginal_Cost_Ratio <= 1.05 (Cost Floor) OR (Inventory_Drawdown AND Price >= MA20 AND Crude_To_Marginal_Cost_Ratio in [1.08, 1.28]) OR Crude_To_Marginal_Cost_Ratio >= 1.30` -> Target `ARCHETYPE_ENERGY_COMMODITY, ARCHETYPE_BROAD_EQUITY_INDEX` (*Invalidation*: 原油收盘有效跌破波段止损阈值（Price < MA20 且跌破 1.08 倍边际成本线）或主产国大幅增产改变供给曲线)
+- **Mandatory Diagnostic Checklist**:
+  - [x] 跟踪 Cloud/Semi 相对强弱曲线与 AI 巨头企业债发行利差
+  - [x] 执行 10Y 美债对美股与亚洲高集中度半导体市场的三情景压力测试
+
+### 2.4 维度四：动态组合诊断与归因 (Dynamic Portfolio Diagnosis & Attribution) (`D4_portfolio_attribution` | Mapped to Layer 6, Layer 7)
+- **Core Cognitive Principles**:
+  - 宏观全天候 20/40/40 标准组合：20%实物贵金属与资源对冲 + 40%景气行业组合 + 40%宽基与短久期国债现金，严禁单一半导体主题超配重叠
+  - 三档持仓成本纪律：极低成本底仓锁死不动、中高成本无杠杆支撑位仅加一次并做T降本、杠杆仓位“不设止损=不开仓”
+  - 半导体风控三板斧：先卖全部浮盈锁利仅留底仓、高位绝不加仓、高危流动性窗口进一步减仓
+- **Bound Operational Rules**:
+  - **`M_R05_SEMI_THREE_AXES_AND_CLOUD_ROTATION` (科技产业链“高资本开支硬件向现金流应用轮动”与高Beta硬件风控三板斧)**: Trigger `IF Hardware_Index_Upside_To_60D_High <= 4.0% AND Software_Cloud_vs_Hardware_20D_Spread >= +2.0%` -> Target `ARCHETYPE_HIGH_BETA_TECH_HARDWARE, ARCHETYPE_CASHFLOW_CLOUD_SOFTWARE` (*Invalidation*: 上游硬件板块估值与拥挤度充分回调出清（回落至MA60支撑且盈亏比空间 > 15%）且新一轮资本开支增速上修)
+  - **`M_R06_PORTFOLIO_20_40_40_DISCIPLINE` (宏观全天候 20/40/40 跨品类分散配置与三档成本铁血止损纪律)**: Trigger `ALWAYS_ACTIVE_PORTFOLIO_GATE: Single_Sector_Weight <= 40% AND Tactical_Position_Has_Hard_Stop == True` -> Target `ARCHETYPE_PHYSICAL_GOLD, ARCHETYPE_SECTOR_EQUITY_ETF, ARCHETYPE_SOVEREIGN_BOND` (*Invalidation*: 仅当宏观流动性扩张与行业估值出清共振时，允许将国债/现金防守仓位适度向宽基与主线权益倾斜)
+- **Mandatory Diagnostic Checklist**:
+  - [x] 聚类诊断跨市场持仓是否存在隐性半导体/单一Beta敞口重叠 (>40%)
+  - [x] 核验所有波段与杠杆多单是否已挂载基于ATR或均线比例的硬止损门控及第一目标止盈减半指令
+
+## 3. Dynamic Portfolio Attribution & Drawdown Circuit-Breakers
+
+- **CB-1 [Leverage Hard Stop]: Any leveraged tactical trade without a pre-attached scale-invariant stop-loss (e.g., Crude_To_Marginal_Cost_Ratio < 1.08, Gold Price/MA60 < 0.97) is automatically rejected.**
+- **CB-2 [Single-Theme Concentration Cap]: Combined semiconductor & AI hardware exposure (ARCHETYPE_AI_SEMI_HARDWARE) cannot exceed 40% of total NAV.**
+- **CB-3 [Reward-to-Risk Gate]: Block new long entries when price is within 3.5% below major multi-month resistance.**
+
+## 5. 每日最新投研规则增量快照 (`20261214_0300` · 截止 `2026-12-14`)
+
+- **投研更新引擎**: `RoofTop官方投研更新引擎`（宏观跨资产 · 历史错题反事实比对与尾部风控）
+- **策略研发团队**: `RoofTop官方投研`
+- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-4-original` -> 最新每日更新版 `rooftop-official-strategy-skill-4-newest`（版本标识 `20261214_0300`）
+- **更新模型与思考强度**: `quant-rule-compiler` · 思考强度 `xhigh (thinking=enabled)`
+- **回测执行说明**: 数据后端仅执行每日策略规则增量更新与归档；策略回测由客户端用户在客户端回测沙箱中自主执行。
+- **更新时间 (北京时间)**: `2026-12-14 03:00:18+08:00`
+- **语料参考水位线**: 新增文档 `0` 篇（参考窗口 `6` 篇 + 已预提炼结构化方法 `12` 条）
+
+### 5.1 最新投研语料增量规则
+- **[2026-10-02] 通过通胀就业数据、MOVE与CTA仓位判断2年期美债利率回调风险（已核验结构化方法）**: 执行步骤：观察PCE、就业等数据是否弱于预期。 -> 若数据弱于预期，判断加息预期下降、2年期国债利率可能下跌。 -> 观察MOVE美债波动率指数是否偏高，以评估2年期国债利率回调可能性。 -> 观察高盛债券CTA的10年期美债空头头寸是否拉满；若经济数据不支持高利率，判断CTA反转可能推动债券价格上涨、利率下跌。；失效边界：未说明。
+- **[2026-09-29] 地产股仓位管理（已核验结构化方法）**: 执行步骤：目前用5%的仓位布局地产公司的股票。 -> 如果股价大幅回调，考虑把5%的仓位扩大至10%以下。 -> 没有大幅回调，就不考虑扩大仓位。；失效边界：未说明。
+- **[2026-09-29] 长期布局地产股的选股规则（已核验结构化方法）**: 执行步骤：如果想长期布局地产股，只买国资和央企。；失效边界：未说明。
+- **[2026-09-29] 地产股布局与仓位管理（已核验结构化方法）**: 执行步骤：区分地产股与房价，不把布局地产股视为看多房价。 -> 长期布局地产股时只买国资和央企。 -> 当前用5%的仓位布局地产公司股票。 -> 若股价大幅回调，考虑把5%的仓位扩大至10%以下；没有大幅回调则不扩大仓位。；失效边界：没有大幅回调，就不考虑扩大仓位；作者未说明其他失效条件。。
+- **[2026-09-29] 黄金与金矿股风险控制（已核验结构化方法）**: 执行步骤：在COMEX黄金期货价格逼近4800、10年期与2年期美债利差已回调时，采取保守策略，不激进、不追高。 -> 对追高金矿股且成本较高者，考虑止盈一部分。 -> 对成本较低者，继续等待市场选择方向。；失效边界：未说明；作者仅给出成本高低和是否追高的条件。。
+- **[2026-11-23] 现在是黄仁勋的“日后招安”？（最新投研语料增量规则）**: 当党争全面渗透股市，周末就成了必须躲避的风险；“秋后祭旗，日后招安”，现在走到了“招安”这一步
+- **[2026-11-09] 夜谈：黄仁勋为党争背锅，秋后祭旗，日后诏安（最新投研语料增量规则）**: 民主党可借黄仁勋事件追查特朗普亲信并强化对科技垄断与AI的监管，共和党则试图将AI政策失败和中期选举不利甩锅给黄仁勋以转移舆论；万斯与科技右翼的切割可理解为科技资本根据胜算重新配置资金，以及共和党为2028年大选准备特朗普派与反特朗普派两套自保方案；民主党并非要放弃AI路线，而是通过强监管、反垄断调查与罚款迫使科技右翼和AI金主转向民主党，实现日后招安
+- **[2026-10-11] 估值水平 vs 盈利预期，市场风险，关注下周走势，美元指数，半导体，黄金 (2-3)（最新投研语料增量规则）**: 未来一周尤其周一至周四较为关键，美国CPI与上证3741、COMEX黄金4259及科创/SOXX回踩共同决定短期方向；上证跌破3741应降低3600以上仓位并关注3600支撑；黄金统一以COMEX/纽约金口径分析，中长期基本面偏看好且处于筑底阶段，但短期受CPI和美元指数扰动

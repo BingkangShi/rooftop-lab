@@ -1,0 +1,16 @@
+{
+  "architecture": "dsh-sidebar-plugin-kernel",
+  "version": "2.0",
+  "product": "rooftop-lab",
+  "description": "RoofTop Lab 插件化并行内核注册表（4 大主界面视图 + 4 大 Plugin Settings 后端插件）",
+  "plugins": [
+    { "id": "overview", "name": "总览", "sidebar_view": "overview", "sidebar_section": "main", "order": 10 },
+    { "id": "backtest", "name": "回测", "sidebar_view": "strategy", "sidebar_section": "main", "order": 20 },
+    { "id": "event-forecast", "name": "事件预测", "sidebar_view": "graphs", "sidebar_section": "main", "order": 30 },
+    { "id": "finance-library", "name": "财经资料库", "sidebar_view": "reports", "sidebar_section": "main", "order": 40 },
+    { "id": "factor-strategy-market", "name": "因子&策略市场", "sidebar_view": "strategyrefs", "sidebar_section": "plugin_settings", "order": 50 },
+    { "id": "skills-hub", "name": "Skills", "sidebar_view": "skills", "sidebar_section": "plugin_settings", "order": 60 },
+    { "id": "management", "name": "管理", "sidebar_view": "management", "sidebar_section": "plugin_settings", "order": 70 },
+    { "id": "settings", "name": "设置", "sidebar_view": "settings", "sidebar_section": "plugin_settings", "order": 80 }
+  ]
+}

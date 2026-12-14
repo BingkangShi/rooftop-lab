@@ -1,0 +1,48 @@
+{
+  "id": "da-stock-target-analysis",
+  "name": "da-stock-target-analysis",
+  "skill_id": "da-stock-target-analysis",
+  "title": "A股个股五步选股与深度诊断数据分析 Skill",
+  "description": "基于固定五步选股框架对 8 大一级行业、70+ 核心 A 股标的执行盈利质量、资产负债与现金流排雷、三年估值分位与量价收益风险比综合排名及单股深度诊断。",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_data_analysis",
+  "creator_id": "official_quant",
+  "creator_name": "RoofTop Lab 官方投研",
+  "version": "1.0.0",
+  "entry": "SKILL.md",
+  "architecture": "L0 五步选股总控路由 -> L1 行业估值与盈利质量 / 财务安全排雷与估值带 / 风险收益排名与单股档案 -> L2 行业选股算子与时序因果诊断",
+  "analysis_category": "估值选股·A股五步基本面排雷与量价风险收益综合诊断",
+  "ground_truth_mode": "atr_inflection",
+  "ground_truth_label": "事后 T+H 窗口主趋势延续或关键估值/均线拐点变幅超过 1.5× ATR 客观真值",
+  "subskills": [
+    {
+      "id": "L1_01_Industry_Valuation_And_Profitability",
+      "layer": 1,
+      "title": "步骤1-2：8 大行业估值框架锚定与 ROE/盈利质量评估",
+      "file": "subskills/L1_01_Industry_Valuation_And_Profitability.md",
+      "summary": "校准 8 大一级行业商业模式对标尺度，核验最新财报年化 ROE、ROIC、毛净利率、扣非净利同比及单季扣非环比增速（权重 25%）。"
+    },
+    {
+      "id": "L1_02_Balance_Sheet_Safety_And_Valuation_Band",
+      "layer": 1,
+      "title": "步骤3-4：资产负债与现金流财务排雷安全度、PE/PB 估值水位核验",
+      "file": "subskills/L1_02_Balance_Sheet_Safety_And_Valuation_Band.md",
+      "summary": "穿透核查资产负债率、净现比、存货应收周转与银行不良拨备息差，生成红绿旗排雷标签（权重 20%），并核验三年 PE/PB 分位、PB-ROE、PEG 与股息率（权重 20%）。"
+    },
+    {
+      "id": "L1_03_Return_Risk_Ranking_And_Stock_Dossier",
+      "layer": 1,
+      "title": "步骤5：量价风险收益比评分、综合分层选股排名与单股深度诊断档案",
+      "file": "subskills/L1_03_Return_Risk_Ranking_And_Stock_Dossier.md",
+      "summary": "合成多周期涨幅、夏普/卡玛比率、最大回撤控制与 MA20/MA60 趋势结构（权重 35%），支持十维排序与单股五步深度体检档案。"
+    }
+  ],
+  "operators": [
+    "operators/stock_target_ops.py",
+    "generated_analysis.py"
+  ],
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
+}

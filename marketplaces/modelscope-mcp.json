@@ -1,0 +1,152 @@
+{
+  "schemaVersion": "1.0",
+  "id": "rooftop-lab",
+  "mcpName": "io.github.BingkangShi/rooftop-lab",
+  "name": {
+    "zh": "RoofTop Lab（量化投研与因果推演五视图实验室）",
+    "en": "RoofTop Lab"
+  },
+  "summary": {
+    "zh": "集量化因子与策略挖掘回测、因子&策略市场、因果事件图谱推演、财经证据资料库与五视图可视化工作台于一体的跨平台投研 MCP 服务与 Agent 技能包。",
+    "en": "Unified 5-view quantitative factor & strategy backtesting, causal event forecasting, and financial evidence library MCP server & 7-Skill bundle across 5 Agent Apps."
+  },
+  "description": {
+    "zh": "RoofTop Lab 支持中国大陆免翻墙一行命令一键部署（`npx -y --registry=https://registry.npmmirror.com rooftop-lab install`），自动识别并配置 DeepSeek Harness (DSH)、Google Antigravity、OpenAI Codex、腾讯 WorkBuddy 与 Hermes Agent 五大智能体客户端，同时通过标准 stdio MCP 协议（`npx -y rooftop-lab`）原生接入魔搭 MCP 广场、阿里云百炼、腾讯云/WorkBuddy、Claude Code、Cursor 与 Cherry Studio。内置跨平台 Python 投研 Sidecar 与国内镜像自动配置，提供 4 大核心 MCP 工具（`rooftop_quant_lab`、`rooftop_event_forecast`、`rooftop_finance_library`、`rooftop_open_panel`）、7 项专业投研 Skill 与五视图交互式工作台（总览 / 因子&策略市场 / 回测 / 事件预测 / 财经资料库）。",
+    "en": "RoofTop Lab provides zero-VPN 1-command installation in mainland China (`npx -y --registry=https://registry.npmmirror.com rooftop-lab install`) across all 5 Agent Apps (DeepSeek Harness DSH, Google Antigravity, OpenAI Codex, Tencent WorkBuddy, and Hermes Agent) plus universal stdio MCP (`npx -y rooftop-lab`) for ModelScope, Alibaba Cloud Bailian, Claude Code, Cursor, and Cherry Studio. Ships 4 MCP tools (`rooftop_quant_lab`, `rooftop_event_forecast`, `rooftop_finance_library`, `rooftop_open_panel`), 7 curated research Skills, and a 5-view visual workbench."
+  },
+  "version": "0.6.1",
+  "author": "RoofTop Lab Team (@BingkangShi)",
+  "license": "MIT",
+  "homepage": "https://github.com/BingkangShi/rooftop-lab",
+  "repository": "https://github.com/BingkangShi/rooftop-lab",
+  "npmPackage": "rooftop-lab",
+  "oneLineInstallChina": "npx -y --registry=https://registry.npmmirror.com rooftop-lab install",
+  "supportedAgentApps": [
+    "DeepSeek Harness (DSH)",
+    "Google Antigravity",
+    "OpenAI Codex",
+    "Tencent WorkBuddy",
+    "Hermes Agent"
+  ],
+  "categories": [
+    "金融量化",
+    "数据分析",
+    "投研回测"
+  ],
+  "tags": [
+    "金融量化",
+    "数据分析",
+    "投研回测",
+    "因子挖掘",
+    "事件推演",
+    "财经资料库",
+    "五视图工作台",
+    "WorkBuddy",
+    "quant",
+    "backtest",
+    "event-forecast",
+    "finance",
+    "mcp-server"
+  ],
+  "platforms": [
+    "win32",
+    "darwin",
+    "linux"
+  ],
+  "transport": "stdio",
+  "mcpServers": {
+    "rooftop-lab": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "rooftop-lab"
+      ],
+      "env": {
+        "ROOFTOP_DATA_BACKEND_URL": "http://127.0.0.1:8770",
+        "ROOFTOP_SIDECAR_PORT": "18765"
+      }
+    }
+  },
+  "mcpServersChinaMirror": {
+    "rooftop-lab": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "--registry=https://registry.npmmirror.com",
+        "rooftop-lab"
+      ],
+      "env": {
+        "ROOFTOP_DATA_BACKEND_URL": "http://127.0.0.1:8770",
+        "ROOFTOP_SIDECAR_PORT": "18765"
+      }
+    }
+  },
+  "environmentVariables": [
+    {
+      "name": "ROOFTOP_DATA_BACKEND_URL",
+      "default": "http://127.0.0.1:8770",
+      "required": false,
+      "secret": false,
+      "description": {
+        "zh": "RoofTop Lab 数据后端服务地址（默认 http://127.0.0.1:8770）。",
+        "en": "RoofTop Lab Data Backend service URL (defaults to http://127.0.0.1:8770)."
+      }
+    },
+    {
+      "name": "ROOFTOP_SIDECAR_PORT",
+      "default": "18765",
+      "required": false,
+      "secret": false,
+      "description": {
+        "zh": "本地 Python 投研 Sidecar 监听端口（默认 18765，占用时自动探测空闲端口或复用健康实例）。",
+        "en": "Preferred loopback port for the local Python research sidecar (defaults to 18765)."
+      }
+    }
+  ],
+  "tools": [
+    {
+      "name": "rooftop_quant_lab",
+      "title": {
+        "zh": "量化因子与策略回测实验室",
+        "en": "Quantitative Factor & Strategy Backtesting Lab"
+      },
+      "description": {
+        "zh": "执行行情与筹码 K 线诊断、因子与策略市场收藏、异构技能结构审视、沙箱历史回测与实盘交易时段盯盘。",
+        "en": "Run quotes & K-line chip analysis, browse/collect Factor & Strategy Market items, inspect heterogeneous skills, execute sandbox backtests, and manage trading-hours live watches."
+      }
+    },
+    {
+      "name": "rooftop_event_forecast",
+      "title": {
+        "zh": "因果事件图谱与情景推演",
+        "en": "Causal Event Graph & Scenario Forecasting"
+      },
+      "description": {
+        "zh": "构建宏观与行业事件因果演化图谱，执行多角色博弈情景推演与严格历史截止日案例回测。",
+        "en": "Construct macro and sector causal event graphs, run multi-role scenario simulations, and evaluate strict historical cutoff-date cases."
+      }
+    },
+    {
+      "name": "rooftop_finance_library",
+      "title": {
+        "zh": "财经证据资料库混合检索",
+        "en": "Financial Evidence Library Hybrid Search"
+      },
+      "description": {
+        "zh": "跨财报、上市公司公告、研报与创作者证据库进行语义向量 + 精确关键词混合检索与溯源引用。",
+        "en": "Run hybrid semantic and exact keyword search with traceable citations across financial statements, corporate filings, research reports, and creator evidence."
+      }
+    },
+    {
+      "name": "rooftop_open_panel",
+      "title": {
+        "zh": "打开五视图投研可视化面板",
+        "en": "Open 5-View Visual Research Workbench"
+      },
+      "description": {
+        "zh": "打开或切换 RoofTop Lab 五视图交互式投研面板（总览、因子&策略市场、回测、事件预测、财经资料库、查找与插件设置）。",
+        "en": "Open or switch the interactive RoofTop Lab 5-View visual panel (Overview, Factor & Strategy Market, Backtest, Event Forecast, Finance Library, Search, and Plugin Settings)."
+      }
+    }
+  ]
+}

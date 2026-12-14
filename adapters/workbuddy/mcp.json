@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "rooftop-lab": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp/rooftop-lab-mcp.mjs",
+        "--agent-app=Tencent WorkBuddy"
+      ],
+      "env": {
+        "ROOFTOP_AGENT_APP": "Tencent WorkBuddy"
+      }
+    }
+  }
+}

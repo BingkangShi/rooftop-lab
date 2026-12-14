@@ -1,0 +1,16 @@
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+api_config.json
+rooftop_data_client.json
+user_registration.json
+dsh_llm_provider.json
+data_lake/
+scatter_cache/
+*.sqlite3
+*.log
+.DS_Store
+Thumbs.db

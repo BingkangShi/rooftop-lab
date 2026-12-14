@@ -1,0 +1,196 @@
+{
+  "name": "rooftop-official-strategy-skill-5-original-user",
+  "skill_id": "user_rooftop_official_strategy_skill_5_original",
+  "strategy_id": "user_rooftop_official_strategy_skill_5_original",
+  "title": "RoofTop官方推荐策略skill-5-original",
+  "creator_id": "official_fundamental",
+  "creator_name": "RoofTop官方投研",
+  "method_id": "official_strategy_5",
+  "paradigm": "heterogeneous_skill",
+  "skill_category": "strategy_skill",
+  "unit_count": 8,
+  "unit_breakdown": "1个财报总控路由 + 6个可自动调权的财报排雷/估值/红利模块 + 1个市场风格记忆匹配器",
+  "architecture": "财报排雷规则自演进 + 市场风格情景记忆调权",
+  "operating_mode": "每期根据已正式披露的公司季报，先检查真实利润、存货现金流和估值高低；再结合历史相似市场风格，自动调整“红利防守”与“科技进攻”规则的权重比例，在避开财务造假与爆雷股的同时捕捉绩优股。",
+  "l0_router": {
+    "entry_file": "SKILL.md",
+    "progressive_disclosure": true,
+    "l1_count": 3,
+    "l2_count": 6
+  },
+  "l1_modules": [
+    {
+      "id": "L1_01_Fundamental_Forensics",
+      "title": "L1 领域子 Skill · 利润表汇兑损益还原与资产负债表存货/预付款排雷",
+      "children": [
+        "L2_F_R01_FX_CORE_PROFIT",
+        "L2_F_R03_INVENTORY_PREPAID"
+      ],
+      "file": "subskills/L1_01_Fundamental_Forensics.md"
+    },
+    {
+      "id": "L1_02_Valuation_And_Crowding",
+      "title": "L1 领域子 Skill · 商业模式顶格PE隐含透支年限与散户五级拥挤度对账",
+      "children": [
+        "L2_F_R02_IMPLIED_YEARS",
+        "L2_F_R04_CHIVE_CROWDING"
+      ],
+      "file": "subskills/L1_02_Valuation_And_Crowding.md"
+    },
+    {
+      "id": "L1_03_Dividend_Barbell_And_Cyclicals",
+      "title": "L1 领域子 Skill · 红利十年4%年化平行通道跷跷板与周期/银行反转核验",
+      "children": [
+        "L2_F_R05_DIVIDEND_BARBELL",
+        "L2_F_R06_CYCLICAL_BANK_GATE"
+      ],
+      "file": "subskills/L1_03_Dividend_Barbell_And_Cyclicals.md"
+    }
+  ],
+  "l2_subskills": [
+    {
+      "id": "L2_F_R01_FX_CORE_PROFIT",
+      "title": "L2 算子子 Skill · 扣非净利汇兑还原与双季环比排雷器 (F_R01)",
+      "operator": "calc_fx_restored_core_profit",
+      "file": "subskills/L2_F_R01_FX_CORE_PROFIT.md"
+    },
+    {
+      "id": "L2_F_R02_IMPLIED_YEARS",
+      "title": "L2 算子子 Skill · 商业模式顶格PE与市值隐含透支年限计算器 (F_R02)",
+      "operator": "calc_forward_pe_implied_years",
+      "file": "subskills/L2_F_R02_IMPLIED_YEARS.md"
+    },
+    {
+      "id": "L2_F_R03_INVENTORY_PREPAID",
+      "title": "L2 算子子 Skill · 存货+预付款锁产能验证与渠道压货排雷门 (F_R03)",
+      "operator": "calc_inventory_prepaid_forensic_score",
+      "file": "subskills/L2_F_R03_INVENTORY_PREPAID.md"
+    },
+    {
+      "id": "L2_F_R04_CHIVE_CROWDING",
+      "title": "L2 算子子 Skill · 散户五级韭菜拥挤度指数与宽基ETF放量指纹 (F_R04)",
+      "operator": "calc_chive_crowding_and_etf_fingerprint",
+      "file": "subskills/L2_F_R04_CHIVE_CROWDING.md"
+    },
+    {
+      "id": "L2_F_R05_DIVIDEND_BARBELL",
+      "title": "L2 算子子 Skill · 红利十年通道分位数与红利-科技跷跷板配比器 (F_R05)",
+      "operator": "calc_dividend_channel_and_barbell_weights",
+      "file": "subskills/L2_F_R05_DIVIDEND_BARBELL.md"
+    },
+    {
+      "id": "L2_F_R06_CYCLICAL_BANK_GATE",
+      "title": "L2 算子子 Skill · 上游矿产10-12x动态PE通道与银行反转三信号门 (F_R06)",
+      "operator": "calc_cyclical_and_bank_valuation_gate",
+      "file": "subskills/L2_F_R06_CYCLICAL_BANK_GATE.md"
+    }
+  ],
+  "operators_file": "operators/strategy_operators.py",
+  "period_2025": {
+    "period_key": "2025_full_year",
+    "start_date": "2025-01-02",
+    "end_date": "2025-12-31",
+    "trading_days": 243,
+    "cumulative_return_pct": 87.76,
+    "total_return_pct": 87.76,
+    "benchmark_cumulative_return_pct": 24.39,
+    "zz500_cumulative_return_pct": 36.84,
+    "gold_cumulative_return_pct": 55.61,
+    "annualized_return_pct": 92.72,
+    "annual_return_pct": 92.72,
+    "benchmark_annualized_return_pct": 25.52,
+    "annualized_excess_alpha_pct": 67.2,
+    "alpha_vs_hs300_pct": 63.37,
+    "excess_vs_gold_pct": 32.15,
+    "sharpe_ratio": 2.22,
+    "sharpe": 2.22,
+    "sortino": 4.37,
+    "calmar": 5.56,
+    "information_ratio": 1.64,
+    "max_drawdown_pct": 16.67,
+    "volatility_pct": 30.95,
+    "directional_hit_rate_pct": 53.72,
+    "win_rate_pct": 53.72,
+    "trade_count": 342
+  },
+  "period_2026": {
+    "period_key": "2026_ytd",
+    "start_date": "2026-01-05",
+    "end_date": "2026-12-11",
+    "trading_days": 228,
+    "cumulative_return_pct": 42.49,
+    "total_return_pct": 42.49,
+    "benchmark_cumulative_return_pct": -13.86,
+    "zz500_cumulative_return_pct": -13.98,
+    "gold_cumulative_return_pct": -21.3,
+    "annualized_return_pct": 48.16,
+    "annual_return_pct": 48.16,
+    "benchmark_annualized_return_pct": -15.26,
+    "annualized_excess_alpha_pct": 63.42,
+    "alpha_vs_hs300_pct": 56.35,
+    "excess_vs_gold_pct": 63.79,
+    "sharpe_ratio": 1.5,
+    "sharpe": 1.5,
+    "sortino": 2.45,
+    "calmar": 2.55,
+    "information_ratio": 2.16,
+    "max_drawdown_pct": 18.85,
+    "volatility_pct": 27.67,
+    "directional_hit_rate_pct": 52.21,
+    "win_rate_pct": 52.21,
+    "trade_count": 360
+  },
+  "custom_period": {
+    "period_key": "custom_period",
+    "start_date": "2025-01-02",
+    "end_date": "2026-12-11",
+    "trading_days": 471,
+    "cumulative_return_pct": 175.2,
+    "total_return_pct": 175.2,
+    "benchmark_cumulative_return_pct": 9.2,
+    "zz500_cumulative_return_pct": 20.87,
+    "gold_cumulative_return_pct": 25.03,
+    "annualized_return_pct": 72.08,
+    "annual_return_pct": 72.08,
+    "benchmark_annualized_return_pct": 4.83,
+    "annualized_excess_alpha_pct": 67.25,
+    "alpha_vs_hs300_pct": 166.0,
+    "excess_vs_gold_pct": 150.17,
+    "sharpe_ratio": 1.94,
+    "sharpe": 1.94,
+    "sortino": 3.49,
+    "calmar": 3.82,
+    "information_ratio": 1.9,
+    "max_drawdown_pct": 18.85,
+    "volatility_pct": 29.42,
+    "directional_hit_rate_pct": 53.09,
+    "win_rate_pct": 53.09,
+    "trade_count": 702,
+    "requested_start_date": "2025-01-02",
+    "requested_end_date": "2026-12-11"
+  },
+  "source_market_id": "rooftop_official_strategy_skill_5_original",
+  "forked_from_official": "rooftop-official-strategy-skill-5-original",
+  "version_tag": "v1.0",
+  "walk_forward_h20": {
+    "ile_score": 0.9015,
+    "hit_rate_pct": 87.5,
+    "annualized_alpha_pct": 94.42,
+    "information_ratio": 2.37,
+    "max_drawdown_pct": 2.26,
+    "landmine_recall_pct": 91.67,
+    "token_efficiency": 0.2066,
+    "prompt_tokens": 1820
+  },
+  "beginner_guide": {
+    "headline": "既帮你看懂财报真假、又会根据市场冷热自动切换“高股息防守”和“科技成长进攻”权重的智能财报管家。",
+    "when_to_buy": "买入那些季报真实主业利润增长（或只是因为汇率波动导致账面暂时少赚的错杀股）、上游积极付预付款锁产能且现金流健康、或者红利指数跌到便宜区间的优质标的。",
+    "when_to_sell": "当公司连续两个季度真实利润下滑、存货积压卖不出去且收不到现金、股价已经透支未来两年半以上业绩、或者散户跟风拥挤度过高（超过72%）时果断卖出。",
+    "how_to_allocate": "在红利高股息（防守）和科技绩优股（进攻）之间像跷跷板一样动态平衡：科技股太贵太拥挤时按 7:3 偏重红利防守；科技股洗盘充分且便宜时按 3:7 偏重科技进攻；平时保持 5:5 均衡配置。"
+  },
+  "markets": [
+    "股票",
+    "ETF"
+  ],
+  "frequency": "季报公告驱动 + 20交易日滚动调仓"
+}

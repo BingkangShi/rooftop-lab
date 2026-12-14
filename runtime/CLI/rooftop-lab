@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+REPO_ROOT="$(cd -P "$SCRIPT_DIR/.." && pwd)"
+
+if [ -n "${ROOFTOP_LAB_PYTHON:-}" ] && [ -x "${ROOFTOP_LAB_PYTHON}" ]; then
+  PY_BIN="${ROOFTOP_LAB_PYTHON}"
+elif [ -x "$REPO_ROOT/.venv/bin/python3" ]; then
+  PY_BIN="$REPO_ROOT/.venv/bin/python3"
+elif [ -x "$REPO_ROOT/.venv/bin/python" ]; then
+  PY_BIN="$REPO_ROOT/.venv/bin/python"
+elif [ -x "$REPO_ROOT/.venv/Scripts/python.exe" ]; then
+  PY_BIN="$REPO_ROOT/.venv/Scripts/python.exe"
+elif command -v python3 >/dev/null 2>&1; then
+  PY_BIN="python3"
+else
+  PY_BIN="python"
+fi
+
+export PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY_BIN" -m app.cli "$@"

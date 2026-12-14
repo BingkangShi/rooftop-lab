@@ -1,0 +1,120 @@
+{
+  "id": "rooftop-kline-board",
+  "skill_id": "rooftop-kline-board",
+  "name": "RoofTop Lab K线看板与动态筹码分布引擎",
+  "title": "K线看板与动态筹码分布引擎",
+  "domain": "infra",
+  "paradigm": "heterogeneous_skill",
+  "skill_type": "heterogeneous_kline_board",
+  "skill_category": "infra_skill",
+  "version": "1.0.0",
+  "entry": "SKILL.md",
+  "description": "面向 Coding Agent 与用户交互的固定 K 线看板基础设施 Skill：支持全时间尺度（分时/五日/1m..120m/日K/周K/月K/季K/年K）K 线提取、严格纵轴价格对齐验证、任意历史时点因果换手衰减筹码分布诊断与聚焦深链接生成。",
+  "architecture": "L0 看板入口与编排清单 (SKILL.md + manifest.json) -> L1 纵轴对齐与因果时点筹码模型 / Agent 自定义工作流 (subskills/01_vertical_chip_alignment_and_pit_model.md, subskills/02_agent_custom_board_workflows.md) -> L2 K线看板与筹码诊断确定性算子 (operators/kline_board_ops.py)",
+  "subskills": [
+    {
+      "id": "vertical_chip_alignment_and_pit_model",
+      "layer": 1,
+      "title": "纵轴价格对齐契约与因果时点换手衰减筹码模型",
+      "file": "subskills/01_vertical_chip_alignment_and_pit_model.md",
+      "summary": "定义 K 线主画布与右侧筹码画布在全时间粒度与任意缩放状态下的 340px 纵轴同构映射公式，以及零未来函数泄漏的因果换手衰减时点筹码分布算法。"
+    },
+    {
+      "id": "agent_custom_board_workflows",
+      "layer": 1,
+      "title": "Agent 自定义 K 线看板诊断与深链接交互工作流",
+      "file": "subskills/02_agent_custom_board_workflows.md",
+      "summary": "提供多周期筹码峰共振诊断、突破/回调前后历史时刻筹码演化对比、全看板标的巡检与一键打开聚焦 UI 深链接的标准编排范式。"
+    }
+  ],
+  "operators": [
+    "operators/kline_board_ops.py"
+  ],
+  "workflow": [
+    {
+      "layer": "L0",
+      "stage": "entry_and_manifest",
+      "title": "L0 固定 K 线看板入口与拓扑清单",
+      "files": ["SKILL.md", "manifest.json"],
+      "next": [
+        "subskills/01_vertical_chip_alignment_and_pit_model.md",
+        "subskills/02_agent_custom_board_workflows.md"
+      ]
+    },
+    {
+      "layer": "L1",
+      "stage": "alignment_model_and_agent_recipes",
+      "title": "L1 纵轴对齐几何规范、因果时点筹码模型与自定义工作流",
+      "files": [
+        "subskills/01_vertical_chip_alignment_and_pit_model.md",
+        "subskills/02_agent_custom_board_workflows.md"
+      ],
+      "next": ["operators/kline_board_ops.py"]
+    },
+    {
+      "layer": "L2",
+      "stage": "deterministic_kline_chip_operator",
+      "title": "L2 多粒度 K 线聚合、时点筹码计算与对比算子",
+      "files": ["operators/kline_board_ops.py"],
+      "next": []
+    }
+  ],
+  "edges": [
+    {
+      "source": "SKILL.md",
+      "target": "manifest.json",
+      "from": "SKILL.md",
+      "to": "manifest.json",
+      "label": "结构清单",
+      "kind": "config"
+    },
+    {
+      "source": "manifest.json",
+      "target": "subskills/01_vertical_chip_alignment_and_pit_model.md",
+      "from": "manifest.json",
+      "to": "subskills/01_vertical_chip_alignment_and_pit_model.md",
+      "label": "对齐与筹码规范",
+      "kind": "config"
+    },
+    {
+      "source": "manifest.json",
+      "target": "subskills/02_agent_custom_board_workflows.md",
+      "from": "manifest.json",
+      "to": "subskills/02_agent_custom_board_workflows.md",
+      "label": "自定义工作流",
+      "kind": "config"
+    },
+    {
+      "source": "SKILL.md",
+      "target": "subskills/01_vertical_chip_alignment_and_pit_model.md",
+      "from": "SKILL.md",
+      "to": "subskills/01_vertical_chip_alignment_and_pit_model.md",
+      "label": "模型规范",
+      "kind": "hierarchy"
+    },
+    {
+      "source": "SKILL.md",
+      "target": "subskills/02_agent_custom_board_workflows.md",
+      "from": "SKILL.md",
+      "to": "subskills/02_agent_custom_board_workflows.md",
+      "label": "场景编排",
+      "kind": "hierarchy"
+    },
+    {
+      "source": "subskills/01_vertical_chip_alignment_and_pit_model.md",
+      "target": "operators/kline_board_ops.py",
+      "from": "subskills/01_vertical_chip_alignment_and_pit_model.md",
+      "to": "operators/kline_board_ops.py",
+      "label": "调用算子",
+      "kind": "code"
+    },
+    {
+      "source": "subskills/02_agent_custom_board_workflows.md",
+      "target": "operators/kline_board_ops.py",
+      "from": "subskills/02_agent_custom_board_workflows.md",
+      "to": "operators/kline_board_ops.py",
+      "label": "执行诊断",
+      "kind": "code"
+    }
+  ]
+}

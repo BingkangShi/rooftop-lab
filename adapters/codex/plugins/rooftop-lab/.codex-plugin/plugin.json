@@ -1,0 +1,47 @@
+{
+  "name": "rooftop-lab",
+  "version": "0.6.0",
+  "description": "RoofTop Lab quantitative factor & strategy backtesting, causal event graph forecasting, financial evidence library, and heterogeneous Skill SVG visualization for Codex.",
+  "author": {
+    "name": "RoofTop Lab Team",
+    "url": "https://github.com/BingkangShi/rooftop-lab"
+  },
+  "homepage": "https://github.com/BingkangShi/rooftop-lab",
+  "repository": "https://github.com/BingkangShi/rooftop-lab",
+  "license": "MIT",
+  "keywords": [
+    "rooftop-lab",
+    "quant",
+    "backtest",
+    "factor-mining",
+    "event-forecast",
+    "finance-library",
+    "skill-visualizer"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "RoofTop Lab",
+    "shortDescription": "量化回测、事件预测与财经资料库",
+    "longDescription": "提供量化因子与策略挖掘回测（rooftop_quant_lab）、因果事件图谱构建与多角色情景推演（rooftop_event_forecast）、财经资料库全文与语义证据核验（rooftop_finance_library）以及多文件异构 Skill SVG 结构自动可视化。",
+    "developerName": "RoofTop Lab Team",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/BingkangShi/rooftop-lab",
+    "supportURL": "https://github.com/BingkangShi/rooftop-lab/issues",
+    "privacyPolicyURL": "https://github.com/BingkangShi/rooftop-lab",
+    "termsOfServiceURL": "https://github.com/BingkangShi/rooftop-lab",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/logo.png",
+    "defaultPrompt": [
+      "查看 RoofTop Lab 市场行情总览与当前实盘盯盘策略状态",
+      "检索因子与策略市场，并展示 rooftop-lab-tutorial 异构 Skill 的 SVG 可视化结构",
+      "调阅最新因果事件预测图谱并检索财经资料库研报与公告证据"
+    ],
+    "brandColor": "#0F172A",
+    "screenshots": []
+  }
+}

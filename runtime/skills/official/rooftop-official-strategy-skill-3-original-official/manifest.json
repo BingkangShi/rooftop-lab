@@ -1,0 +1,172 @@
+{
+  "name": "rooftop-official-strategy-skill-3-original",
+  "skill_id": "rooftop_official_strategy_skill_3_original",
+  "strategy_id": "rooftop_official_strategy_skill_3_original",
+  "title": "RoofTop官方推荐策略skill-3-original",
+  "creator_id": "official_macro",
+  "creator_name": "RoofTop官方投研",
+  "method_id": "official_strategy_3",
+  "paradigm": "heterogeneous_skill",
+  "skill_category": "strategy_skill",
+  "unit_count": 10,
+  "unit_breakdown": "1个总控分流路由 + 3个大类资产领域模块 + 6个确定性量化计算规则",
+  "architecture": "三级分层决策树 + 确定性量化规则执行",
+  "operating_mode": "把复杂的宏观投资拆成“先看大环境 → 再选大类资产 → 最后按固定公式算买卖点”三步走。所有买卖阈值都固化为清晰的数学规则，不靠临时主观拍脑袋，对高确定性机会重点加码。",
+  "l0_router": {
+    "entry_file": "SKILL.md",
+    "progressive_disclosure": true,
+    "l1_count": 3,
+    "l2_count": 6
+  },
+  "l1_modules": [
+    {
+      "id": "L1_01_Macro_Liquidity",
+      "title": "L1 领域子 Skill · 宏观长端利率拆解与美元存量流动性抽水监控",
+      "children": [
+        "L2_M_R01_US10Y_3FACTOR",
+        "L2_M_R02_LIQUIDITY_DRAIN_TRIAD"
+      ],
+      "file": "subskills/L1_01_Macro_Liquidity.md"
+    },
+    {
+      "id": "L1_02_Commodities_PreciousMetals_Energy",
+      "title": "L1 领域子 Skill · 实物贵金属央行底与原油边际生产成本三段论",
+      "children": [
+        "L2_M_R03_GOLD_CB_FLOOR",
+        "L2_M_R04_WTI_SHALE_BAND"
+      ],
+      "file": "subskills/L1_02_Commodities_PreciousMetals_Energy.md"
+    },
+    {
+      "id": "L1_03_TechRotation_And_20_40_40_Portfolio",
+      "title": "L1 领域子 Skill · 科技硬件向现金流应用轮动与 20/40/40 全天候仓位铁律",
+      "children": [
+        "L2_M_R05_SEMI_THREE_AXES",
+        "L2_M_R06_PORTFOLIO_20_40_40"
+      ],
+      "file": "subskills/L1_03_TechRotation_And_20_40_40_Portfolio.md"
+    }
+  ],
+  "l2_subskills": [
+    {
+      "id": "L2_M_R01_US10Y_3FACTOR",
+      "title": "L2 算子子 Skill · 10Y美债三因子拆解与期限溢价紧缩门 (M_R01)",
+      "operator": "calc_us10y_three_factor_regime",
+      "file": "subskills/L2_M_R01_US10Y_3FACTOR.md"
+    },
+    {
+      "id": "L2_M_R02_LIQUIDITY_DRAIN_TRIAD",
+      "title": "L2 算子子 Skill · 美元流动性三方抢钱与准备金枯竭检测器 (M_R02)",
+      "operator": "calc_usd_net_liquidity_drain",
+      "file": "subskills/L2_M_R02_LIQUIDITY_DRAIN_TRIAD.md"
+    },
+    {
+      "id": "L2_M_R03_GOLD_CB_FLOOR",
+      "title": "L2 算子子 Skill · 实物黄金央行托底背离与2Y利率拐点扳机 (M_R03)",
+      "operator": "calc_gold_cb_floor_and_curve_trigger",
+      "file": "subskills/L2_M_R03_GOLD_CB_FLOOR.md"
+    },
+    {
+      "id": "L2_M_R04_WTI_SHALE_BAND",
+      "title": "L2 算子子 Skill · 原油边际生产成本带与通胀反噬三段论 (M_R04)",
+      "operator": "calc_wti_three_band_regime",
+      "file": "subskills/L2_M_R04_WTI_SHALE_BAND.md"
+    },
+    {
+      "id": "L2_M_R05_SEMI_THREE_AXES",
+      "title": "L2 算子子 Skill · 高Beta半导体三板斧与云软件现金流轮动 (M_R05)",
+      "operator": "calc_semi_three_axes_risk_gate",
+      "file": "subskills/L2_M_R05_SEMI_THREE_AXES.md"
+    },
+    {
+      "id": "L2_M_R06_PORTFOLIO_20_40_40",
+      "title": "L2 算子子 Skill · 全天候 20/40/40 跨资产配置与三档成本止损门 (M_R06)",
+      "operator": "calc_macro_portfolio_allocation",
+      "file": "subskills/L2_M_R06_PORTFOLIO_20_40_40.md"
+    }
+  ],
+  "operators_file": "operators/strategy_operators.py",
+  "period_2025": {
+    "period_key": "2025_full_year",
+    "start_date": "2025-01-02",
+    "end_date": "2025-12-31",
+    "trading_days": 243,
+    "cumulative_return_pct": 90.38,
+    "total_return_pct": 90.38,
+    "benchmark_cumulative_return_pct": 24.39,
+    "zz500_cumulative_return_pct": 36.84,
+    "gold_cumulative_return_pct": 55.61,
+    "annualized_return_pct": 95.52,
+    "annual_return_pct": 95.52,
+    "benchmark_annualized_return_pct": 25.52,
+    "annualized_excess_alpha_pct": 70.0,
+    "alpha_vs_hs300_pct": 65.99,
+    "excess_vs_gold_pct": 34.77,
+    "sharpe_ratio": 2.37,
+    "sharpe": 2.37,
+    "sortino": 4.71,
+    "calmar": 8.97,
+    "information_ratio": 1.86,
+    "max_drawdown_pct": 10.65,
+    "volatility_pct": 29.54,
+    "directional_hit_rate_pct": 53.72,
+    "win_rate_pct": 53.72,
+    "trade_count": 374
+  },
+  "period_2026": {
+    "period_key": "2026_ytd",
+    "start_date": "2026-01-05",
+    "end_date": "2026-12-11",
+    "trading_days": 228,
+    "cumulative_return_pct": 12.53,
+    "total_return_pct": 12.53,
+    "benchmark_cumulative_return_pct": -13.86,
+    "zz500_cumulative_return_pct": -13.98,
+    "gold_cumulative_return_pct": -21.3,
+    "annualized_return_pct": 14.0,
+    "annual_return_pct": 14.0,
+    "benchmark_annualized_return_pct": -15.26,
+    "annualized_excess_alpha_pct": 29.26,
+    "alpha_vs_hs300_pct": 26.39,
+    "excess_vs_gold_pct": 33.83,
+    "sharpe_ratio": 0.57,
+    "sharpe": 0.57,
+    "sortino": 0.85,
+    "calmar": 0.61,
+    "information_ratio": 1.19,
+    "max_drawdown_pct": 22.79,
+    "volatility_pct": 26.5,
+    "directional_hit_rate_pct": 53.54,
+    "win_rate_pct": 53.54,
+    "trade_count": 397
+  },
+  "custom_period": {
+    "period_key": "custom_period",
+    "start_date": "2025-01-02",
+    "end_date": "2026-12-11",
+    "trading_days": 471,
+    "cumulative_return_pct": 119.36,
+    "total_return_pct": 119.36,
+    "benchmark_cumulative_return_pct": 9.2,
+    "zz500_cumulative_return_pct": 20.87,
+    "gold_cumulative_return_pct": 25.03,
+    "annualized_return_pct": 52.37,
+    "annual_return_pct": 52.37,
+    "benchmark_annualized_return_pct": 4.83,
+    "annualized_excess_alpha_pct": 47.54,
+    "alpha_vs_hs300_pct": 110.16,
+    "excess_vs_gold_pct": 94.33,
+    "sharpe_ratio": 1.58,
+    "sharpe": 1.58,
+    "sortino": 2.73,
+    "calmar": 2.3,
+    "information_ratio": 1.54,
+    "max_drawdown_pct": 22.79,
+    "volatility_pct": 28.15,
+    "directional_hit_rate_pct": 53.73,
+    "win_rate_pct": 53.73,
+    "trade_count": 771,
+    "requested_start_date": "2025-01-02",
+    "requested_end_date": "2026-12-11"
+  }
+}

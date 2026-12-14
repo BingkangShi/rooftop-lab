@@ -1,0 +1,19 @@
+{
+  "note": "Reference only; configure settings in the UI or with environment variables.",
+  "project": "rooftop-investment-harness",
+  "data_lake": "./data_lake",
+  "timezone": "Asia/Shanghai",
+  "order_execution_enabled": false,
+  "environment": {
+    "ARGUS_DATA_LAKE": "<optional external data directory>",
+    "ARGUS_MODEL_CONFIG": "<path to private model configuration>"
+  },
+  "data_sync": {
+    "configure_in": "Settings > Data updates",
+    "download_workers": 20
+  },
+  "smtp": {
+    "configure_in": "Settings > Email",
+    "password": "<your SMTP authorization code>"
+  }
+}

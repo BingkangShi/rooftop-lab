@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "research-summary",
+  "skill_id": "research-summary",
+  "record_id": "skill:research-summary",
+  "title": "财经资料摘要",
+  "description": "从研报、公告与财经资料中提炼核心论点、关键量化数据、时效窗口与逻辑失效边界。",
+  "category": "tool_skill",
+  "tags": [
+    "研报摘要"
+  ],
+  "tag_en": "report summary",
+  "backtest_route": "",
+  "backtest_id": "",
+  "backtest_label": "",
+  "source_kind": "backend_push",
+  "push_digest": "02aca93365300af4b4fd8932",
+  "pushed_at": "2026-12-14T06:20:41.865433+00:00"
+}

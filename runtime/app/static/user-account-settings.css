@@ -1,0 +1,558 @@
+/* RoofTop Lab — Standalone Topbar Status/Account Tags & User/Membership Settings (#userinfoView) */
+
+/* 1. Standalone Top Strip (:18765) & Status Tags (Right of 查找) */
+#standaloneTopStrip {
+  min-height: 56px;
+  padding: 10px 18px;
+  gap: 8px 12px;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+#standaloneTopStrip .top-nav-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#standaloneTopStrip .top-nav-pills .nav-item,
+#standaloneTopStrip .top-quick-find-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+
+#standaloneTopStrip .top-nav-pills .nav-item {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+#standaloneTopStrip .top-nav-pills .nav-item.active {
+  font-weight: 700;
+}
+
+.top-status-tag,
+#standaloneTopStrip .top-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-border, var(--line));
+  background: var(--ui-paper, var(--panel-2));
+  color: var(--ui-ink, var(--text));
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.top-mcp-status-tag[data-mcp-state="connected"] {
+  border-color: color-mix(in srgb, #22c55e 38%, var(--ui-border, var(--line)));
+  background: color-mix(in srgb, #22c55e 10%, var(--ui-paper, var(--panel-2)));
+}
+
+.top-mcp-status-tag[data-mcp-state="disconnected"] {
+  border-color: color-mix(in srgb, #ef4444 45%, var(--ui-border, var(--line)));
+  background: color-mix(in srgb, #ef4444 12%, var(--ui-paper, var(--panel-2)));
+  color: #dc2626;
+}
+
+:root[data-theme="dark"] .top-mcp-status-tag[data-mcp-state="disconnected"] {
+  color: #fca5a5;
+}
+
+.top-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.top-mcp-status-tag[data-mcp-state="connected"] .top-status-dot {
+  background: #22c55e;
+  box-shadow: 0 0 7px rgba(34, 197, 94, 0.68);
+}
+
+.top-mcp-status-tag[data-mcp-state="disconnected"] .top-status-dot {
+  background: #ef4444;
+  box-shadow: 0 0 7px rgba(239, 68, 68, 0.65);
+}
+
+.top-user-tag,
+.top-tier-tag {
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+
+.top-user-tag:hover,
+.top-tier-tag:hover {
+  background: var(--ui-soft, var(--accent-soft));
+  border-color: var(--ui-blue, var(--accent));
+  color: var(--ui-blue, var(--accent));
+}
+
+.top-user-tag:focus-visible,
+.top-tier-tag:focus-visible {
+  outline: 2px solid var(--ui-blue, var(--accent));
+  outline-offset: 2px;
+}
+
+.top-tag-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.top-tier-tag[data-tier="PERMANENT"] {
+  border-color: color-mix(in srgb, #f59e0b 45%, var(--ui-border, var(--line)));
+  background: color-mix(in srgb, #f59e0b 12%, var(--ui-paper, var(--panel-2)));
+  color: #b45309;
+}
+
+:root[data-theme="dark"] .top-tier-tag[data-tier="PERMANENT"] {
+  color: #fbbf24;
+}
+
+.top-tier-tag[data-tier="MEMBER"] {
+  border-color: color-mix(in srgb, var(--ui-blue, #2563eb) 38%, var(--ui-border, var(--line)));
+  background: color-mix(in srgb, var(--ui-blue, #2563eb) 10%, var(--ui-paper, var(--panel-2)));
+  color: var(--ui-blue, #2563eb);
+}
+
+.top-tier-tag[data-tier="TRIAL"] {
+  border-color: color-mix(in srgb, #16a34a 38%, var(--ui-border, var(--line)));
+  background: color-mix(in srgb, #16a34a 10%, var(--ui-paper, var(--panel-2)));
+  color: #15803d;
+}
+
+:root[data-theme="dark"] .top-tier-tag[data-tier="TRIAL"] {
+  color: #4ade80;
+}
+
+.top-tier-tag[data-tier="UNPAID"] {
+  border-color: color-mix(in srgb, #ef4444 45%, var(--ui-border, var(--line)));
+  background: color-mix(in srgb, #ef4444 12%, var(--ui-paper, var(--panel-2)));
+  color: #dc2626;
+}
+
+:root[data-theme="dark"] .top-tier-tag[data-tier="UNPAID"] {
+  color: #f87171;
+}
+
+/* 2. #userinfoView Layout & Deep-Link Highlight Animation */
+.uas-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.uas-card {
+  border: 1px solid var(--ui-border, var(--line));
+  border-radius: 12px;
+  background: var(--ui-paper, var(--panel));
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scroll-margin-top: 20px;
+  transition: box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+@keyframes uasSectionFocusPulse {
+  0% {
+    border-color: var(--ui-blue, #2563eb);
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.36);
+  }
+  45% {
+    border-color: var(--ui-blue, #2563eb);
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.16);
+  }
+  100% {
+    border-color: var(--ui-border, var(--line));
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+.uas-card.is-section-focused {
+  animation: uasSectionFocusPulse 1.8s ease-out 1;
+}
+
+.uas-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+}
+
+.uas-card-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.uas-eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted, #64748b);
+}
+
+.uas-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.uas-title-row h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ui-ink, var(--text));
+}
+
+.uas-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted, #64748b);
+  line-height: 1.55;
+}
+
+.uas-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.uas-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--ui-border, var(--line));
+  background: var(--ui-ground, var(--panel-2));
+  color: var(--ui-ink, var(--text));
+}
+
+.uas-pill-ok {
+  border-color: rgba(34, 197, 94, 0.38);
+  background: rgba(34, 197, 94, 0.12);
+  color: #15803d;
+}
+
+:root[data-theme="dark"] .uas-pill-ok {
+  color: #4ade80;
+}
+
+.uas-pill-gold {
+  border-color: rgba(245, 158, 11, 0.44);
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+:root[data-theme="dark"] .uas-pill-gold {
+  color: #fbbf24;
+}
+
+.uas-pill-blue {
+  border-color: color-mix(in srgb, var(--ui-blue, #2563eb) 42%, transparent);
+  background: color-mix(in srgb, var(--ui-blue, #2563eb) 12%, transparent);
+  color: var(--ui-blue, #2563eb);
+}
+
+.uas-pill-warn {
+  border-color: rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+}
+
+:root[data-theme="dark"] .uas-pill-warn {
+  color: #f87171;
+}
+
+/* 3. Info Spec Grid */
+.uas-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px 12px;
+}
+
+.uas-spec-item {
+  padding: 11px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--ui-border, var(--line));
+  background: var(--ui-ground, var(--panel-2));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.uas-spec-label {
+  font-size: 11.5px;
+  color: var(--muted, #64748b);
+  font-weight: 500;
+}
+
+.uas-spec-val {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-ink, var(--text));
+  word-break: break-all;
+  font-variant-numeric: tabular-nums;
+}
+
+.uas-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+
+/* 4. Forms & Account Switch / Login / Register Drawer */
+.uas-form-box {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border, var(--line));
+  background: var(--ui-ground, var(--panel-2));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.uas-form-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.uas-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.uas-field span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-ink, var(--text));
+}
+
+.uas-field input {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border, var(--line));
+  background: var(--ui-paper, var(--panel));
+  color: var(--ui-ink, var(--text));
+  font: inherit;
+  font-size: 13.5px;
+  box-sizing: border-box;
+}
+
+.uas-auth-drawer {
+  border: 1px solid color-mix(in srgb, var(--ui-blue, #2563eb) 32%, var(--ui-border, var(--line)));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-soft, #e6effe) 35%, var(--ui-paper, var(--panel)));
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.uas-auth-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.uas-auth-tab {
+  appearance: none;
+  padding: 6px 14px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border, var(--line));
+  background: var(--ui-paper, var(--panel));
+  color: var(--ui-ink, var(--text));
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.uas-auth-tab.is-active {
+  background: var(--ui-blue, #2563eb);
+  border-color: var(--ui-blue, #2563eb);
+  color: #ffffff;
+}
+
+.uas-feedback {
+  padding: 10px 13px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+.uas-feedback.is-ok {
+  border: 1px solid rgba(34, 197, 94, 0.38);
+  background: rgba(34, 197, 94, 0.11);
+  color: #15803d;
+}
+
+:root[data-theme="dark"] .uas-feedback.is-ok {
+  color: #4ade80;
+}
+
+.uas-feedback.is-err {
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+}
+
+:root[data-theme="dark"] .uas-feedback.is-err {
+  color: #fca5a5;
+}
+
+/* 5. Membership Management Banner & Plans */
+.uas-banner {
+  padding: 13px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.uas-banner-permanent {
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(34, 197, 94, 0.1));
+  color: #b45309;
+}
+
+:root[data-theme="dark"] .uas-banner-permanent {
+  color: #fbbf24;
+}
+
+.uas-banner-warn {
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+}
+
+:root[data-theme="dark"] .uas-banner-warn {
+  color: #fca5a5;
+}
+
+.uas-plans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.uas-plan-card {
+  padding: 16px 18px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border, var(--line));
+  background: var(--ui-ground, var(--panel-2));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.uas-plan-card.is-recommended {
+  border-color: color-mix(in srgb, var(--ui-blue, #2563eb) 52%, var(--ui-border, var(--line)));
+  background: color-mix(in srgb, var(--ui-soft, #e6effe) 42%, var(--ui-paper, var(--panel)));
+}
+
+.uas-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.uas-plan-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ui-ink, var(--text));
+}
+
+.uas-plan-price {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ui-blue, #2563eb);
+  font-variant-numeric: tabular-nums;
+}
+
+.uas-plan-price small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted, #64748b);
+}
+
+.uas-plan-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted, #64748b);
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  #standaloneTopStrip {
+    min-height: 52px;
+    padding: 8px 12px;
+    gap: 6px 8px;
+  }
+  #standaloneTopStrip .top-nav-pills .nav-item,
+  #standaloneTopStrip .top-quick-find-btn,
+  .top-status-tag,
+  #standaloneTopStrip .top-status-tag {
+    min-height: 34px;
+    height: 34px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+  #standaloneTopStrip .top-nav-pills .nav-item {
+    font-size: 14px;
+  }
+  .uas-card {
+    padding: 15px 16px;
+  }
+}

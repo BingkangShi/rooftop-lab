@@ -1,0 +1,117 @@
+{
+  "name": "60日均线突破因子",
+  "skill_id": "ma60_breakout",
+  "strategy_id": "ma60_breakout",
+  "title": "60日均线突破因子",
+  "skill_category": "factor_skill",
+  "skill_category_label": "因子",
+  "paradigm": "heterogeneous_skill",
+  "version_tag": "v1.0",
+  "creator_id": "official_macro",
+  "creator_name": "RoofTop Lab 官方投研",
+  "method_id": "official_counterfactual_guard",
+  "feature": "中期60日均线趋势突破与放量确认截面特征",
+  "direction": "正向选股因子",
+  "input": "日频前复权收盘价 Close、最高价 High、最低价 Low、成交量 Volume",
+  "preprocess": "L1 截面 3.5-MAD 极值缩尾 + ATR20 波动率归一化 + 截面 Z-Score 标准化",
+  "formula": "Score = Z((Close - MA_60) / ATR_20) + 0.45·Z(log(Vol_5D / Vol_20D)) - FakeBreakPenalty",
+  "formula_expr": "0.65 * zscore(winsorize((close - mean(close, 60)) / (std(close, 20) + 0.0001))) + 0.35 * zscore(winsorize(mean(volume, 5) / (mean(volume, 20) + 1)))",
+  "signalRule": "严格按 <= t 因果窗口计算截面突破得分，剔除高位长上影巨量假突破样本后划分 Q1–Q5 五分位评估 Rank IC 与多空超额收益。",
+  "triggerShort": "具备连续60日复权日线与成交量序列",
+  "calcShort": "计算收盘价相对60日均线突破强度×5日/20日量比并剔除长上影假突破",
+  "stopShort": "收盘跌回60日均线下方或高位放量长上影滞涨时信号终止",
+  "trigger": "当候选池标的具备至少 60 个交易日连续前复权 OHLCV 序列时，于每日收盘后严格按 <= t 因果窗口触发截面计算。",
+  "calc": "以 ATR20 归一化收盘价相对 MA60 的有效突破幅度，叠加 5 日均量相对 20 日均量的温和放量共振确认，并对长上影线巨量诱多假突破施加反事实降权，最后在全市场候选池执行 3.5-MAD 缩尾与 Z-Score 标准化。",
+  "stop": "当收盘价有效跌破 60 日均线支撑（低于 0.985 × MA60）、量能快速退潮至 20 日均量下方或到达下一调仓评估窗口时信号终止。",
+  "unit_count": 6,
+  "unit_breakdown": "1个 L0 趋势突破总控路由 + 2个 L1 突破强度与量能假突破过滤模块 + 2个 L2 确定性量化算子 + 1个 零前视因果校验",
+  "architecture": "L0 趋势突破感知路由 -> L1 60日均线突破距离与斜率共振 + L1 量能确认与长上影假突破过滤 -> L2 确定性截面因子算子",
+  "operating_mode": "以 ATR20 归一化收盘价相对 60 日均线的有效突破幅度，叠加 5 日/20 日温和放量共振确认，并对高位长上影巨量诱多假突破施加反事实降权，输出严格无未来函数的截面选股因子。",
+  "markets": [
+    "A股",
+    "ETF"
+  ],
+  "frequency": "日线截面评估",
+  "l0_router": {
+    "entry_file": "SKILL.md",
+    "progressive_disclosure": true,
+    "target_route": "strategy",
+    "l1_count": 2,
+    "l2_count": 2
+  },
+  "l1_modules": [
+    {
+      "id": "L1_01_MA60_Breakout_Strength",
+      "title": "L1 模块 01 · 60日均线突破距离与中期斜率共振",
+      "children": [
+        "L2_MA60_ATR_BREAKOUT"
+      ],
+      "file": "subskills/L1_01_MA60_Breakout_Strength.md",
+      "summary": "以 ATR20 归一化收盘价相对 MA60 的突破距离，结合 MA60 10日斜率方向确认与 0.985×MA60 支撑门控。"
+    },
+    {
+      "id": "L1_02_Volume_And_FakeBreak_Filter",
+      "title": "L1 模块 02 · 量能扩张确认与长上影诱多假突破过滤门",
+      "children": [
+        "L2_VOLUME_CONFIRM_FAKEBREAK"
+      ],
+      "file": "subskills/L1_02_Volume_And_FakeBreak_Filter.md",
+      "summary": "检验 5日/20日均量温和扩张共振，并对长上影线伴随异常放量滞涨的假突破样本施加反事实惩罚与 3.5-MAD 截面标准化。"
+    }
+  ],
+  "l1_subskills": [
+    {
+      "id": "L1_01_MA60_Breakout_Strength",
+      "title": "L1 模块 01 · 60日均线突破距离与中期斜率共振",
+      "children": [
+        "L2_MA60_ATR_BREAKOUT"
+      ],
+      "file": "subskills/L1_01_MA60_Breakout_Strength.md",
+      "summary": "以 ATR20 归一化收盘价相对 MA60 的突破距离，结合 MA60 10日斜率方向确认与 0.985×MA60 支撑门控。"
+    },
+    {
+      "id": "L1_02_Volume_And_FakeBreak_Filter",
+      "title": "L1 模块 02 · 量能扩张确认与长上影诱多假突破过滤门",
+      "children": [
+        "L2_VOLUME_CONFIRM_FAKEBREAK"
+      ],
+      "file": "subskills/L1_02_Volume_And_FakeBreak_Filter.md",
+      "summary": "检验 5日/20日均量温和扩张共振，并对长上影线伴随异常放量滞涨的假突破样本施加反事实惩罚与 3.5-MAD 截面标准化。"
+    }
+  ],
+  "l2_operators": [
+    {
+      "id": "L2_MA60_ATR_BREAKOUT",
+      "title": "L2 确定性算子 · ATR20 归一化 MA60 突破强度算子",
+      "operator": "calc_ma60_atr_breakout_strength",
+      "trigger": "trade_date <= t & valid_bars >= 60",
+      "summary": "无未来函数计算波动率归一化 60 日均线突破强度与均线斜率加成。"
+    },
+    {
+      "id": "L2_VOLUME_CONFIRM_FAKEBREAK",
+      "title": "L2 确定性算子 · 5D/20D 量比确认与长上影假突破降权算子",
+      "operator": "calc_volume_confirm_and_fakebreak_penalty",
+      "trigger": "UpperShadowRatio > 0.42 & Vol_5D/Vol_20D > 1.15 -> FakeBreakPenalty",
+      "summary": "融合对数量能扩张确认分并剔除高位长上影放量诱多样本，执行 3.5-MAD 极值缩尾与截面 Z-Score。"
+    }
+  ],
+  "l2_subskills": [
+    {
+      "id": "L2_MA60_ATR_BREAKOUT",
+      "title": "L2 确定性算子 · ATR20 归一化 MA60 突破强度算子",
+      "operator": "calc_ma60_atr_breakout_strength",
+      "trigger": "trade_date <= t & valid_bars >= 60",
+      "summary": "无未来函数计算波动率归一化 60 日均线突破强度与均线斜率加成。"
+    },
+    {
+      "id": "L2_VOLUME_CONFIRM_FAKEBREAK",
+      "title": "L2 确定性算子 · 5D/20D 量比确认与长上影假突破降权算子",
+      "operator": "calc_volume_confirm_and_fakebreak_penalty",
+      "trigger": "UpperShadowRatio > 0.42 & Vol_5D/Vol_20D > 1.15 -> FakeBreakPenalty",
+      "summary": "融合对数量能扩张确认分并剔除高位长上影放量诱多样本，执行 3.5-MAD 极值缩尾与截面 Z-Score。"
+    }
+  ],
+  "operators_file": "operators/factor_operators.py",
+  "generated_code_file": "generated_factor.py",
+  "generated_code_path": "skills/official/ma60-breakout-official/generated_factor.py"
+}

@@ -1,0 +1,18 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "ma60-breakout",
+  "skill_id": "ma60_breakout",
+  "title": "60日均线突破因子",
+  "description": "中期60日均线趋势突破与放量确认截面特征",
+  "category": "factor_skill",
+  "tags": [],
+  "tag_en": "",
+  "backtest_route": "strategy",
+  "backtest_id": "skill::ma60_breakout",
+  "backtest_label": "前往「因子回测」",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-13T18:40:13+08:00"
+}

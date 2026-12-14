@@ -1,0 +1,48 @@
+{
+  "id": "da-bond-target-analysis",
+  "name": "da-bond-target-analysis",
+  "skill_id": "da-bond-target-analysis",
+  "title": "债基与固收利率期限结构及底层穿透数据分析 Skill",
+  "description": "对中债 1Y/10Y/30Y 收益率期限结构、期限利差与中美利差宏观锚进行实时诊断，并对债基与固收标的执行收益回撤排名与底层重仓券种、杠杆率、二级资本债/永续债及次级贷穿透核查。",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_data_analysis",
+  "creator_id": "official_quant",
+  "creator_name": "RoofTop Lab 官方投研",
+  "version": "1.0.0",
+  "entry": "SKILL.md",
+  "architecture": "L0 固收穿透总控路由 -> L1 国债期限结构与久期策略 / 债基风险收益综合排名 / 底层重仓与永续次级债信用穿透 -> L2 固收穿透算子与净值尾部冲击诊断",
+  "analysis_category": "资产配置·主权国债利率期限结构与债基底层信用穿透诊断",
+  "ground_truth_mode": "left_tail",
+  "ground_truth_label": "事后 T+H 窗口发生利率上行冲击或信用利差走阔引发的左尾净值回撤事件（跌破样本 15% 左尾分位）",
+  "subskills": [
+    {
+      "id": "L1_01_Sovereign_Yield_Curve_And_Duration_Regime",
+      "layer": 1,
+      "title": "中债 1Y/10Y/30Y 收益率期限结构、期限利差与中美利差宏观锚及久期配置建议",
+      "file": "subskills/L1_01_Sovereign_Yield_Curve_And_Duration_Regime.md",
+      "summary": "解析中债全期限收益率曲线、60 日前形态对比、10Y-1Y 期限利差、30Y-10Y 超长利差及中美 10Y 利差，输出利率体制标签与推荐久期区间。"
+    },
+    {
+      "id": "L1_02_Bond_Target_Risk_Return_Ranking",
+      "layer": 1,
+      "title": "债基与固收标的综合评分、净值收益、最大回撤与风格属性对比排名",
+      "file": "subskills/L1_02_Bond_Target_Risk_Return_Ranking.md",
+      "summary": "按收益表现(30%)、回撤控制(25%)、信用穿透洁净度(30%)与杠杆流动性(15%)四维加权评估债基与国债 ETF，对比夏普/卡玛比率、久期与杠杆率。"
+    },
+    {
+      "id": "L1_03_Underlying_Asset_And_Credit_Penetration",
+      "layer": 1,
+      "title": "底层资产穿透检验器：重仓券种结构、久期暴露、杠杆率与二级资本债/永续债/次级债信用风险排查",
+      "file": "subskills/L1_03_Underlying_Asset_And_Credit_Penetration.md",
+      "summary": "穿透核查季度资产配置杠杆率、前五大/十大重仓债券清偿顺位，逐项识别银行二级资本债/永续债、可转债/股票含权敞口及次级贷/ABS次级档风险。"
+    }
+  ],
+  "operators": [
+    "operators/bond_target_ops.py",
+    "generated_analysis.py"
+  ],
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
+}

@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-data-skill-tester",
+  "skill_id": "rooftop-data-skill-tester",
+  "title": "数据分析 Skill 统计与因果测试器",
+  "description": "RoofTop Lab 基础设施域 (infra) 异构测试 Skill：对任意数据分析方法 Skill (analyze_market_series) 执行统计显著性 p-value、事件校准 F1/ROC-AUC/混淆矩阵、AST 与零前视因果一致性 (max_prefix_diff == 0.0) 以及缺失值/极值脏数据注入鲁棒性测试。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-13T18:40:13+08:00"
+}

@@ -1,0 +1,29 @@
+{
+  "domain": "user",
+  "domain_label": "本地",
+  "domain_tag": "本地",
+  "folder_suffix": "-user",
+  "base_slug": "rooftop-strategy-4-newest-10k-517520",
+  "title": "RoofTop官方推荐策略skill-4-newest（1万本金·2000元517520黄金股ETF起点）",
+  "description": "完整照抄RoofTop Lab官方推荐策略 skill-4-newest（版本 20261207_0300 · 历史错题本反事实比对 + 极端行情尾部回撤强控），将初始账户起点锚定为 10,000 元 RMB（已持有 2,000 元 517520 黄金股ETF永赢 [20.0%] + 8,000 元可用现金 [80.0%]）。",
+  "category": "strategy_skill",
+  "tags": [
+    "黄金股底仓"
+  ],
+  "tag_en": "gold-etf-base",
+  "updated_at": "2026-12-08T01:59:07+08:00",
+  "origin": "official_modified",
+  "imported_from": "rooftop-strategy-4-newest-10k-517520",
+  "created_at": "2026-12-08T01:59:06+08:00",
+  "archived_to_backend": true,
+  "archive_count": 4,
+  "local_only": true,
+  "forked_from_official": "rooftop-official-strategy-skill-4-newest-official",
+  "backtest_route": "models",
+  "backtest_id": "user_rooftop_strategy_4_newest_10k_517520",
+  "backtest_label": "前往「策略回测」",
+  "last_archived_at": "2026-12-13T18:53:44.257+08:00",
+  "last_archived_sandbox": "strategy_skill",
+  "modified_since_archive": false,
+  "synced_from_client_account": "usr_local_algostation"
+}

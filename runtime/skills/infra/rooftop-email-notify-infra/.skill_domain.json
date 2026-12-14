@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-email-notify",
+  "skill_id": "rooftop-email-notify",
+  "title": "RoofTop Lab 盯盘多渠道通知与双向确认投递",
+  "description": "检查官方微信/官方邮箱/本地加密 SMTP/飞书通知通道状态，遵循交易时段门控、30 分钟未确认重发、收盘过期与双向回复确认闭环投递盯盘提醒。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-13T18:40:13+08:00"
+}

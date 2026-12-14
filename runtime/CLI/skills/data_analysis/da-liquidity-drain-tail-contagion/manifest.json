@@ -1,0 +1,19 @@
+{
+  "name": "da-liquidity-drain-tail-contagion",
+  "skill_id": "da-liquidity-drain-tail-contagion",
+  "title": "流动性结构·存量流动性抽水与高Beta拥挤踩踏预警 Skill",
+  "description": "通过滚动成交额萎缩失血斜率、高位放量滞涨背离与下行半方差跃迁联合统计量，提前预警未来 H 日左尾拥挤踩踏回撤。",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_data_analysis",
+  "creator_id": "official_quant",
+  "creator_name": "天台官方投研",
+  "version": "3.0.0",
+  "architecture": "L0 存量资金水位监测 -> L1 成交额萎缩斜率 × 下行半方差非对称跃迁合成 -> L2 左尾极端回撤预警校准",
+  "analysis_category": "流动性结构·存量流动性抽水与尾部踩踏预警",
+  "ground_truth_mode": "left_tail",
+  "ground_truth_label": "事后 T+H 窗口发生左尾拥挤踩踏回撤事件（未来窗口最大跌幅跌破样本 15% 左尾分位）",
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
+}

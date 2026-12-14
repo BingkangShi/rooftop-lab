@@ -1,0 +1,18 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "rooftop-official-strategy-skill-8-original",
+  "skill_id": "rooftop_official_strategy_skill_8_original",
+  "title": "RoofTop官方推荐策略skill-8-original",
+  "description": "专门针对A股常见的“价值陷阱”设计：内置了“越跌市盈率反而越贵（利润暴跌）”、“把主业连续恶化当成淡季去抄底”、“下游高价囤货滞销”等典型错题库，100%提前避开问题股，并在市场过热时强制锁死高股息红利底仓。",
+  "category": "strategy_skill",
+  "tags": [],
+  "tag_en": "",
+  "backtest_route": "models",
+  "backtest_id": "rooftop_official_strategy_skill_8_original",
+  "backtest_label": "前往「策略回测」",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-05T14:48:33+08:00"
+}

@@ -1,0 +1,40 @@
+{
+  "id": "overview",
+  "name": "总览",
+  "sidebar_view": "overview",
+  "sidebar_section": "main",
+  "sidebar_order": 10,
+  "order": 10,
+  "title": "总览 · 市场行情、持仓风控、盯盘策略与120分箱筹码分布",
+  "thread_workers": 12,
+  "process_offload": true,
+  "sub_units": [
+    { "id": "market_tape", "name": "全球与A股实时盘口（只读快通道）", "mode": "thread", "workers": 6 },
+    { "id": "portfolio_valuation", "name": "持仓市值与风险纪律（只读快通道）", "mode": "thread", "workers": 4 },
+    { "id": "kline_chip", "name": "K线技术指标与筹码分布 · 多进程加速", "mode": "process+thread", "workers": 6 },
+    { "id": "strategy_return", "name": "盯盘策略总收益与净值（只读快通道）", "mode": "thread", "workers": 6 },
+    { "id": "source_telemetry", "name": "信源健康与研究摘要", "mode": "thread", "workers": 4 },
+    { "id": "overview_actions", "name": "盯盘评估与持仓写入算子池", "mode": "thread", "workers": 3 }
+  ],
+  "owned_routes": [
+    "GET /api/dashboard",
+    "GET /api/market/overview",
+    "GET /api/portfolio",
+    "GET /api/market/quotes",
+    "GET /api/market/minutes/<symbol>",
+    "GET /api/assets/<symbol>/chart",
+    "GET /api/kline-board",
+    "GET /api/kline-board/symbols",
+    "POST /api/kline-board/chip-profile",
+    "GET /api/overview/strategies",
+    "GET /api/overview/strategy-chart",
+    "POST /api/overview/strategies/watch",
+    "POST /api/overview/strategies/evaluate",
+    "POST /api/overview/strategies/archive",
+    "POST /api/risk/evaluate",
+    "POST /api/portfolio/upsert",
+    "POST /api/portfolio/delete",
+    "GET /api/market-watch",
+    "POST /api/market-watch"
+  ]
+}
