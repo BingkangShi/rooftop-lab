@@ -1062,7 +1062,11 @@ def run(host=None, port=None):
     initialize()
     # Refuse a duplicate listener before creating background workers.
     server = LocalHTTPServer((host, port), Handler)
-    _ensure_startup_tunnel()
+    threading.Thread(
+        target=_ensure_startup_tunnel,
+        name="easytier-startup",
+        daemon=True,
+    ).start()
     kernel = get_kernel()
     kernel.start_all()
     print(f"RoofTop Lab sidecar running at http://{host}:{port}", flush=True)

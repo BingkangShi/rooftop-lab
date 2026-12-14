@@ -173,6 +173,8 @@ MIN_ARCHIVE_BYTES = 100_000
 _tunnel_lock = threading.Lock()
 _heal_lock = threading.Lock()
 _heal_state: dict[str, object] = {"last_ts": 0.0, "running": False}
+_probe_cache_lock = threading.Lock()
+_probe_cache: dict[str, object] = {"key": None, "ts": 0.0}
 
 
 class EasyTierClientError(RuntimeError):
@@ -645,6 +647,38 @@ def is_port_listening(port: int, host: str = "127.0.0.1", timeout: float = 0.3) 
         return False
 
 
+def invalidate_port_probe_cache() -> None:
+    with _probe_cache_lock:
+        _probe_cache["key"] = None
+        _probe_cache["ts"] = 0.0
+
+
+def _all_ports_listening_cached(local_ports: list[int], *, timeout: float = 0.3, ttl: float = 5.0) -> bool:
+    """Avoid spamming EasyTier --use-smoltcp port-forwarders with raw TCP connect/close probes."""
+    use_cache = (
+        ttl > 0.0
+        and os.environ.get("ROOFTOP_HTTP_TEST_ISOLATED") != "1"
+        and not ("unittest" in sys.modules and os.environ.get("ARGUS_DESKTOP_RUNTIME") != "1")
+        and getattr(is_port_listening, "__module__", "") == __name__
+    )
+    cache_key = (tuple(local_ports), str(_state_path()))
+    if use_cache:
+        now_m = time.monotonic()
+        with _probe_cache_lock:
+            if _probe_cache["key"] == cache_key and (now_m - float(_probe_cache["ts"] or 0.0)) < ttl:
+                return True
+    ok = all(is_port_listening(lp, timeout=timeout) for lp in local_ports)
+    if use_cache:
+        with _probe_cache_lock:
+            if ok:
+                _probe_cache["key"] = cache_key
+                _probe_cache["ts"] = time.monotonic()
+            elif _probe_cache["key"] == cache_key:
+                _probe_cache["key"] = None
+                _probe_cache["ts"] = 0.0
+    return ok
+
+
 def _write_state(payload: dict) -> None:
     state_file = _state_path()
     state_file.parent.mkdir(parents=True, exist_ok=True)
@@ -691,7 +725,7 @@ def ensure_client_tunnel(
     pre_local_ports = [lp for lp, _ in pre_pairs]
     pre_remote_ports = [rp for _, rp in pre_pairs]
 
-    if all(is_port_listening(lp, timeout=0.3) for lp in pre_local_ports) and not _needs_cli_profile_upgrade():
+    if _all_ports_listening_cached(pre_local_ports, timeout=0.3) and not _needs_cli_profile_upgrade():
         return {
             "running": True,
             "local_forward_port": pre_local,
@@ -858,6 +892,7 @@ def _terminate_pid(pid: int) -> bool:
 def stop_client_tunnel(et_cfg: dict | None = None, *, sys_platform: str | None = None) -> dict:
     """Stop the background EasyTier client tunnel process safely."""
     from . import platform_adapter
+    invalidate_port_probe_cache()
     state = _read_state()
     pairs, local_port, _ = _resolve_port_forwards(
         et_cfg or state, sys_platform=sys_platform, strict=False
@@ -960,7 +995,7 @@ def status(et_cfg: dict | None = None, *, sys_platform: str | None = None) -> di
     except EasyTierClientError:
         from . import platform_adapter as _pa; plat = f"{_pa.PLATFORM_ID}-{platform.machine()}"
 
-    running = all(is_port_listening(lp, timeout=0.25) for lp in local_ports)
+    running = _all_ports_listening_cached(local_ports, timeout=0.25)
     return {
         "enabled": enabled_flag,
         "running": running,

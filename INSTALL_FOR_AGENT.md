@@ -16,17 +16,18 @@
 | **Google Antigravity** | `antigravity` | `~/.gemini/config/plugins/rooftop-lab`（含 MCP + 7 Skills） | 在 Antigravity 插件管理确认 `rooftop-lab` 已启用 |
 | **OpenAI Codex** | `codex` | `~/.codex/{rooftop-lab-marketplace, plugins/cache, skills, config.toml}` | 重启或刷新 Codex，确认 `rooftop-lab` MCP 与技能已加载 |
 | **腾讯 WorkBuddy** | `workbuddy` | `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/rooftop-lab`（含 7 Skills + Connector） | **免重启 500ms 自动热加载**，在「已连接的应用」查看 **RoofTop Lab** |
-| **Hermes Agent** | `hermes` | `%LOCALAPPDATA%\hermes` 或 `~/.hermes`（`desktop-plugins/rooftop-lab` + `skills/finance` + `config.yaml`） | 重启或刷新 Hermes，右侧栏即出现 **RoofTop Lab** 面板与 7 个技能 |
+| **Hermes Agent** | `hermes` | Windows: `%LOCALAPPDATA%\hermes` 或 `~/.hermes`；macOS/Linux: `~/.hermes`（`desktop-plugins/rooftop-lab` + `skills/finance` + `config.yaml`） | 重启或刷新 Hermes，右侧栏即出现 **RoofTop Lab** 面板与 7 个技能 |
 
 ---
 
 ## 二、前置环境检查（先执行）
 
 请先检查本机是否具备运行环境：
-- **Node.js >= 18**：`node -v`
-- **Python >= 3.10**：`python --version` 或 `python3 --version`
+- **Node.js >= 20**（建议 22/24 LTS）：`node -v`
+- **Python >= 3.10**（macOS 推荐 3.12/3.13，或直接复用 DSH 内置 Python 3.12）：`python --version` 或 `python3 --version`
 
-若缺少 Node.js 或 Python，请先告知用户安装（Windows 可建议官网或国内镜像安装包，macOS 可用 Homebrew），再继续第三步。
+若缺少 Node.js 或 Python，请先告知用户安装（Windows 可建议官网或国内镜像安装包，macOS 可用 Homebrew：`brew install node python@3.12`），再继续第三步。
+> **macOS 说明**：安装器会自动将当前 `node` 的绝对路径（如 `/opt/homebrew/bin/node`）写入各客户端 MCP 配置，避免从 Finder/Launchpad 启动的 GUI 客户端找不到 Homebrew `PATH`。若在 macOS 上通过离线包双击 `一键安装-RoofTopLab.command`，需先执行 `chmod +x 一键安装-RoofTopLab.command`。
 
 ---
 

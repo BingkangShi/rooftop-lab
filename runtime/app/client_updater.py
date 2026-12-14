@@ -772,10 +772,12 @@ def _extract_zip_bytes_to_root(raw_zip: bytes, root_dir: Path) -> None:
                 continue
             if _normalize_archive_rel_path(check_member.filename) == "app/platform_adapter.py":
                 adapter_txt = zf.read(check_member).decode("utf-8", errors="replace")
-                if sys.platform == "darwin" and ("import msvcrt" in adapter_txt or 'PLATFORM_ID = "windows"' in adapter_txt):
-                    raise RuntimeError("Cross-platform OTA bundle mismatch: Windows adapter on macOS")
-                if sys.platform == "win32" and ("import fcntl" in adapter_txt or 'PLATFORM_ID = "macos"' in adapter_txt):
-                    raise RuntimeError("Cross-platform OTA bundle mismatch: macOS adapter on Windows")
+                is_unified = 'IS_WINDOWS = os.name == "nt"' in adapter_txt and 'PLATFORM_ID = "windows" if IS_WINDOWS' in adapter_txt
+                if not is_unified:
+                    if sys.platform == "darwin" and ("import msvcrt" in adapter_txt or 'PLATFORM_ID = "windows"' in adapter_txt):
+                        raise RuntimeError("Cross-platform OTA bundle mismatch: Windows adapter on macOS")
+                    if sys.platform == "win32" and ("import fcntl" in adapter_txt or 'PLATFORM_ID = "macos"' in adapter_txt):
+                        raise RuntimeError("Cross-platform OTA bundle mismatch: macOS adapter on Windows")
                 break
         for member in zf.infolist():
             if member.is_dir():

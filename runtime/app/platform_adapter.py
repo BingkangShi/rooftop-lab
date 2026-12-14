@@ -283,6 +283,14 @@ def prepare_easytier_binaries(core_path: Path, cli_path: Path, target_dir: Path)
         try:
             if bp.is_file():
                 bp.chmod(0o755)
+                if IS_MACOS:
+                    subprocess.run(
+                        ["xattr", "-d", "com.apple.quarantine", str(bp)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3,
+                        check=False,
+                    )
         except OSError:
             pass
     return None

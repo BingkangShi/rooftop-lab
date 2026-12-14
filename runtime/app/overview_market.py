@@ -195,9 +195,12 @@ def payload(db):
             WHERE q.asset_symbol=? ORDER BY q.observed_at DESC,
             CASE ds.code WHEN 'emquant' THEN 0 ELSE 1 END,q.captured_at DESC LIMIT 1''', (symbol,)).fetchone()
         if group == 'YIELD':
-            daily = db.execute('''SELECT r.value AS price,r.data_date AS trade_date,ds.code AS source
-                FROM research_series_observations r JOIN data_sources ds ON ds.id=r.source_id
-                WHERE r.symbol=? ORDER BY r.data_date DESC,r.observed_at DESC LIMIT 1''', (symbol,)).fetchone()
+            try:
+                daily = db.execute('''SELECT r.value AS price,r.data_date AS trade_date,ds.code AS source
+                    FROM research_series_observations r JOIN data_sources ds ON ds.id=r.source_id
+                    WHERE r.symbol=? ORDER BY r.data_date DESC,r.observed_at DESC LIMIT 1''', (symbol,)).fetchone()
+            except Exception:
+                daily = None
         else:
             daily = db.execute('''SELECT b.close AS price,b.trade_date,ds.code AS source,
                 (b.close/(SELECT b2.close FROM market_daily_bars b2 WHERE b2.asset_symbol=b.asset_symbol

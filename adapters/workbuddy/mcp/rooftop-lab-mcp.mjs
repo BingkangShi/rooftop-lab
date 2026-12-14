@@ -178,8 +178,8 @@ export function resolveRepoRoot(configured = cliFlags.repoRootFlag, env = proces
 
 /**
  * Auto-detect Python 3 on Windows & macOS:
- * `<root>/.venv/Scripts/python.exe` -> `<root>/.venv/bin/python3` ->
- * DSH Desktop bundled Python -> `py -3` / `python3`.
+ * explicit flag/env -> `bundle-origin.json` `pythonPath` -> `<root>/.venv` ->
+ * `~/.rooftop-lab/venv` -> DSH Desktop bundled Python -> `py -3` / `python3`.
  */
 export function resolvePythonCommand(repoRoot, configured = cliFlags.pythonFlag || process.env.ROOFTOP_LAB_PYTHON, platform = process.platform, env = process.env) {
   const trimmed = configured ? String(configured).trim() : ''
@@ -191,8 +191,22 @@ export function resolvePythonCommand(repoRoot, configured = cliFlags.pythonFlag 
     return { command: trimmed, prefixArgs: [], label: trimmed }
   }
 
+  try {
+    const originPath = resolve(__dirname, '..', 'bundle-origin.json')
+    if (isFile(originPath)) {
+      const parsed = JSON.parse(readFileSync(originPath, 'utf8'))
+      if (parsed && typeof parsed.pythonPath === 'string' && parsed.pythonPath.trim() && isFile(parsed.pythonPath.trim())) {
+        const py = parsed.pythonPath.trim()
+        return { command: py, prefixArgs: [], label: py }
+      }
+    }
+  } catch {
+    // Continue fallback chain
+  }
+
   if (platform === 'win32') {
     const localAppData = env.LOCALAPPDATA || ''
+    const userProfile = env.USERPROFILE || homedir() || ''
     const programFiles = env.ProgramFiles || 'C:\\Program Files'
     const dshRoots = [
       localAppData ? win32.join(localAppData, 'Programs', 'DeepSeek Harness') : '',
@@ -203,6 +217,7 @@ export function resolvePythonCommand(repoRoot, configured = cliFlags.pythonFlag 
     const winCandidates = [
       win32.join(repoRoot, '.venv', 'Scripts', 'python.exe'),
       win32.join(repoRoot, 'venv', 'Scripts', 'python.exe'),
+      ...(userProfile ? [win32.join(userProfile, '.rooftop-lab', 'venv', 'Scripts', 'python.exe')] : []),
       ...dshRoots.flatMap((root) => [
         win32.join(root, 'resources', 'runtime', 'primary-runtime', 'dependencies', 'python', 'python.exe'),
         win32.join(root, 'resources', 'runtime', 'primary-runtime', 'dependencies', 'python', 'bin', 'python.exe'),
@@ -227,6 +242,12 @@ export function resolvePythonCommand(repoRoot, configured = cliFlags.pythonFlag 
   }
 
   const homePosix = env.HOME || homedir() || ''
+  const sharedVenvCandidates = homePosix
+    ? [
+        posix.join(homePosix, '.rooftop-lab', 'venv', 'bin', 'python3'),
+        posix.join(homePosix, '.rooftop-lab', 'venv', 'bin', 'python'),
+      ]
+    : []
   const macDshCandidates = platform === 'darwin'
     ? [
         '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/python/bin/python3',
@@ -236,7 +257,12 @@ export function resolvePythonCommand(repoRoot, configured = cliFlags.pythonFlag 
         '/Applications/RoofTop Lab.app/Contents/Resources/.venv/bin/python3',
         '/Applications/RoofTop Lab.app/Contents/MacOS/python3',
         '/Applications/RoofTop Lab.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3',
+        '/opt/homebrew/bin/python3.12',
+        '/opt/homebrew/bin/python3.13',
+        '/opt/homebrew/bin/python3.11',
         '/opt/homebrew/bin/python3',
+        '/usr/local/bin/python3.12',
+        '/usr/local/bin/python3.13',
         '/usr/local/bin/python3',
       ]
     : []
@@ -245,6 +271,7 @@ export function resolvePythonCommand(repoRoot, configured = cliFlags.pythonFlag 
     posix.join(repoRoot, '.venv', 'bin', 'python3'),
     posix.join(repoRoot, '.venv', 'bin', 'python'),
     posix.join(repoRoot, 'venv', 'bin', 'python3'),
+    ...sharedVenvCandidates,
     ...macDshCandidates,
   ]
   for (const candidate of posixCandidates) {
@@ -418,7 +445,7 @@ async function ensurePythonRequestsDep(py, pyDepsDir) {
     PYTHONUTF8: '1',
     PYTHONPATH: existingPyPath ? `${pyDepsDir}${delimiter}${existingPyPath}` : pyDepsDir,
   }
-  const code = await runShortCommand(py.command, [...py.prefixArgs, '-c', 'import requests'], probeEnv, 8000)
+  const code = await runShortCommand(py.command, [...py.prefixArgs, '-c', 'import requests, yaml'], probeEnv, 8000)
   if (code === 0) return
 
   mkdirSync(pyDepsDir, { recursive: true })
@@ -433,10 +460,11 @@ async function ensurePythonRequestsDep(py, pyDepsDir) {
     '--target',
     pyDepsDir,
     'requests',
+    'pyyaml',
   ]
-  const primary = await runShortCommand(py.command, baseArgs, probeEnv, 45_000)
-  if (primary === 0) return
-  await runShortCommand(py.command, [...baseArgs, '-i', 'https://pypi.tuna.tsinghua.edu.cn/simple'], probeEnv, 45_000)
+  const mirror = await runShortCommand(py.command, [...baseArgs, '-i', 'https://pypi.tuna.tsinghua.edu.cn/simple', '--trusted-host', 'pypi.tuna.tsinghua.edu.cn'], probeEnv, 45_000)
+  if (mirror === 0) return
+  await runShortCommand(py.command, baseArgs, probeEnv, 45_000)
 }
 
 // ============================================================================

@@ -72,13 +72,21 @@ const PYPI_MIRRORS = [
   },
 ]
 
-const LIGHTWEIGHT_PY_REQUIREMENTS = [
+const CORE_PY_REQUIREMENTS = [
   'requests>=2.31',
   'numpy>=1.26',
   'pandas>=2.1',
   'pyyaml>=6.0',
+]
+
+const OPTIONAL_PY_REQUIREMENTS = [
   'akshare>=1.14',
   'baostock>=0.8.9',
+]
+
+const LIGHTWEIGHT_PY_REQUIREMENTS = [
+  ...CORE_PY_REQUIREMENTS,
+  ...OPTIONAL_PY_REQUIREMENTS,
 ]
 
 const AGENT_APP_ORDER = ['dsh', 'antigravity', 'codex', 'workbuddy', 'hermes']
@@ -420,6 +428,45 @@ function findDshBundledPythons() {
   return []
 }
 
+function resolveStableNodeCommand() {
+  if (IS_WIN) return 'node'
+  const execPath = process.execPath || ''
+  const execNorm = toPosix(execPath)
+  const execLow = execNorm.toLowerCase()
+  // Prefer unversioned Homebrew symlinks over versioned Cellar paths so `brew upgrade node` never breaks MCP configs
+  if (IS_MAC) {
+    if (execNorm.startsWith('/opt/homebrew/Cellar/node/') && isFile('/opt/homebrew/bin/node')) {
+      return '/opt/homebrew/bin/node'
+    }
+    if (execNorm.startsWith('/usr/local/Cellar/node/') && isFile('/usr/local/bin/node')) {
+      return '/usr/local/bin/node'
+    }
+  }
+  const isVolatile =
+    execLow.includes('/_npx/')
+    || execLow.includes('/npm-cache/')
+    || execLow.includes('/_cacache/')
+    || execLow.startsWith('/tmp/')
+    || execLow.startsWith('/var/folders/')
+  if (execPath && isFile(execPath) && !isVolatile) {
+    return execPath
+  }
+  const candidates = IS_MAC
+    ? [
+        '/opt/homebrew/bin/node',
+        '/usr/local/bin/node',
+        '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node',
+        join(HOME, 'Applications', 'DeepSeek Harness.app', 'Contents', 'Resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node'),
+      ]
+    : ['/usr/local/bin/node', '/usr/bin/node']
+  for (const cand of candidates) {
+    if (isFile(cand)) return cand
+  }
+  return 'node'
+}
+
+const RESOLVED_NODE_CMD = resolveStableNodeCommand()
+
 function discoverPython(runtimeRoot, explicitPython = '') {
   const candidates = []
   const addFile = (p) => {
@@ -438,7 +485,7 @@ function discoverPython(runtimeRoot, explicitPython = '') {
   addFile(getVenvPythonPath(join(runtimeRoot, 'venv')))
   addFile(getVenvPythonPath(join(HOME, '.rooftop-lab', 'venv')))
 
-  // DSH bundled Python
+  // DSH bundled Python (ships stable Python 3.12 on Windows & macOS)
   for (const p of findDshBundledPythons()) addFile(p)
 
   // Standard OS locations
@@ -455,7 +502,23 @@ function discoverPython(runtimeRoot, explicitPython = '') {
     candidates.push({ command: 'python3', prefixArgs: [] })
     candidates.push({ command: 'python', prefixArgs: [] })
   } else {
-    for (const p of ['/opt/homebrew/bin/python3', '/usr/local/bin/python3', '/usr/bin/python3']) {
+    // On macOS, prefer stable 3.12/3.13/3.11/3.10 with prebuilt wheels before unversioned python3 (which may be 3.14+)
+    const macVersioned = IS_MAC
+      ? [
+          '/opt/homebrew/bin/python3.12',
+          '/opt/homebrew/bin/python3.13',
+          '/opt/homebrew/bin/python3.11',
+          '/opt/homebrew/bin/python3.10',
+          '/usr/local/bin/python3.12',
+          '/usr/local/bin/python3.13',
+          '/usr/local/bin/python3.11',
+          '/usr/local/bin/python3.10',
+          '/Library/Frameworks/Python.framework/Versions/3.12/bin/python3',
+          '/Library/Frameworks/Python.framework/Versions/3.13/bin/python3',
+          '/Library/Frameworks/Python.framework/Versions/3.11/bin/python3',
+        ]
+      : []
+    for (const p of [...macVersioned, '/opt/homebrew/bin/python3', '/usr/local/bin/python3', '/usr/bin/python3']) {
       addFile(p)
     }
     candidates.push({ command: 'python3', prefixArgs: [] })
@@ -538,9 +601,9 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
   }
 
   console.log(`  [Python] 缺少依赖 [${missingCore.join(', ')}]，启用国内免翻墙镜像链安装 (清华 -> 阿里云 -> PyPI)...`)
-  for (const mirror of PYPI_MIRRORS) {
-    console.log(`  [Python] 尝试镜像: ${mirror.name} (${mirror.url})`)
-    const pipArgs = [
+  const runPipWithMirror = (mirror, pkgs) => spawnSync(
+    targetPy,
+    [
       '-m',
       'pip',
       'install',
@@ -549,14 +612,19 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
       mirror.url,
       '--trusted-host',
       mirror.host,
-      ...LIGHTWEIGHT_PY_REQUIREMENTS,
-    ]
-    const res = spawnSync(targetPy, pipArgs, {
+      ...pkgs,
+    ],
+    {
       encoding: 'utf8',
       stdio: 'pipe',
       timeout: 300000,
       windowsHide: true,
-    })
+    },
+  )
+
+  for (const mirror of PYPI_MIRRORS) {
+    console.log(`  [Python] 尝试镜像: ${mirror.name} (${mirror.url})`)
+    const res = runPipWithMirror(mirror, LIGHTWEIGHT_PY_REQUIREMENTS)
     if (res.status === 0) {
       return {
         ok: true,
@@ -564,6 +632,21 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
         version: found.version,
         mirrorUsed: mirror.name,
         message: `已通过 ${mirror.name} 安装依赖 (${targetPy})`,
+      }
+    }
+    // Fallback: install core sidecar requirements first, then optional market-data packages best-effort
+    const coreRes = runPipWithMirror(mirror, CORE_PY_REQUIREMENTS)
+    if (coreRes.status === 0) {
+      const optOk = []
+      for (const optPkg of OPTIONAL_PY_REQUIREMENTS) {
+        if (runPipWithMirror(mirror, [optPkg]).status === 0) optOk.push(optPkg.split('>=')[0])
+      }
+      return {
+        ok: true,
+        pythonPath: targetPy,
+        version: found.version,
+        mirrorUsed: mirror.name,
+        message: `已通过 ${mirror.name} 安装核心依赖${optOk.length ? ` (+${optOk.join(', ')})` : ''} (${targetPy})`,
       }
     }
   }
@@ -592,12 +675,14 @@ function resolveHermesHome() {
     }
     return join(HOME, '.hermes')
   }
-  if (IS_MAC) {
-    if (isDir(join(HOME, '.hermes'))) return join(HOME, '.hermes')
-    const appSup = join(HOME, 'Library', 'Application Support', 'hermes')
-    if (isDir(appSup)) return appSup
-  }
+  // On macOS/Linux, Hermes Agent & Hermes Desktop always store config.yaml, skills/, and desktop-plugins/ under ~/.hermes
+  // (~/Library/Application Support/Hermes is Electron userData cache only — never write Hermes plugins there).
   return join(HOME, '.hermes')
+}
+
+function hasMacAppBundle(appNames) {
+  if (!IS_MAC) return false
+  return appNames.some((name) => isDir(join('/Applications', name)) || isDir(join(HOME, 'Applications', name)))
 }
 
 function resolveAgentPaths() {
@@ -613,9 +698,12 @@ function resolveAgentPaths() {
         join(process.env.ProgramFiles || 'C:\\Program Files', 'DeepSeek Harness'),
         'D:\\DSH',
       ].some((p) => p && isDir(p))
-    : IS_MAC
-      ? isDir('/Applications/DeepSeek Harness.app') || isDir(join(HOME, 'Applications', 'DeepSeek Harness.app'))
-      : false
+    : hasMacAppBundle(['DeepSeek Harness.app'])
+
+  const agAppDetected = hasMacAppBundle(['Antigravity.app', 'Antigravity IDE.app'])
+  const codexAppDetected = hasMacAppBundle(['Codex.app'])
+  const workbuddyAppDetected = hasMacAppBundle(['WorkBuddy.app'])
+  const hermesAppDetected = hasMacAppBundle(['Hermes Agent.app', 'Hermes.app'])
 
   return {
     dsh: {
@@ -625,12 +713,12 @@ function resolveAgentPaths() {
       profileDir: join(dshHome, 'profiles', 'desktop'),
     },
     antigravity: {
-      detected: isDir(join(HOME, '.gemini', 'antigravity')) || isDir(join(HOME, '.gemini', 'config')) || isDir(join(HOME, '.gemini')),
+      detected: isDir(join(HOME, '.gemini', 'antigravity')) || isDir(join(HOME, '.gemini', 'config')) || isDir(join(HOME, '.gemini')) || agAppDetected,
       pluginsDir: agPluginsDir,
       targetDir: join(agPluginsDir, 'rooftop-lab'),
     },
     codex: {
-      detected: isDir(codexHome),
+      detected: isDir(codexHome) || codexAppDetected,
       home: codexHome,
       marketDir: join(codexHome, 'rooftop-lab-marketplace'),
       cacheDir: join(codexHome, 'plugins', 'cache', 'rooftop-lab', 'rooftop-lab', CLI_VERSION),
@@ -638,7 +726,7 @@ function resolveAgentPaths() {
       configPath: join(codexHome, 'config.toml'),
     },
     workbuddy: {
-      detected: isDir(workbuddyHome),
+      detected: isDir(workbuddyHome) || workbuddyAppDetected,
       home: workbuddyHome,
       pluginsRoot: join(workbuddyHome, 'plugins'),
       localMktRoot: join(workbuddyHome, 'plugins', 'marketplaces', 'workbuddy-plugins-local'),
@@ -648,7 +736,7 @@ function resolveAgentPaths() {
       settingsPath: join(workbuddyHome, 'settings.json'),
     },
     hermes: {
-      detected: isDir(hermesHome),
+      detected: isDir(hermesHome) || hermesAppDetected,
       home: hermesHome,
       desktopPluginDir: join(hermesHome, 'desktop-plugins', 'rooftop-lab'),
       financeSkillsDir: join(hermesHome, 'skills', 'finance'),
@@ -675,14 +763,14 @@ function upsertTomlTable(rawText, header, bodyLines) {
   return `${rawText}${sep}${block}`
 }
 
-function upsertHermesYamlMcp(rawText, mcpScriptPosix, runtimeRootPosix, pythonPath) {
+function upsertHermesYamlMcp(rawText, mcpScriptPosix, runtimeRootPosix, pythonPath, nodeCmd = RESOLVED_NODE_CMD) {
   const lines = rawText ? rawText.split(/\r?\n/) : []
   const argsList = [mcpScriptPosix, `--repo-root=${runtimeRootPosix}`, '--agent-app=Hermes Agent']
   if (pythonPath) argsList.push(`--python=${toPosix(pythonPath)}`)
   const argsJson = JSON.stringify(argsList)
   const entryLines = [
     '  rooftop_lab:',
-    '    command: "node"',
+    `    command: ${JSON.stringify(nodeCmd)}`,
     `    args: ${argsJson}`,
     '    timeout: 180',
     '    connect_timeout: 60',
@@ -932,7 +1020,7 @@ function installForAntigravity(layout, paths, stable, pythonPath) {
   writeJsonAtomic(join(target, 'mcp_config.json'), {
     mcpServers: {
       'rooftop-lab': {
-        command: 'node',
+        command: RESOLVED_NODE_CMD,
         args,
       },
     },
@@ -1037,7 +1125,7 @@ function installForCodex(layout, paths, stable, pythonPath) {
     `source = ${marketSourceStr}`,
   ])
   rawToml = upsertTomlTable(rawToml, '[mcp_servers.rooftop_lab]', [
-    'command = "node"',
+    `command = ${JSON.stringify(RESOLVED_NODE_CMD)}`,
     `args = ${tomlArgsLiteral}`,
     'startup_timeout_sec = 60',
   ])
@@ -1113,6 +1201,8 @@ function installForWorkBuddy(layout, paths, stable, pythonPath) {
     mcpServers: {
       'rooftop-lab': {
         type: 'stdio',
+        // WorkBuddy's PluginConnector strictly requires a single executable token (no path separators)
+        // and provides its own bundled Node.js on PATH when spawning plugin MCP servers.
         command: 'node',
         args: wbArgs,
         env: {

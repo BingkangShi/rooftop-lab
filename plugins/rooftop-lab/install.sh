@@ -35,11 +35,37 @@ done
 
 python3 - "${TARGET_DIR}" "${REPO_ROOT}" "${PLUGINS_ROOT}" "${LOCAL_MKT_ROOT}" "${MKT_JSON}" "${KNOWN_MKT}" "${INSTALLED_JSON}" "${SETTINGS_JSON}" "${SEEN_JSON}" <<'PY'
 from datetime import datetime, timezone
-import json, pathlib, shutil, sys
+import json, os, pathlib, shutil, sys
 
 target_dir, repo_root, plugins_root, local_mkt_root, mkt_json, known_mkt, installed_json, settings_json, seen_json = sys.argv[1:10]
 tdir = pathlib.Path(target_dir)
-(tdir / "bundle-origin.json").write_text(json.dumps({"repoRoot": repo_root, "sourceRoot": repo_root}, indent=2) + "\n", encoding="utf-8")
+rroot = pathlib.Path(repo_root)
+if (rroot / "runtime" / "app" / "server.py").is_file():
+    rroot = rroot / "runtime"
+node_cmd = shutil.which("node") or ("/opt/homebrew/bin/node" if pathlib.Path("/opt/homebrew/bin/node").is_file() else "/usr/local/bin/node" if pathlib.Path("/usr/local/bin/node").is_file() else "node")
+venv_py = pathlib.Path.home() / ".rooftop-lab" / "venv" / "bin" / "python3"
+py_path = str(venv_py) if venv_py.is_file() else ""
+origin_payload = {"repoRoot": str(rroot), "sourceRoot": str(rroot)}
+if py_path:
+    origin_payload["pythonPath"] = py_path
+(tdir / "bundle-origin.json").write_text(json.dumps(origin_payload, indent=2) + "\n", encoding="utf-8")
+mcp_path = tdir / "mcp.json"
+if mcp_path.is_file():
+    try:
+        mcp_obj = json.loads(mcp_path.read_text(encoding="utf-8"))
+        srv = (mcp_obj.get("mcpServers") or {}).get("rooftop-lab")
+        if isinstance(srv, dict):
+            # WorkBuddy PluginConnector strictly requires a single executable token ("node"), no path separators
+            srv["command"] = "node"
+            args = [a for a in (srv.get("args") or []) if not str(a).startswith("--repo-root=") and not str(a).startswith("--python=")]
+            args.append(f"--repo-root={rroot}")
+            if py_path:
+                args.append(f"--python={py_path}")
+                srv.setdefault("env", {})["ROOFTOP_LAB_PYTHON"] = py_path
+            srv["args"] = args
+            mcp_path.write_text(json.dumps(mcp_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except Exception:
+        pass
 pmeta = json.loads((tdir / ".codebuddy-plugin" / "plugin.json").read_text(encoding="utf-8"))
 ver = str(pmeta.get("version") or "0.6.1")
 desc = str(pmeta.get("description") or "RoofTop Lab")

@@ -16,6 +16,8 @@ elif [ -x "$REPO_ROOT/.venv/bin/python3" ]; then
   PY_BIN="$REPO_ROOT/.venv/bin/python3"
 elif [ -x "$REPO_ROOT/.venv/bin/python" ]; then
   PY_BIN="$REPO_ROOT/.venv/bin/python"
+elif [ -x "${HOME}/.rooftop-lab/venv/bin/python3" ]; then
+  PY_BIN="${HOME}/.rooftop-lab/venv/bin/python3"
 elif [ -x "$REPO_ROOT/.venv/Scripts/python.exe" ]; then
   PY_BIN="$REPO_ROOT/.venv/Scripts/python.exe"
 elif command -v python3 >/dev/null 2>&1; then

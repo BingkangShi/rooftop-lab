@@ -10,7 +10,7 @@
   "process_offload": false,
   "sub_units": [
     { "id": "system_health", "name": "系统与持久化健康自检", "mode": "thread", "workers": 1 },
-    { "id": "backend_bridge", "name": "数据后端连接检测", "mode": "thread", "workers": 1 },
+    { "id": "backend_bridge", "name": "数据后端连接检测", "mode": "thread", "workers": 2 },
     { "id": "watchlist_prefs", "name": "自选更新策略", "mode": "thread", "workers": 1 },
     { "id": "notification_service", "name": "多渠道盯盘通知守护", "mode": "thread", "workers": 1 }
   ],

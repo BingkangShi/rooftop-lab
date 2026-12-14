@@ -1260,6 +1260,12 @@ def request(path, *, body=None, timeout=30, quiet_health=False):
         except (requests.RequestException, json.JSONDecodeError) as exc:
             if isinstance(exc, requests.RequestException) and not isinstance(exc, json.JSONDecodeError):
                 _reset_transport_session()
+                if isinstance(exc, requests.ConnectionError):
+                    try:
+                        from . import easytier_client as _ec
+                        _ec.invalidate_port_probe_cache()
+                    except Exception:
+                        pass
                 if attempt + 1 < max_attempts:
                     if attempt == 0:
                         time.sleep(0.15)
@@ -1416,7 +1422,7 @@ def status():
     if not settings:
         return {**result, 'status': 'NOT_CONFIGURED'}
     try:
-        return {**result, 'status': 'CONNECTED', 'backend': request('/v1/health')}
+        return {**result, 'status': 'CONNECTED', 'backend': request('/v1/health', timeout=5.0)}
     except BackendError as exc:
         return {**result, 'status': 'UNAVAILABLE', 'error': str(exc)}
 
