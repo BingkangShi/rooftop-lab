@@ -1,0 +1,37 @@
+{
+  "id": "event-forecast",
+  "name": "事件预测",
+  "sidebar_view": "graphs",
+  "sidebar_section": "main",
+  "sidebar_order": 30,
+  "order": 30,
+  "title": "事件预测 · 因果事件图谱、多角色情景推演与固定截止日历史案例",
+  "thread_workers": 10,
+  "process_offload": true,
+  "sub_units": [
+    { "id": "event_read", "name": "事件图谱与推演结果（只读快通道）", "mode": "thread", "workers": 8 },
+    { "id": "event_graph", "name": "因果事件图谱构建与信源回填", "mode": "process+thread", "workers": 3 },
+    { "id": "event_simulation", "name": "多角色情景推演引擎", "mode": "thread", "workers": 2 },
+    { "id": "historical_cases", "name": "固定信息截止日历史案例评测", "mode": "thread", "workers": 2 }
+  ],
+  "owned_routes": [
+    "GET /api/event-pipeline",
+    "GET /api/event-simulation",
+    "GET /api/event-simulation/runs/<id>",
+    "GET /api/historical-cases",
+    "GET /api/event-graphs",
+    "GET /api/event-graphs/<id>",
+    "GET /api/event-graphs/<id>/seed",
+    "POST /api/event-pipeline/run",
+    "POST /api/event-simulation/preview",
+    "POST /api/event-simulation/run",
+    "POST /api/event-simulation/cancel",
+    "POST /api/event-simulation/report",
+    "POST /api/historical-cases/prepare",
+    "POST /api/historical-cases/run",
+    "POST /api/historical-cases/evaluate",
+    "POST /api/event-graphs",
+    "POST /api/event-graphs/build",
+    "POST /api/tools/event-forecast"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-kline-board",
+  "skill_id": "rooftop-kline-board",
+  "title": "K线看板与动态筹码分布引擎",
+  "description": "RoofTop Lab 固定功能 Infra Skill：提供分钟级至年线级（time/5d/1m..1y）多粒度 K 线看板、100% 纵轴价格对齐的因果换手衰减动态筹码分布计算、任意历史时刻筹码诊断以及聚焦深链接导航。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-12T06:30:00+08:00"
+}

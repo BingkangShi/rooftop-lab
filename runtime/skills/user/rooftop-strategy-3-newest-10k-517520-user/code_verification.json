@@ -1,0 +1,43 @@
+{
+  "passed": true,
+  "ast_safe": true,
+  "smoke_run_passed": true,
+  "lookahead_free": true,
+  "skill_kind": "strategy_skill",
+  "skill_id": "rooftop_official_strategy_skill_3_newest",
+  "filename": "generated_strategy.py",
+  "function_name": "generate_target_weights",
+  "signature": "def generate_target_weights(close_df: pd.DataFrame, high_df: pd.DataFrame, low_df: pd.DataFrame, vol_df: pd.DataFrame, params: dict) -> pd.DataFrame",
+  "generator": "domain_verified_compiler",
+  "model_id": "domain-compiler",
+  "attempts": 1,
+  "smoke_source": "sqlite:market_intelligence.db",
+  "smoke_shape": [
+    120,
+    8
+  ],
+  "max_prefix_diff": 0.0,
+  "custom_instruction": "",
+  "verified_at": "2026-12-13T10:40:21Z",
+  "total_duration_ms": 78.82,
+  "invocation_trace": [
+    {
+      "step": 1,
+      "stage": "parse_skill_contract",
+      "detail": "解析 `rooftop_official_strategy_skill_3_newest` (strategy_skill) 契约签名 `generate_target_weights` 与 SKILL.md (14449 chars)",
+      "duration_ms": 0.0
+    },
+    {
+      "step": 2,
+      "stage": "domain_compiler_and_causal_gate",
+      "detail": "领域规则编译 `generated_strategy.py` 并通过 AST 沙箱 + SQLite 冒烟 (sqlite:market_intelligence.db) + 因果前缀一致性核验 (diff=0.00e+00)",
+      "duration_ms": 78.78
+    },
+    {
+      "step": 3,
+      "stage": "persist_verified_artifact",
+      "detail": "落盘已验证可执行代码 `skills/user/rooftop-strategy-3-newest-10k-517520-user/generated_strategy.py` 与 `code_verification.json`",
+      "duration_ms": 0.8
+    }
+  ]
+}

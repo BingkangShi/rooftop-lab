@@ -1,0 +1,48 @@
+{
+  "id": "da-etf-target-analysis",
+  "name": "da-etf-target-analysis",
+  "skill_id": "da-etf-target-analysis",
+  "title": "A股ETF赛道景气度与七维优选数据分析 Skill",
+  "description": "对 A 股 8 大核心行业/主题赛道与 51 只全市场代表性 ETF 执行景气度宽度评估、多周期 5d/20d/60d/120d/1y 相对强度轮动识别与七维优选排序诊断。",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_data_analysis",
+  "creator_id": "official_quant",
+  "creator_name": "RoofTop Lab 官方投研",
+  "version": "1.0.0",
+  "entry": "SKILL.md",
+  "architecture": "L0 赛道优选总控路由 -> L1 8大赛道景气宽度 / 多周期相对强度轮动 / 七维ETF优选器 -> L2 赛道ETF优选算子与时序因果诊断",
+  "analysis_category": "动量轮动·A股ETF赛道景气宽度与七维风险收益优选",
+  "ground_truth_mode": "atr_inflection",
+  "ground_truth_label": "事后 T+H 窗口赛道轮动加速或局部趋势变盘幅度超过 1.5× ATR 客观真值",
+  "subskills": [
+    {
+      "id": "L1_01_Eight_Track_Prosperity_And_Breadth",
+      "layer": 1,
+      "title": "8 大核心行业/主题赛道景气度排名、宏观驱动与市场宽度分析",
+      "file": "subskills/L1_01_Eight_Track_Prosperity_And_Breadth.md",
+      "summary": "聚合动量、资金流、站上 MA20 市场宽度与波动回撤四维子分，输出 8 大核心赛道景气排名、宏观催化逻辑与领涨龙头 ETF。"
+    },
+    {
+      "id": "L1_02_Multi_Horizon_Relative_Strength_Rotation",
+      "layer": 1,
+      "title": "多周期 5d/20d/60d/120d/1y 赛道相对强度对比与资金轮动主线识别",
+      "file": "subskills/L1_02_Multi_Horizon_Relative_Strength_Rotation.md",
+      "summary": "对比短中长五档周期收益率斜率、5D/20D 成交额扩张比与 120 日归一化净值曲线，划分主升加速、高位震荡、右侧修复与弱势退潮象限。"
+    },
+    {
+      "id": "L1_03_Seven_Dimension_ETF_Selector",
+      "layer": 1,
+      "title": "赛道与全市场 ETF 7 维优选排序器与单标的深度体检",
+      "file": "subskills/L1_03_Seven_Dimension_ETF_Selector.md",
+      "summary": "支持按综合优选分、20日/60日/近1年涨幅、夏普比率、20日日均成交额与最小回撤控制 7 维排序全市场或单赛道 ETF，输出均线与 RSI 趋势诊断。"
+    }
+  ],
+  "operators": [
+    "operators/etf_target_ops.py",
+    "generated_analysis.py"
+  ],
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
+}

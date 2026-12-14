@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-backtest",
+  "skill_id": "rooftop-backtest",
+  "title": "RoofTop Lab 因子、策略与数据处理回测执行",
+  "description": "基于 RoofTop Lab 插件沙箱执行因子横截面回测、策略原价分红账本回测与数据处理 Skill 统计/脏数据压测，并读取样本外与风控指标。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-13T18:40:13+08:00"
+}

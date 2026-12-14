@@ -1,0 +1,20 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "da-etf-target-analysis",
+  "skill_id": "da-etf-target-analysis",
+  "title": "A股ETF赛道景气度与七维优选数据分析 Skill",
+  "description": "动量轮动·A股ETF赛道景气宽度与七维风险收益优选",
+  "category": "data_analysis_skill",
+  "tags": [
+    "动量轮动"
+  ],
+  "tag_en": "momentum",
+  "backtest_route": "",
+  "backtest_id": "da-etf-target-analysis",
+  "backtest_label": "通过 Infra Skill (rooftop-data-skill-tester) 测试",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-13T18:40:13+08:00"
+}

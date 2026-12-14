@@ -1,0 +1,38 @@
+{
+  "id": "management",
+  "name": "管理",
+  "sidebar_view": "management",
+  "sidebar_section": "plugin_settings",
+  "sidebar_order": 70,
+  "order": 70,
+  "title": "管理 · 数据库同步、信源延时检测、智能体工作流模型路由与独立Python工作台子进程",
+  "thread_workers": 6,
+  "process_offload": true,
+  "sub_units": [
+    { "id": "data_sync", "name": "数据库同步与缺口修复子进程", "mode": "process+thread", "workers": 2 },
+    { "id": "source_probe", "name": "财经信源采集与延时检测", "mode": "thread", "workers": 2 },
+    { "id": "workflow_routing", "name": "事件研究与智能体工作流模型路由", "mode": "thread", "workers": 1 },
+    { "id": "workbench_proxy", "name": "/workbench/ 独立Python研究子进程", "mode": "process+thread", "workers": 2 }
+  ],
+  "owned_routes": [
+    "GET /api/data-sync",
+    "GET /api/data-sync/job",
+    "GET /api/data-sync/coverage",
+    "GET /api/intelligence-sources",
+    "GET /api/source-latency",
+    "GET /api/maintenance/status",
+    "GET /api/model-routes",
+    "GET /api/llm-workflows",
+    "GET /api/workbench/status",
+    "GET /workbench",
+    "GET /workbench/*",
+    "POST /api/data-sync/*",
+    "POST /api/collect/bilibili",
+    "POST /api/collect/x",
+    "POST /api/collect/sec",
+    "POST /api/source-latency",
+    "POST /api/model-routes",
+    "POST /api/llm-workflows",
+    "POST /workbench/*"
+  ]
+}

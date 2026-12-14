@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.BingkangShi/rooftop-lab",
+  "title": "RoofTop Lab",
+  "description": "Quant factor & strategy backtesting, causal event forecasting, and financial evidence library.",
+  "version": "0.6.1",
+  "websiteUrl": "https://github.com/BingkangShi/rooftop-lab",
+  "repository": {
+    "url": "https://github.com/BingkangShi/rooftop-lab",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "rooftop-lab",
+      "version": "0.6.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "ROOFTOP_DATA_BACKEND_URL",
+          "description": "RoofTop Lab Data Backend endpoint URL (defaults to http://127.0.0.1:8770).",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "ROOFTOP_SIDECAR_PORT",
+          "description": "Preferred loopback port for the local Python research sidecar (defaults to 18765).",
+          "format": "number",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

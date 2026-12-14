@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+  (() => {
+    const p = location.pathname || '/';
+    const m = p.match(/^(\/rooftop-lab\/proxy)(?:\/|$)/);
+    const prefix = m ? m[1] : (p.endsWith('/index.html') ? p.slice(0, -11) : p.replace(/\/+$/, ''));
+    window.__ROOFTOP_BASE_PREFIX__ = prefix === '/' ? '' : prefix;
+    window.__rooftopUrl = u => {
+      if (typeof u !== 'string') return u;
+      if (window.__ROOFTOP_BASE_PREFIX__ && u.startsWith('/') && !u.startsWith('//') && !u.startsWith(window.__ROOFTOP_BASE_PREFIX__ + '/') && u !== window.__ROOFTOP_BASE_PREFIX__) {
+        return window.__ROOFTOP_BASE_PREFIX__ + u;
+      }
+      return u;
+    };
+    if (m && p === m[1]) {
+      try { history.replaceState(history.state, '', m[1] + '/' + location.search + location.hash); } catch (_) {}
+    }
+    if (typeof window.fetch === 'function') {
+      const origFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        if (typeof input === 'string') return origFetch(window.__rooftopUrl(input), init);
+        if (typeof Request !== 'undefined' && input instanceof Request) {
+          try {
+            const u = new URL(input.url);
+            if (u.origin === location.origin && window.__ROOFTOP_BASE_PREFIX__ && !u.pathname.startsWith(window.__ROOFTOP_BASE_PREFIX__ + '/')) {
+              return origFetch(new Request(u.origin + window.__ROOFTOP_BASE_PREFIX__ + u.pathname + u.search + u.hash, input), init);
+            }
+          } catch (_) {}
+        }
+        return origFetch(input, init);
+      };
+    }
+  })();
+  </script>
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png?v=20261118">
+  <link rel="shortcut icon" href="./favicon.ico?v=20261118">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261118">
+  <meta name="color-scheme" content="dark light">
+  <script src="./theme.js?v=20261213-dark-v3"></script>
+  <script src="./i18n.js?v=20261214-e2e-v5"></script>
+  <title>RoofTop Lab</title>
+  <link rel="stylesheet" href="./styles.css?v=20261210-rooftoplab">
+  <link rel="stylesheet" href="./workspace.css?v=20261210-rooftoplab">
+  <link rel="stylesheet" href="./backtest-workflow.css?v=20261213-dark-v3">
+  <link rel="stylesheet" href="./strategy-references.css?v=20261213-dark-v3">
+  <link rel="stylesheet" href="./management.css?v=20261210-rooftoplab">
+  <link rel="stylesheet" href="./api-usage.css?v=20261210-rooftoplab">
+  <link rel="stylesheet" href="./overview-strategies.css?v=20261213-dark-v3">
+  <link rel="stylesheet" href="./theme.css?v=20261214-e2e-i18n">
+  <link rel="stylesheet" href="./workspace-design.css?v=20261213-dark-v3">
+  <link rel="stylesheet" href="./finance-library.css?v=20261213-dark-v5">
+  <link rel="stylesheet" href="./remote-skills.css?v=20261210-rooftoplab">
+  <link rel="stylesheet" href="./event-pipeline.css?v=20261213-dark-v5">
+  <link rel="stylesheet" href="./comfy-workflow-settings.css?v=20261213-dark-v3">
+  <link rel="stylesheet" href="./client-updater.css?v=20261210-rooftoplab">
+  <link rel="stylesheet" href="./kline-board.css?v=20261213-dark-v3">
+  <link rel="stylesheet" href="./user-account-settings.css?v=20261212-rooftoplab">
+  <link rel="stylesheet" href="./responsive-adaptive.css?v=20261213-dark-v4">
+</head>
+<body class="design-workspace">
+  <script>
+  (() => {
+    const sp = new URLSearchParams(location.search);
+    const rawView = (sp.get('view') || '').trim().toLowerCase();
+    if (sp.get('mode') === 'plugin-settings' && !['strategyrefs', 'market', 'catalog', 'factor-strategy-market'].includes(rawView)) {
+      document.body.classList.add('plugin-settings-mode');
+    }
+    try { if (window.self !== window.top) document.body.classList.add('in-host-frame'); } catch (_) { document.body.classList.add('in-host-frame'); }
+  })();
+  </script>
+  <a class="skip-navigation" href="#pageTitle">跳到页面内容</a>
+  <div class="shell">
+    <main>
+      <header id="standaloneTopStrip" class="standalone-top-strip" aria-label="主导航">
+        <div class="standalone-strip-left">
+          <a class="standalone-brand" href="./?view=overview" aria-label="RoofTop Lab 首页">
+            <span class="standalone-brand-mark" aria-hidden="true"><img src="./favicon-32.png?v=20261118" alt="" width="20" height="20"></span>
+            <strong>RoofTop Lab</strong>
+          </a>
+          <span class="standalone-strip-divider" aria-hidden="true"></span>
+          <nav class="top-nav-pills" aria-label="主导航">
+            <button type="button" class="nav-item active" data-view="overview" aria-label="总览" aria-current="page" title="总览 · 市场行情与持仓">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><path d="M14 3h7v7h-7zM3 14v7h18v-7M6 18l4-3 4 2 4-4"/></svg>
+              <span class="nav-label">总览</span>
+            </button>
+            <button type="button" class="nav-item" data-view="strategyrefs" aria-label="因子&amp;策略市场" title="因子&amp;策略市场 · 官方推荐与每日更新策略及选股因子收藏并使用">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9l1.8-5h14.4L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v8h14v-8"/><path d="M9 20v-5h6v5"/></svg>
+              <span class="nav-label">因子&amp;策略市场</span>
+            </button>
+            <button type="button" class="nav-item" data-view="strategy" aria-label="回测" title="回测 · 策略回测与因子回测">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 2 9 4v6c0 5-5 8-9 10-4-2-9-5-9-10V6zM7 15l4-5 3 3 3-5"/></svg>
+              <span class="nav-label">回测</span>
+            </button>
+            <button type="button" class="nav-item" data-view="graphs" aria-label="事件预测" title="事件预测 · 因果事件图谱与多角色情景推演">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m10 6-4 9m8-9 4 9M8 18h8"/><circle cx="12" cy="4" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/></svg>
+              <span class="nav-label">事件预测</span>
+            </button>
+            <button type="button" class="nav-item" data-view="reports" aria-label="财经资料库" title="财经资料库 · 研报、公告与多模态财经资料">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M8 7h8M8 11h6"/></svg>
+              <span class="nav-label">财经资料库</span>
+            </button>
+          </nav>
+        </div>
+        <div class="standalone-strip-right">
+          <button type="button" id="workspaceQuickOpen" class="top-quick-find-btn" aria-haspopup="dialog" aria-label="快速查找 (Ctrl+K)" title="快速查找 (Ctrl+K)">
+            <svg class="top-find-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <span>查找</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <span id="topMcpBackendTag" class="top-status-tag top-mcp-status-tag" role="status" data-mcp-state="checking" title="正在检测 RoofTop MCP 服务器与数据后端连接状态">
+            <i class="top-status-dot" aria-hidden="true"></i>
+            <span id="topMcpBackendText">RoofTop MCP服务器：检测中…</span>
+          </span>
+          <button type="button" id="topUserNameTag" class="top-status-tag top-user-tag" title="点击进入插件设置 · 用户信息管理" aria-label="用户信息管理">
+            <svg class="top-tag-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            <span id="topUserNameText">用户加载中…</span>
+          </button>
+          <button type="button" id="topMemberTierTag" class="top-status-tag top-tier-tag" data-tier="NONE" title="点击进入插件设置 · 用户信息 → 会员管理" aria-label="会员管理">
+            <svg class="top-tag-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/></svg>
+            <span id="topMemberTierText">会员状态加载中…</span>
+          </button>
+        </div>
+      </header>
+      <section id="pluginSettingsHeader" class="plugin-settings-header" aria-label="RoofTop Lab 插件设置导航" hidden>
+        <div class="ps-header-top">
+          <div class="ps-brand-row">
+            <img src="./favicon-32.png?v=20261118" alt="" class="ps-brand-icon" width="24" height="24">
+            <div class="ps-brand-titles">
+              <strong>RoofTop Lab 插件设置</strong>
+              <span class="ps-brand-sub">用户信息 · 会员管理 · 盯盘通知 · 研究池 · 持仓 · Skills · 数据与外观配置</span>
+            </div>
+          </div>
+          <div class="ps-header-actions">
+            <button type="button" id="psBackToExtensionBtn" class="secondary-button ps-back-btn" hidden>← 返回扩展视图</button>
+          </div>
+        </div>
+        <nav id="pluginSettingsNav" class="plugin-settings-nav" role="tablist" aria-label="RoofTop Lab 插件设置分类"></nav>
+      </section>
+
+      <header class="topbar">
+        <div>
+          <div class="page-heading"><h1 id="pageTitle" tabindex="-1">市场与持仓总览</h1><span id="warning" class="heading-status" role="status" hidden></span></div>
+        </div>
+        <div class="top-actions">
+          <div class="asof"><span>页面同步</span><strong id="asOf">—</strong></div>
+          <span id="dataMode" class="demo-pill">● LOCAL / 日频</span>
+          <div class="rt-maint-wrap" id="rtMaintWrap" hidden>
+            <button type="button" id="rtMaintBadgeBtn" class="rt-maint-badge" aria-expanded="false" aria-haspopup="dialog">
+              <span class="rt-maint-dot" id="rtMaintDot" aria-hidden="true"></span>
+              <span id="rtMaintBadgeLabel">后台维护中</span>
+            </button>
+            <div id="rtMaintPopover" class="rt-maint-popover" role="dialog" aria-label="服务维护通知详情" hidden>
+              <div class="rt-maint-pop-head">
+                <strong id="rtMaintPopTitle">服务维护通知</strong>
+                <button type="button" id="rtMaintPopClose" class="rt-maint-pop-close" aria-label="关闭维护通知详情">×</button>
+              </div>
+              <p id="rtMaintPopMessage" class="rt-maint-pop-msg"></p>
+              <div id="rtMaintPopMeta" class="rt-maint-pop-meta">
+                <div class="rt-maint-pop-row" id="rtMaintStartRow" hidden>
+                  <span id="rtMaintStartLabel">维护开始时间</span>
+                  <strong id="rtMaintStartVal">—</strong>
+                </div>
+                <div class="rt-maint-pop-row" id="rtMaintEndRow" hidden>
+                  <span id="rtMaintEndLabel">预计恢复时间</span>
+                  <strong id="rtMaintEndVal">—</strong>
+                </div>
+              </div>
+              <div class="rt-maint-pop-foot">
+                <span id="rtMaintAckPill" class="rt-maint-ack-pill is-acked">✓ 已自动向服务端回传确认</span>
+              </div>
+            </div>
+          </div>
+          <button type="button" id="openPluginSettingsBtn" class="secondary-button plugin-settings-jump-btn" title="打开 RoofTop Lab 插件设置">⚙️ 插件设置</button>
+        </div>
+      </header>
+
+      <nav id="workspaceTabs" class="workspace-tabs" aria-label="页面功能" hidden></nav>
+      <section id="workspaceLoadError" class="workspace-load-error" role="alert" hidden><span></span><button type="button" class="secondary-button">重新载入</button></section>
+
+      <div id="overviewView" class="view active">
+        <section class="overview-market-board" aria-label="全球市场概览" id="marketTape"></section>
+
+        <section class="summary-grid">
+          <article class="metric-card">
+            <span>持仓市值</span><strong id="portfolioValue">—</strong>
+          </article>
+          <article class="metric-card">
+            <span>浮动盈亏</span><strong id="portfolioPnl">—</strong>
+          </article>
+        </section>
+        <span id="sourceHealthCount" hidden></span><div id="sourceHealthDetails" hidden></div>
+
+        <section id="overviewUserTotalReturn" class="panel overview-total-return-card" aria-label="策略总收益">
+          <div class="overview-total-return-head">
+            <div>
+              <h2>策略总收益</h2>
+            </div>
+            <div class="overview-total-return-badges">
+              <a href="./?view=strategyrefs" class="secondary-button" data-goto-strategyrefs>前往因子&amp;策略市场</a>
+            </div>
+          </div>
+          <div id="overviewTotalReturnMetrics" class="overview-total-metrics-grid"></div>
+          <details id="overviewHistoryLogDetails" class="overview-history-log-details">
+            <summary id="overviewHistoryLogSummary">历史运行记录</summary>
+            <div id="overviewHistoryLogBody" class="overview-history-log-body"></div>
+          </details>
+        </section>
+
+        <section id="overviewStrategies" class="panel overview-strategies" aria-label="运行中的策略">
+          <div class="overview-section-head">
+            <div>
+              <h2>运行中的策略</h2>
+            </div>
+            <span id="overviewStrategyCount" class="overview-strategy-count-badge" hidden>正在读取…</span>
+          </div>
+          <div id="overviewStrategyCards" class="overview-strategy-grid"></div>
+        </section>
+
+        <article id="overviewActualPortfolio" class="panel overview-account-card" data-actual-tab="chart" data-empty-positions="true">
+          <header class="overview-account-head">
+            <div>
+              <span id="overviewActualKind" class="overview-account-kind">A股大盘基准行情（当前无持仓）</span>
+              <h2 id="overviewActualTitle">上证大盘 (000001.SH) K 线走势</h2>
+            </div>
+            <a href="./?view=portfolio" class="secondary-button">管理持仓</a>
+          </header>
+          <nav id="overviewActualTabs" class="overview-card-tabs" role="tablist" aria-label="当前持仓详情">
+            <button type="button" role="tab" id="actualReturnsTab" aria-selected="false" aria-controls="actualReturnsPanel" data-actual-tab="returns">当前收益</button>
+            <button type="button" role="tab" id="actualChartTab" aria-selected="true" aria-controls="actualChartPanel" data-actual-tab="chart">总市值（K线图）</button>
+            <button type="button" role="tab" id="actualRiskTab" aria-selected="false" aria-controls="actualRiskPanel" data-actual-tab="risk">持仓风控</button>
+          </nav>
+        <section class="main-grid">
+          <article id="actualChartPanel" role="tabpanel" aria-labelledby="actualChartTab" class="panel chart-panel">
+            <div class="panel-head">
+              <div><h2 id="actualChartHeading"><span id="actualChartTitleText">上证指数日K与多周期走势</span> <small id="chartFrequency" hidden></small></h2></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <label class="asset-picker">分析标的<select id="assetSelect" aria-label="选择分析标的"></select></label>
+                <button type="button" id="openFullKlineBtn" class="secondary-button" style="padding:5px 10px;font-size:12px" title="打开独立多时间尺度近3年 K 线详情页">⤢ 独立K线</button>
+              </div>
+            </div>
+            <div class="chart-toolbar">
+              <div id="periodSelector" class="period-selector" aria-label="图表周期"></div>
+            </div>
+            <div class="quote-row">
+              <div><span id="assetName">上证指数</span><strong id="assetPrice">—</strong></div>
+              <span id="assetPnl" class="change-pill">—</span>
+              <div class="legend"><span class="current">K线 / 收盘价</span><span class="cost">成本线</span><span class="stop">止损红线</span><span class="profit">止盈线</span></div>
+            </div>
+            <div id="chart" class="chart" role="img" aria-label="价格趋势和纪律线"></div>
+            <p class="chart-help">滚轮缩放 · 拖拽平移 · 移动指针查看对应时刻筹码分布</p>
+            <div class="chart-foot" hidden>
+              <span id="volatility" hidden></span><span id="drawdown" hidden></span><span id="momentum" hidden></span>
+            </div>
+          </article>
+
+          <aside id="actualRiskPanel" role="tabpanel" aria-labelledby="actualRiskTab" class="panel discipline-panel">
+            <div class="panel-head"><h2>持仓风控</h2><label>标的 <select id="actualRiskAsset" aria-label="查看持仓风控"></select></label></div>
+            <div id="actualRiskSummary" class="overview-risk-holdings"></div>
+            <div id="disciplineCard" class="discipline-card"></div>
+            <div class="line-list" id="lineList"></div>
+            <button id="recheckButton" class="primary-button">重新执行纪律检查</button>
+          </aside>
+        </section>
+
+        <section id="actualReturnsPanel" role="tabpanel" aria-labelledby="actualReturnsTab" class="lower-grid">
+          <article class="panel">
+              <div class="panel-head"><h2>持仓收益明细</h2><span class="count" id="positionCount">0 项</span></div>
+            <div class="table-wrap"><table><thead><tr><th>标的</th><th>数量</th><th>市值</th><th>盈亏</th><th>纪律</th></tr></thead><tbody id="positionsBody"></tbody></table></div>
+          </article>
+        </section>
+        </article>
+      </div>
+
+      <div id="marketquoteView" class="view placeholder-view"></div>
+      <div id="strategyView" class="view placeholder-view"></div>
+      <div id="modelsView" class="view placeholder-view"></div>
+      <div id="strategyrefsView" class="view placeholder-view"></div>
+      <div id="reportsView" class="view placeholder-view"></div>
+      <div id="graphsView" class="view placeholder-view"></div>
+      <div id="skillsView" class="view placeholder-view"></div>
+      <div id="researchpoolView" class="view placeholder-view"></div>
+      <div id="apiusageView" class="view placeholder-view"></div>
+      <div id="syncsettingsView" class="view placeholder-view"></div>
+      <div id="softwareupdateView" class="view placeholder-view"></div>
+      <div id="userinfoView" class="view placeholder-view"></div>
+      <div id="notificationsView" class="view placeholder-view"></div>
+      <div id="eventgraphworkflowsView" class="view placeholder-view"></div>
+      <div id="displaysettingsView" class="view placeholder-view">
+        <section class="panel sync-panel settings-content"><h2>外观与涨跌配色</h2>
+          <div class="sync-setting" id="languageSettingsSection">
+            <h3>界面语言</h3>
+            <div class="appearance-options lang-choice-options" role="group" aria-label="界面语言">
+              <button type="button" class="theme-choice lang-choice is-active" data-lang-choice="zh" aria-pressed="true"><strong data-no-i18n="1">简体中文</strong><small>界面与投研术语显示为中文</small></button>
+              <button type="button" class="theme-choice lang-choice" data-lang-choice="en" aria-pressed="false"><strong data-no-i18n="1">English</strong><small>Display all UI controls, charts, strategies &amp; settings in English</small></button>
+            </div>
+            <label>语言 <select id="langSelect" data-no-i18n="1"><option value="zh" data-no-i18n="1">简体中文</option><option value="en" data-no-i18n="1">English</option></select></label>
+            <p>切换 RoofTop Lab 扩展界面的显示语言（英文模式下事件预测图同步切换为英文，保留原始中文新闻与财报正文）。</p>
+          </div>
+          <div class="sync-setting">
+            <h3>界面主题</h3>
+            <div class="appearance-options" role="group" aria-label="界面主题">
+              <button type="button" class="theme-choice" data-theme-choice="dark" aria-pressed="true"><span class="theme-preview theme-preview-dark" aria-hidden="true"></span><strong>深色 · Dark（默认）</strong><small>深蓝灰护眼底色与高对比图谱</small></button>
+              <button type="button" class="theme-choice" data-theme-choice="light" aria-pressed="false"><span class="theme-preview" aria-hidden="true"></span><strong>浅蓝 · Light</strong><small>浅蓝底色与白色内容卡片</small></button>
+            </div>
+            <label>主题 <select id="themeSelect"><option value="dark" selected>Dark · 深色（默认）</option><option value="light">Light · 浅蓝</option></select></label>
+            <p>立即生效，自动保存到当前浏览器。</p>
+          </div>
+          <div class="sync-setting"><h3>涨跌配色</h3><label>涨跌颜色 <select id="colorConvention"><option value="redUp">红涨绿跌</option><option value="greenUp">绿涨红跌</option></select></label>
+          <p>应用于总览与独立 K 线的价格图、指标与涨跌数值。自动保存到当前浏览器。</p></div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="./workbench.js?v=20261210-rooftoplab" defer></script>
+  <script src="./event-graph.js?v=20261213-dark-v3" defer></script>
+  <script src="./source-latency.js?v=20261210-rooftoplab" defer></script>
+  <script src="./plugin-runtime.js?v=20261210-rooftoplab" defer></script>
+  <script src="./finance-library.js?v=20261213-dark-v5" defer></script>
+  <script src="./remote-skills.js?v=20261214-e2e-v3" defer></script>
+  <script src="./app.js?v=20261214-e2e-v3" defer></script>
+  <script src="./kline-board.js?v=20261213-dark-v3" defer></script>
+  <script src="./backtest-workflow.js?v=20261214-e2e-v4" defer></script>
+  <script src="./workflow-curve.js?v=20261210-rooftoplab" defer></script>
+  <script src="./overview-strategies.js?v=20261210-rooftoplab" defer></script>
+  <script src="./strategy-library.js?v=20261210-rooftoplab" defer></script>
+  <script src="./notifications.js?v=20261210-rooftoplab" defer></script>
+  <script src="./strategy-references.js?v=20261213-dark-v3" defer></script>
+  <script src="./backend-settings.js?v=20261210-rooftoplab" defer></script>
+  <script src="./data-sync.js?v=20261210-rooftoplab" defer></script>
+  <script src="./api-usage.js?v=20261210-rooftoplab" defer></script>
+  <script src="./event-pipeline.js?v=20261213-dark-v5" defer></script>
+  <script src="./event-simulation.js?v=20261214-e2e-v3" defer></script>
+  <script src="./comfy-workflow-settings.js?v=20261213-dark-v3" defer></script>
+  <script src="./workspace-design.js?v=20261214-e2e-v3" defer></script>
+  <script src="./user-account-settings.js?v=20261212-rooftoplab" defer></script>
+  <script src="./client-updater.js?v=20261210-rooftoplab" defer></script>
+</body>
+</html>

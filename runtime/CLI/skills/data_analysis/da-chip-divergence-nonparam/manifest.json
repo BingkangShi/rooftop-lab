@@ -1,0 +1,19 @@
+{
+  "name": "da-chip-divergence-nonparam",
+  "skill_id": "da-chip-divergence-nonparam",
+  "title": "筹码振幅收敛与量价背离非参数检验 Skill",
+  "description": "采用非参数滚动秩统计量度量价格分位与对数成交量分位的结构背离，结合快慢周期真实波幅张力识别局部趋势衰竭与变盘拐点。",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_data_analysis",
+  "creator_id": "official_quant",
+  "creator_name": "天台官方投研",
+  "version": "3.0.0",
+  "architecture": "L0 量价口径校验 -> L1 滚动 Spearman/秩斜率背离与 ATR 张力合成 -> L2 非参数显著性检验",
+  "analysis_category": "非参数量价结构检验",
+  "ground_truth_mode": "atr_inflection",
+  "ground_truth_label": "事后 T+H 窗口局部趋势拐点或均值回归转向变幅超过 1.5× ATR",
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
+}

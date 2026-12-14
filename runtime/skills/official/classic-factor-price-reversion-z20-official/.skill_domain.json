@@ -1,0 +1,18 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "classic-factor-price-reversion-z20",
+  "skill_id": "user_factor_price_reversion_z20",
+  "title": "20日均值偏离反转因子",
+  "description": "短期情绪超跌与均值回归特征",
+  "category": "factor_skill",
+  "tags": [],
+  "tag_en": "",
+  "backtest_route": "strategy",
+  "backtest_id": "skill::user_factor_price_reversion_z20",
+  "backtest_label": "前往「因子回测」",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-12T15:41:26+08:00"
+}

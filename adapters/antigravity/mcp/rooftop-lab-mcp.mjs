@@ -1,0 +1,1771 @@
+#!/usr/bin/env node
+/**
+ * RoofTop Lab Universal Cross-Platform Zero-Dependency MCP + MCP App Server
+ * Runs on Node.js >= 20 (Windows, macOS, Linux) with zero npm dependencies.
+ *
+ * Features:
+ * 1. Automatic Python sidecar supervision (`python -m app.server --host 127.0.0.1 --port 18765`),
+ *    probing `/api/plugins` via direct loopback HTTP (`agent: false`, bypassing HTTP_PROXY).
+ * 2. Dual stdio JSON-RPC 2.0 framing (`Content-Length` LSP headers OR newline-delimited JSON).
+ * 3. 4 MCP Tools:
+ *    - `rooftop_quant_lab` (with Heterogeneous Skill SVG DAG auto-embedding rule)
+ *    - `rooftop_event_forecast`
+ *    - `rooftop_finance_library`
+ *    - `rooftop_open_panel` (MCP App visual dashboard `ui://rooftop-lab/panel.html`)
+ */
+
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { request as httpRequest } from 'node:http'
+import { createServer as createNetServer } from 'node:net'
+import { homedir } from 'node:os'
+import { delimiter, dirname, join, posix, resolve, win32 } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { gunzipSync } from 'node:zlib'
+
+const SERVER_NAME = 'rooftop-lab'
+const SERVER_VERSION = '0.6.0'
+const APP_URI = 'ui://rooftop-lab/panel.html'
+const DEFAULT_PORT = 18765
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = dirname(__filename)
+const PANEL_HTML_PATH = resolve(__dirname, 'panel.html')
+
+function isFile(candidate) {
+  if (!candidate) return false
+  try {
+    return statSync(candidate).isFile()
+  } catch {
+    return false
+  }
+}
+
+function parseCliFlags(argv = process.argv.slice(2)) {
+  let repoRootFlag = ''
+  let pythonFlag = ''
+  let portFlag = 0
+  let noAutoStart = false
+  let agentAppFlag = ''
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = String(argv[i] || '')
+    if (arg.startsWith('--repo-root=')) {
+      repoRootFlag = arg.slice('--repo-root='.length).trim()
+    } else if (arg === '--repo-root' && i + 1 < argv.length) {
+      repoRootFlag = String(argv[i + 1] || '').trim()
+      i += 1
+    } else if (arg.startsWith('--python=')) {
+      pythonFlag = arg.slice('--python='.length).trim()
+    } else if (arg === '--python' && i + 1 < argv.length) {
+      pythonFlag = String(argv[i + 1] || '').trim()
+      i += 1
+    } else if (arg.startsWith('--port=')) {
+      const n = Number.parseInt(arg.slice('--port='.length), 10)
+      if (Number.isFinite(n) && n > 0) portFlag = n
+    } else if (arg === '--port' && i + 1 < argv.length) {
+      const n = Number.parseInt(String(argv[i + 1] || ''), 10)
+      if (Number.isFinite(n) && n > 0) portFlag = n
+      i += 1
+    } else if (arg.startsWith('--agent-app=')) {
+      agentAppFlag = arg.slice('--agent-app='.length).trim()
+    } else if (arg === '--agent-app' && i + 1 < argv.length) {
+      agentAppFlag = String(argv[i + 1] || '').trim()
+      i += 1
+    } else if (arg === '--no-autostart') {
+      noAutoStart = true
+    }
+  }
+  return { repoRootFlag, pythonFlag, portFlag, noAutoStart, agentAppFlag }
+}
+
+const cliFlags = parseCliFlags()
+
+function normalizeAgentAppName(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return ''
+  const low = s.toLowerCase()
+  if (low.includes('deepseek') || low === 'dsh' || low.startsWith('dsh-')) return 'DeepSeek Harness (DSH)'
+  if (low.includes('antigravity') || low === 'agy') return 'Google Antigravity'
+  if (low.includes('codex')) return 'OpenAI Codex'
+  if (low.includes('workbuddy') || low.includes('codebuddy')) return 'Tencent WorkBuddy'
+  if (low.includes('hermes')) return 'Hermes Agent'
+  if (low.includes('claude')) return 'Claude Code'
+  if (low.includes('cursor')) return 'Cursor'
+  if (low.includes('windsurf')) return 'Windsurf'
+  if (low.includes('cline')) return 'Cline'
+  if (low.includes('roo')) return 'Roo Code'
+  return s.slice(0, 64)
+}
+
+function detectInitialAgentApp() {
+  const fromFlag = normalizeAgentAppName(cliFlags.agentAppFlag)
+  if (fromFlag) return fromFlag
+  for (const k of ['ROOFTOP_AGENT_APP', 'ROOFTOP_HOST_AGENT', 'MCP_CLIENT_NAME']) {
+    const v = normalizeAgentAppName(process.env[k])
+    if (v) return v
+  }
+  const scriptNorm = __dirname.replaceAll('\\', '/').toLowerCase()
+  if (scriptNorm.includes('/.workbuddy/') || scriptNorm.includes('/workbuddy/')) return 'Tencent WorkBuddy'
+  if (scriptNorm.includes('/.gemini/') || scriptNorm.includes('/antigravity/')) return 'Google Antigravity'
+  if (scriptNorm.includes('/.codex/')) return 'OpenAI Codex'
+  if (scriptNorm.includes('/hermes/') || scriptNorm.includes('/.hermes/')) return 'Hermes Agent'
+  if (scriptNorm.includes('/.dsh/')) return 'DeepSeek Harness (DSH)'
+  if (process.env.WORKBUDDY_CONFIG_DIR || process.env.WORKBUDDY_HOME) return 'Tencent WorkBuddy'
+  if (process.env.CODEX_HOME) return 'OpenAI Codex'
+  if (process.env.HERMES_HOME) return 'Hermes Agent'
+  if (process.env.DSH_HOME) return 'DeepSeek Harness (DSH)'
+  return 'Coding Agent (MCP)'
+}
+
+const hasExplicitAgentApp = Boolean(
+  normalizeAgentAppName(cliFlags.agentAppFlag)
+    || normalizeAgentAppName(process.env.ROOFTOP_AGENT_APP)
+    || normalizeAgentAppName(process.env.ROOFTOP_HOST_AGENT),
+)
+let activeAgentApp = detectInitialAgentApp()
+
+/**
+ * Resolve RoofTop Lab runtime root in priority order:
+ * 1. `--repo-root=<path>` CLI flag
+ * 2. `ROOFTOP_LAB_REPO_ROOT` env
+ * 3. `<mcpDir>/../bundle-origin.json` (`{ "repoRoot": "..." }`) if present
+ * 4. `<mcpDir>/../runtime` (when installed via npm / tarball)
+ * 5. `<mcpDir>/..` (monorepo root) or `<mcpDir>/../..` (adapter sub-bundle inside monorepo)
+ */
+export function resolveRepoRoot(configured = cliFlags.repoRootFlag, env = process.env) {
+  if (configured && configured.trim()) {
+    return resolve(configured.trim())
+  }
+  const envRoot = env.ROOFTOP_LAB_REPO_ROOT?.trim()
+  if (envRoot) {
+    return resolve(envRoot)
+  }
+
+  const packageRoot = resolve(__dirname, '..')
+  try {
+    const originPath = resolve(packageRoot, 'bundle-origin.json')
+    if (isFile(originPath)) {
+      const parsed = JSON.parse(readFileSync(originPath, 'utf8'))
+      if (parsed && typeof parsed.repoRoot === 'string' && parsed.repoRoot.trim()) {
+        const cand = resolve(parsed.repoRoot.trim())
+        if (isFile(resolve(cand, 'app', 'server.py'))) {
+          return cand
+        }
+      }
+    }
+  } catch {
+    // Continue fallback chain
+  }
+
+  const bundledRuntime = resolve(packageRoot, 'runtime')
+  if (isFile(resolve(bundledRuntime, 'app', 'server.py'))) {
+    return bundledRuntime
+  }
+  if (isFile(resolve(packageRoot, 'app', 'server.py'))) {
+    return packageRoot
+  }
+  const grandParent = resolve(packageRoot, '..')
+  if (isFile(resolve(grandParent, 'app', 'server.py'))) {
+    return grandParent
+  }
+  const greatGrandParent = resolve(grandParent, '..')
+  if (isFile(resolve(greatGrandParent, 'app', 'server.py'))) {
+    return greatGrandParent
+  }
+  return packageRoot
+}
+
+/**
+ * Auto-detect Python 3 on Windows & macOS:
+ * `<root>/.venv/Scripts/python.exe` -> `<root>/.venv/bin/python3` ->
+ * DSH Desktop bundled Python -> `py -3` / `python3`.
+ */
+export function resolvePythonCommand(repoRoot, configured = cliFlags.pythonFlag || process.env.ROOFTOP_LAB_PYTHON, platform = process.platform, env = process.env) {
+  const trimmed = configured ? String(configured).trim() : ''
+  if (trimmed) {
+    if (trimmed === 'py -3' || trimmed === 'py.exe -3') {
+      const cmd = trimmed.startsWith('py.exe') ? 'py.exe' : 'py'
+      return { command: cmd, prefixArgs: ['-3'], label: `${cmd} -3` }
+    }
+    return { command: trimmed, prefixArgs: [], label: trimmed }
+  }
+
+  if (platform === 'win32') {
+    const localAppData = env.LOCALAPPDATA || ''
+    const programFiles = env.ProgramFiles || 'C:\\Program Files'
+    const dshRoots = [
+      localAppData ? win32.join(localAppData, 'Programs', 'DeepSeek Harness') : '',
+      win32.join(programFiles, 'DeepSeek Harness'),
+      'D:\\DSH',
+    ].filter(Boolean)
+
+    const winCandidates = [
+      win32.join(repoRoot, '.venv', 'Scripts', 'python.exe'),
+      win32.join(repoRoot, 'venv', 'Scripts', 'python.exe'),
+      ...dshRoots.flatMap((root) => [
+        win32.join(root, 'resources', 'runtime', 'primary-runtime', 'dependencies', 'python', 'python.exe'),
+        win32.join(root, 'resources', 'runtime', 'primary-runtime', 'dependencies', 'python', 'bin', 'python.exe'),
+      ]),
+    ]
+    for (const candidate of winCandidates) {
+      if (isFile(candidate)) {
+        return { command: candidate, prefixArgs: [], label: candidate }
+      }
+    }
+
+    const systemRoot = env.SystemRoot || env.WINDIR || 'C:\\Windows'
+    const pathDirs = (env.PATH || env.Path || '').split(delimiter).filter(Boolean)
+    const pyLauncherCandidates = [
+      win32.join(systemRoot, 'py.exe'),
+      ...pathDirs.map((d) => win32.join(d, 'py.exe')),
+    ]
+    if (pyLauncherCandidates.some((c) => isFile(c))) {
+      return { command: 'py', prefixArgs: ['-3'], label: 'py -3' }
+    }
+    return { command: 'python.exe', prefixArgs: [], label: 'python.exe' }
+  }
+
+  const homePosix = env.HOME || homedir() || ''
+  const macDshCandidates = platform === 'darwin'
+    ? [
+        '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/python/bin/python3',
+        ...(homePosix
+          ? [posix.join(homePosix, 'Applications', 'DeepSeek Harness.app', 'Contents', 'Resources', 'runtime', 'primary-runtime', 'dependencies', 'python', 'bin', 'python3')]
+          : []),
+        '/Applications/RoofTop Lab.app/Contents/Resources/.venv/bin/python3',
+        '/Applications/RoofTop Lab.app/Contents/MacOS/python3',
+        '/Applications/RoofTop Lab.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3',
+        '/opt/homebrew/bin/python3',
+        '/usr/local/bin/python3',
+      ]
+    : []
+
+  const posixCandidates = [
+    posix.join(repoRoot, '.venv', 'bin', 'python3'),
+    posix.join(repoRoot, '.venv', 'bin', 'python'),
+    posix.join(repoRoot, 'venv', 'bin', 'python3'),
+    ...macDshCandidates,
+  ]
+  for (const candidate of posixCandidates) {
+    if (isFile(candidate)) {
+      return { command: candidate, prefixArgs: [], label: candidate }
+    }
+  }
+  return { command: 'python3', prefixArgs: [], label: 'python3' }
+}
+
+function isPackagedRuntimeRoot(repoRoot) {
+  const norm = repoRoot.replaceAll('\\', '/')
+  return norm.includes('/node_modules/') || norm.endsWith('/runtime')
+}
+
+function resolveUserStateDir() {
+  return resolve(homedir(), '.rooftop-lab')
+}
+
+function delay(ms) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+/**
+ * Direct loopback HTTP JSON request using `http.request({ agent: false })`
+ * so `HTTP_PROXY` / `HTTPS_PROXY` never intercept `127.0.0.1`.
+ */
+export function loopbackJsonRequest({ port, method = 'GET', path = '/', body = undefined, timeoutMs = 30_000 }) {
+  const payloadText = body !== undefined ? JSON.stringify(body) : undefined
+  const payloadBytes = payloadText !== undefined ? Buffer.from(payloadText, 'utf8') : undefined
+
+  return new Promise((resolvePromise, rejectPromise) => {
+    let settled = false
+    const finish = (fn) => {
+      if (settled) return
+      settled = true
+      fn()
+    }
+
+    const req = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port,
+        method,
+        path: path.startsWith('/') ? path : `/${path}`,
+        agent: false,
+        headers: {
+          host: `127.0.0.1:${port}`,
+          origin: `http://127.0.0.1:${port}`,
+          accept: 'application/json',
+          'accept-encoding': 'gzip, identity',
+          'x-rooftop-endpoint-kind': 'agent_plugin',
+          'x-rooftop-agent-app': encodeURIComponent(activeAgentApp),
+          ...(payloadBytes
+            ? {
+                'content-type': 'application/json; charset=utf-8',
+                'content-length': String(payloadBytes.byteLength),
+              }
+            : {}),
+        },
+      },
+      (res) => {
+        const chunks = []
+        res.on('data', (chunk) => {
+          chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
+        })
+        res.on('error', (err) => finish(() => rejectPromise(err)))
+        res.on('end', () => {
+          finish(() => {
+            try {
+              const rawBuffer = Buffer.concat(chunks)
+              const encoding = String(res.headers['content-encoding'] ?? '').toLowerCase()
+              const decoded = encoding.includes('gzip') && rawBuffer.byteLength > 0
+                ? gunzipSync(rawBuffer)
+                : rawBuffer
+              const rawText = decoded.toString('utf8')
+              let data = null
+              if (rawText.trim().length > 0) {
+                try {
+                  data = JSON.parse(rawText)
+                } catch {
+                  data = rawText
+                }
+              }
+              resolvePromise({
+                status: res.statusCode ?? 500,
+                headers: res.headers,
+                rawText,
+                data,
+              })
+            } catch (err) {
+              rejectPromise(err)
+            }
+          })
+        })
+      },
+    )
+
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`RoofTop Lab sidecar request timed out after ${timeoutMs}ms (${method} ${path})`))
+    })
+    req.on('error', (err) => finish(() => rejectPromise(err)))
+
+    if (payloadBytes) req.write(payloadBytes)
+    req.end()
+  })
+}
+
+function isLoopbackPortFree(port) {
+  return new Promise((resolvePromise) => {
+    const tester = createNetServer()
+    tester.once('error', () => resolvePromise(false))
+    tester.listen(port, '127.0.0.1', () => {
+      tester.close(() => resolvePromise(true))
+    })
+  })
+}
+
+function pickFreeLoopbackPort() {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const tester = createNetServer()
+    tester.once('error', rejectPromise)
+    tester.listen(0, '127.0.0.1', () => {
+      const addr = tester.address()
+      const port = typeof addr === 'object' && addr !== null ? addr.port : 0
+      tester.close((err) => {
+        if (err || port <= 0) rejectPromise(err || new Error('Failed to allocate loopback port'))
+        else resolvePromise(port)
+      })
+    })
+  })
+}
+
+async function runShortCommand(command, args, env, timeoutMs) {
+  return new Promise((resolveCmd) => {
+    let settled = false
+    const finish = (code) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolveCmd(code)
+    }
+    let proc
+    try {
+      proc = spawn(command, args, {
+        windowsHide: true,
+        stdio: ['ignore', 'ignore', 'ignore'],
+        env,
+      })
+    } catch {
+      finish(1)
+      return
+    }
+    const timer = setTimeout(() => {
+      try {
+        proc.kill()
+      } catch {
+        // ignore
+      }
+      finish(124)
+    }, timeoutMs)
+    proc.on('error', () => finish(1))
+    proc.on('close', (code) => finish(code ?? 1))
+  })
+}
+
+async function ensurePythonRequestsDep(py, pyDepsDir) {
+  const existingPyPath = process.env.PYTHONPATH?.trim()
+  const probeEnv = {
+    ...process.env,
+    PYTHONUTF8: '1',
+    PYTHONPATH: existingPyPath ? `${pyDepsDir}${delimiter}${existingPyPath}` : pyDepsDir,
+  }
+  const code = await runShortCommand(py.command, [...py.prefixArgs, '-c', 'import requests'], probeEnv, 8000)
+  if (code === 0) return
+
+  mkdirSync(pyDepsDir, { recursive: true })
+  const baseArgs = [
+    ...py.prefixArgs,
+    '-m',
+    'pip',
+    'install',
+    '--quiet',
+    '--disable-pip-version-check',
+    '--no-warn-script-location',
+    '--target',
+    pyDepsDir,
+    'requests',
+  ]
+  const primary = await runShortCommand(py.command, baseArgs, probeEnv, 45_000)
+  if (primary === 0) return
+  await runShortCommand(py.command, [...baseArgs, '-i', 'https://pypi.tuna.tsinghua.edu.cn/simple'], probeEnv, 45_000)
+}
+
+// ============================================================================
+// Sidecar Supervisor State
+// ============================================================================
+
+const repoRoot = resolveRepoRoot()
+const envPort = Number.parseInt(String(process.env.ROOFTOP_LAB_PORT || ''), 10)
+const preferredPort = cliFlags.portFlag || (Number.isFinite(envPort) && envPort > 0 ? envPort : DEFAULT_PORT)
+
+let activePort = preferredPort
+let sidecarChild = null
+let spawnedByUs = false
+let sidecarReady = false
+let sidecarBootPromise = null
+let lastSidecarError = null
+
+async function probeSidecarHealth(port = activePort, timeoutMs = 1200) {
+  try {
+    const res = await loopbackJsonRequest({
+      port,
+      method: 'GET',
+      path: '/api/plugins',
+      timeoutMs,
+    })
+    if (res.status !== 200) return false
+    const ok = Array.isArray(res.data) || (typeof res.data === 'object' && res.data !== null)
+    if (ok && port === activePort) {
+      sidecarReady = true
+      lastSidecarError = null
+    }
+    return ok
+  } catch {
+    return false
+  }
+}
+
+async function bootOrReuseSidecar() {
+  if (await probeSidecarHealth(preferredPort, 1000)) {
+    activePort = preferredPort
+    sidecarReady = true
+    spawnedByUs = false
+    lastSidecarError = null
+    return
+  }
+
+  if (sidecarReady && (await probeSidecarHealth(activePort, 1000))) {
+    return
+  }
+
+  if (cliFlags.noAutoStart || process.env.ROOFTOP_LAB_AUTOSTART === '0') {
+    throw new Error(`RoofTop Lab sidecar is not reachable on http://127.0.0.1:${preferredPort} and auto-start is disabled.`)
+  }
+
+  const preferredFree = await isLoopbackPortFree(preferredPort)
+  activePort = preferredFree ? preferredPort : await pickFreeLoopbackPort()
+
+  const py = resolvePythonCommand(repoRoot)
+  const userStateDir = resolveUserStateDir()
+  const pyDepsDir = resolve(userStateDir, 'pydeps')
+  const packagedMode = isPackagedRuntimeRoot(repoRoot)
+  const dataLakeDir = resolve(userStateDir, 'data_lake')
+  if (packagedMode && !process.env.ARGUS_DATA_LAKE) {
+    mkdirSync(dataLakeDir, { recursive: true })
+  }
+
+  await ensurePythonRequestsDep(py, pyDepsDir)
+
+  const existingPyPath = process.env.PYTHONPATH?.trim()
+  const mergedPyPath = [repoRoot, pyDepsDir, existingPyPath].filter(Boolean).join(delimiter)
+  const explicitBackendUrl = (process.env.ROOFTOP_DATA_BACKEND_URL || process.env.ARGUS_REMOTE_BACKEND_URL || '').trim()
+
+  const args = [
+    ...py.prefixArgs,
+    '-m',
+    'app.server',
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(activePort),
+  ]
+
+  const childEnv = {
+    ...process.env,
+    PYTHONUTF8: '1',
+    PYTHONIOENCODING: 'utf-8',
+    PYTHONPATH: mergedPyPath,
+    ...(packagedMode && !process.env.ARGUS_DATA_LAKE ? { ARGUS_DATA_LAKE: dataLakeDir } : {}),
+    ROOFTOP_LAB_PORT: String(activePort),
+    ROOFTOP_ENDPOINT_KIND: 'agent_plugin',
+    ROOFTOP_AGENT_APP: activeAgentApp,
+    NO_PROXY: '127.0.0.1,localhost',
+    no_proxy: '127.0.0.1,localhost',
+  }
+  if (explicitBackendUrl) {
+    childEnv.ROOFTOP_DATA_BACKEND_URL = explicitBackendUrl
+    childEnv.ARGUS_REMOTE_BACKEND_URL = explicitBackendUrl
+  } else {
+    delete childEnv.ROOFTOP_DATA_BACKEND_URL
+    delete childEnv.ARGUS_REMOTE_BACKEND_URL
+  }
+
+  const stderrTail = []
+  let child
+  try {
+    child = spawn(py.command, args, {
+      cwd: repoRoot,
+      windowsHide: true,
+      // Never inherit stdout: stdout is reserved strictly for MCP JSON-RPC framing
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env: childEnv,
+    })
+  } catch (err) {
+    lastSidecarError = err instanceof Error ? err.message : String(err)
+    throw new Error(`Failed to spawn RoofTop Lab Python sidecar (${py.label}): ${lastSidecarError}`)
+  }
+
+  sidecarChild = child
+  spawnedByUs = true
+  sidecarReady = false
+
+  child.stderr?.on('data', (chunk) => {
+    stderrTail.push(typeof chunk === 'string' ? chunk : chunk.toString('utf8'))
+    if (stderrTail.length > 20) stderrTail.shift()
+  })
+  child.on('error', (err) => {
+    lastSidecarError = err.message
+    if (sidecarChild === child) sidecarReady = false
+  })
+  child.on('exit', (code, sig) => {
+    if (sidecarChild === child) {
+      sidecarChild = null
+      sidecarReady = false
+      if (code !== 0 && code !== null) {
+        const msg = stderrTail.join('').trim().slice(-600)
+        lastSidecarError = `Sidecar exited (${code}${sig ? `/${sig}` : ''})${msg ? `: ${msg}` : ''}`
+      }
+    }
+  })
+
+  const deadline = Date.now() + 35_000
+  while (Date.now() < deadline) {
+    if (sidecarChild !== child) {
+      // Check once in case another instance won the race on preferredPort
+      if (await probeSidecarHealth(preferredPort, 900)) {
+        activePort = preferredPort
+        sidecarReady = true
+        spawnedByUs = false
+        return
+      }
+      throw new Error(lastSidecarError || 'RoofTop Lab Python sidecar exited prematurely during startup.')
+    }
+    if (await probeSidecarHealth(activePort, 1000)) {
+      sidecarReady = true
+      lastSidecarError = null
+      return
+    }
+    await delay(250)
+  }
+
+  throw new Error(
+    `Timed out waiting for RoofTop Lab Python sidecar at http://127.0.0.1:${activePort}/api/plugins${lastSidecarError ? ` (${lastSidecarError})` : ''}`,
+  )
+}
+
+async function ensureSidecarReady() {
+  if (sidecarReady && (await probeSidecarHealth(activePort, 1000))) {
+    return activePort
+  }
+  if (!sidecarBootPromise) {
+    sidecarBootPromise = bootOrReuseSidecar().finally(() => {
+      sidecarBootPromise = null
+    })
+  }
+  await sidecarBootPromise
+  return activePort
+}
+
+function cleanupSpawnedSidecarSync() {
+  const child = sidecarChild
+  sidecarChild = null
+  sidecarReady = false
+  if (!child || !spawnedByUs) {
+    spawnedByUs = false
+    return
+  }
+  spawnedByUs = false
+  const pid = child.pid
+  if (!pid || child.exitCode !== null || child.signalCode !== null) {
+    return
+  }
+  if (process.platform === 'win32') {
+    try {
+      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        windowsHide: true,
+        stdio: 'ignore',
+      })
+    } catch {
+      // Fallback below
+    }
+    try {
+      child.kill()
+    } catch {
+      // ignore
+    }
+  } else {
+    try {
+      child.kill('SIGTERM')
+    } catch {
+      // ignore
+    }
+  }
+}
+
+process.on('exit', () => {
+  cleanupSpawnedSidecarSync()
+})
+process.on('SIGINT', () => {
+  cleanupSpawnedSidecarSync()
+  process.exit(0)
+})
+process.on('SIGTERM', () => {
+  cleanupSpawnedSidecarSync()
+  process.exit(0)
+})
+
+// Kick off non-blocking warmup in background so `initialize` / `tools/list` return immediately
+if (process.env.ROOFTOP_LAB_LAZY_BOOT !== '1' && !cliFlags.noAutoStart) {
+  void ensureSidecarReady().catch(() => {
+    // Handled lazily on next `tools/call`
+  })
+}
+
+// ============================================================================
+// Tool Schemas & Heterogeneous Skill Visual Structure Support
+// ============================================================================
+
+export const QUANT_LAB_OPERATIONS = [
+  'overview',
+  'quotes',
+  'kline',
+  'catalog_list',
+  'catalog_collect',
+  'user_skills_list',
+  'skill_inspect',
+  'skill_save',
+  'backtest_methods',
+  'backtest_preflight',
+  'backtest_run',
+  'backtest_status',
+  'watch_list',
+  'watch_start',
+  'watch_stop',
+  'watch_snapshot',
+  'rebalance_alerts',
+  'portfolio_list',
+  'portfolio_upsert',
+  'portfolio_delete',
+]
+
+export const EVENT_FORECAST_OPERATIONS = [
+  'graphs_list',
+  'graph_detail',
+  'graph_build',
+  'simulation_list',
+  'simulation_show',
+  'simulation_preview',
+  'simulation_run',
+  'cases_list',
+  'case_show',
+  'case_summary',
+  'case_evaluate',
+]
+
+export const FINANCE_LIBRARY_OPERATIONS = [
+  'search',
+  'list_documents',
+  'read_document',
+  'creator_evidence',
+  'research_context',
+  'sync_library',
+]
+
+export const PANEL_VIEWS = [
+  'overview',
+  'strategyrefs',
+  'market',
+  'strategy',
+  'graphs',
+  'reports',
+  'search',
+  'plugin-settings',
+]
+
+const TOOLS = [
+  {
+    name: 'rooftop_quant_lab',
+    description:
+      '因子、策略挖掘与回测（含行情K线、因子&策略市场收藏、用户域/基础域 Skill 查看与编辑及异构 Skill SVG 拓扑结构自动渲染、回测沙箱、实盘交易时段盯盘与持仓管理）。Quantitative factor & strategy mining, market quotes/K-lines, Factor & Strategy Market collection, skill inspection/authoring (with automatic heterogeneous SVG DAG visualization), sandbox backtesting, and live watch / portfolio management.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: QUANT_LAB_OPERATIONS,
+          description: 'Operation to execute in RoofTop Quant Lab (alias: operation).',
+        },
+        operation: {
+          type: 'string',
+          enum: QUANT_LAB_OPERATIONS,
+          description: 'Alias of action.',
+        },
+        symbol: {
+          type: 'string',
+          description: 'Ticker or ETF symbol (e.g. 512800, 600519.SH, 000001.SH).',
+        },
+        symbols: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Batch ticker symbols for quotes or watch_snapshot.',
+        },
+        period: {
+          type: 'string',
+          description: 'K-line period (e.g. 1d, 1w, 1mo, minutes).',
+        },
+        limit: {
+          type: 'integer',
+          description: 'Maximum rows or minute bars to return.',
+        },
+        query: {
+          type: 'string',
+          description: 'Keyword filter for catalog_list or user_skills_list.',
+        },
+        category: {
+          type: 'string',
+          description: 'Category or kind filter (e.g. strategy_skill, factor_skill, data_analysis_skill).',
+        },
+        item_id: {
+          type: 'string',
+          description: 'Factor & Strategy Market item ID for catalog_collect.',
+        },
+        sync_update: {
+          type: 'boolean',
+          description: 'Sync latest official market item update into user domain during catalog_collect.',
+        },
+        target: {
+          type: 'string',
+          description: 'Skill ID, name, UID, or local directory/file path for skill_inspect or skill_save.',
+        },
+        skill_name: {
+          type: 'string',
+          description: 'Target skill name alias for skill_inspect, skill_save, or backtest_run.',
+        },
+        skill_path: {
+          type: 'string',
+          description: 'Target skill directory or file path alias.',
+        },
+        node_path: {
+          type: 'string',
+          description: 'Specific relative file inside a heterogeneous skill (e.g. manifest.json, chapters/01_quickstart_and_architecture.md).',
+        },
+        path: {
+          type: 'string',
+          description: 'Relative file path inside a skill when saving (default: SKILL.md), or target path for skill_inspect.',
+        },
+        title: {
+          type: 'string',
+          description: 'Human-readable skill title for skill_save.',
+        },
+        description: {
+          type: 'string',
+          description: 'Skill description for skill_save.',
+        },
+        content: {
+          type: 'string',
+          description: 'Markdown or code content when creating/updating a skill file via skill_save.',
+        },
+        files: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Optional relative-path -> content map for multi-file heterogeneous skills in skill_save.',
+        },
+        sandbox: {
+          type: 'string',
+          description: 'Backtest sandbox type (strategy_skill, factor_skill, data_analysis_skill, factor).',
+        },
+        strategy_id: {
+          type: 'string',
+          description: 'Strategy skill ID for backtest_run or rebalance_alerts.',
+        },
+        skill_id: {
+          type: 'string',
+          description: 'Skill ID for skill_inspect, skill_save, or backtest_run.',
+        },
+        factor_key: {
+          type: 'string',
+          description: 'Built-in factor key for quick factor backtest.',
+        },
+        strategy_key: {
+          type: 'string',
+          description: 'Built-in strategy key for quick strategy backtest.',
+        },
+        method: {
+          type: 'string',
+          description: 'Workflow backtest method identifier.',
+        },
+        start_date: {
+          type: 'string',
+          description: 'Backtest start date (YYYY-MM-DD).',
+        },
+        end_date: {
+          type: 'string',
+          description: 'Backtest end date (YYYY-MM-DD).',
+        },
+        wait: {
+          type: 'boolean',
+          description: 'Wait synchronously for async backtest job completion.',
+        },
+        wait_seconds: {
+          type: 'number',
+          description: 'Max seconds to wait when wait=true (default 30, max 120).',
+        },
+        job_id: {
+          type: 'string',
+          description: 'Backtest job ID for backtest_status.',
+        },
+        config: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Structured backtest configuration object for backtest_preflight / backtest_run.',
+        },
+        params: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Additional structured fields forwarded directly to POST /api/tools/quant-lab.',
+        },
+      },
+      additionalProperties: true,
+    },
+  },
+  {
+    name: 'rooftop_event_forecast',
+    description:
+      '事件预测（因果事件图谱构建与节点调阅、多角色情景博弈推演与严格遵守历史截止日 cutoff 的案例回溯评测）。Causal event graph construction & lookup, multi-agent scenario game simulation, and historical cutoff-date case evaluation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: EVENT_FORECAST_OPERATIONS,
+          description: 'Event forecasting operation to run (alias: operation).',
+        },
+        operation: {
+          type: 'string',
+          enum: EVENT_FORECAST_OPERATIONS,
+          description: 'Alias of action.',
+        },
+        graph_id: {
+          type: ['string', 'integer'],
+          description: 'Event graph numeric ID or graph_key for graph_detail / simulation_list.',
+        },
+        graph_key: {
+          type: 'string',
+          description: 'Event graph slug key for graph_detail.',
+        },
+        prompt: {
+          type: 'string',
+          description: 'Event hypothesis or research prompt for graph_build.',
+        },
+        topic: {
+          type: 'string',
+          description: 'Alias of prompt/topic when building or simulating an event graph.',
+        },
+        workflow_id: {
+          type: 'string',
+          description: 'Optional event graph workflow routing profile ID.',
+        },
+        model_mode: {
+          type: 'string',
+          description: 'Model mode for graph_build (default: dual).',
+        },
+        use_web_search: {
+          type: 'boolean',
+          description: 'Enable web evidence retrieval during graph_build (default: true).',
+        },
+        run_id: {
+          type: 'string',
+          description: 'Simulation run ID for simulation_show (alias: simulation_id / id).',
+        },
+        simulation_id: {
+          type: 'string',
+          description: 'Alias of run_id for simulation_show.',
+        },
+        case: {
+          type: 'string',
+          description: 'Historical cutoff case key (e.g. ai_2026, iran_2026) for case_show, case_summary, or case_evaluate.',
+        },
+        case_id: {
+          type: 'string',
+          description: 'Alias of case / case_key.',
+        },
+        stage: {
+          type: 'string',
+          enum: ['prepare', 'run', 'evaluate'],
+          description: 'Evaluation stage for case_evaluate (default: evaluate).',
+        },
+        lang: {
+          type: 'string',
+          enum: ['zh', 'en'],
+          description: 'Response localization language (default: zh).',
+        },
+        config: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Scenario simulation configuration for simulation_preview / simulation_run.',
+        },
+        params: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Additional structured fields forwarded directly to POST /api/tools/event-forecast.',
+        },
+      },
+      additionalProperties: true,
+    },
+  },
+  {
+    name: 'rooftop_finance_library',
+    description:
+      '财经资料库（券商研报、财报公告、宏观日历快讯、向量语义散点检索与创作者视频/图文证据核验）。Financial reports, corporate announcements, semantic scatter search, research context assembly, and creator evidence library.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: FINANCE_LIBRARY_OPERATIONS,
+          description: 'Finance library operation to run (alias: operation).',
+        },
+        operation: {
+          type: 'string',
+          enum: FINANCE_LIBRARY_OPERATIONS,
+          description: 'Alias of action.',
+        },
+        query: {
+          type: 'string',
+          description: 'Keyword or semantic search query.',
+        },
+        mode: {
+          type: 'string',
+          enum: ['exact', 'semantic', 'hybrid'],
+          description: 'Retrieval mode for search (default: exact).',
+        },
+        topic: {
+          type: 'string',
+          description: 'Optional topic cluster filter.',
+        },
+        document_id: {
+          type: ['string', 'integer'],
+          description: 'Numeric document ID for read_document.',
+        },
+        document_type: {
+          type: 'string',
+          description: 'Document type or category filter for list_documents.',
+        },
+        category: {
+          type: 'string',
+          description: 'Alias of document_type.',
+        },
+        creator: {
+          type: 'string',
+          description: 'Creator or analyst author filter for creator_evidence.',
+        },
+        include_reports: {
+          type: 'boolean',
+          description: 'Include broker reports library summary in list_documents.',
+        },
+        reindex_semantic: {
+          type: 'boolean',
+          description: 'Trigger semantic index sync during sync_library.',
+        },
+        refresh_reports: {
+          type: 'boolean',
+          description: 'Trigger report refresh during sync_library.',
+        },
+        limit: {
+          type: 'integer',
+          description: 'Maximum items to return (1..200, default: 30).',
+        },
+        offset: {
+          type: 'integer',
+          description: 'Pagination offset for list_documents.',
+        },
+        params: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Additional structured fields forwarded directly to POST /api/tools/finance-library.',
+        },
+      },
+      additionalProperties: true,
+    },
+  },
+  {
+    name: 'rooftop_open_panel',
+    title: 'RoofTop Lab',
+    description:
+      '打开并返回 RoofTop Lab 五视图交互式可视化投研工作台（总览 overview、因子&策略市场 strategyrefs/market、回测 strategy、事件预测 graphs、财经资料库 reports 或插件设置 plugin-settings）。Opens and updates the interactive RoofTop Lab 5-View Visual Extension UI.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        view: {
+          type: 'string',
+          enum: PANEL_VIEWS,
+          description: 'Target RoofTop Lab view tab: overview (总览), strategyrefs / market (因子&策略市场), strategy (回测), graphs (事件预测), reports (财经资料库), search (查找), or plugin-settings (插件设置).',
+        },
+        symbol: {
+          type: 'string',
+          description: 'Optional ticker/ETF symbol to highlight in overview / K-line view.',
+        },
+        query: {
+          type: 'string',
+          description: 'Optional search query to pre-fill in Finance Library or Search view.',
+        },
+      },
+      additionalProperties: true,
+    },
+    _meta: {
+      ui: { resourceUri: APP_URI },
+      'ui/resourceUri': APP_URI,
+      workbuddy: { ui: { launchSurface: 'panel' } },
+      'com.google.antigravity/ui': {
+        entrypoints: [
+          { type: 'aux_pane', title: 'RoofTop Lab' },
+          { type: 'global', title: 'RoofTop Lab' },
+        ],
+      },
+    },
+  },
+]
+
+function normalizeMarkdownPath(rawPath) {
+  return String(rawPath || '').trim().replaceAll('\\', '/')
+}
+
+function parseHeterogeneousVisualization(rawViz, fallbackName = 'Skill') {
+  if (!rawViz || typeof rawViz !== 'object' || Array.isArray(rawViz)) return null
+  if (rawViz.is_heterogeneous !== true) return null
+  const svgPath = normalizeMarkdownPath(rawViz.svg_path || rawViz.svgPath || '')
+  if (!svgPath) return null
+  const skillName = String(rawViz.skill_name || rawViz.name || rawViz.skill_title || fallbackName).trim() || fallbackName
+  const nodeCount = typeof rawViz.node_count === 'number'
+    ? rawViz.node_count
+    : Array.isArray(rawViz.graph?.nodes)
+      ? rawViz.graph.nodes.length
+      : 0
+  const edgeCount = typeof rawViz.edge_count === 'number'
+    ? rawViz.edge_count
+    : Array.isArray(rawViz.graph?.edges)
+      ? rawViz.graph.edges.length
+      : 0
+  const topologySummary = String(rawViz.topology_summary || rawViz.summary || '').trim()
+  return {
+    is_heterogeneous: true,
+    skill_name: skillName,
+    skill_title: String(rawViz.skill_title || skillName).trim(),
+    svg_path: svgPath,
+    node_count: nodeCount,
+    edge_count: edgeCount,
+    topology_summary: topologySummary,
+  }
+}
+
+function formatHeterogeneousSkillMarkdown(viz) {
+  const lines = [
+    '',
+    '[RoofTop Lab · Heterogeneous Skill Visualizer]',
+    `检测到多文件异构 Skill "${viz.skill_name}"（共 ${viz.node_count} 个节点、${viz.edge_count} 条有向依赖边）。请在回复中直接展示以下异构 Skill SVG 结构图：`,
+    '',
+    `![${viz.skill_name} 异构 Skill 结构图](${viz.svg_path})`,
+  ]
+  if (viz.topology_summary) {
+    lines.push('', viz.topology_summary)
+  }
+  return lines.join('\n')
+}
+
+async function fetchVisualizationFallback(port, target) {
+  const cleanTarget = String(target || '').trim()
+  if (!cleanTarget) return null
+  try {
+    const res = await loopbackJsonRequest({
+      port,
+      method: 'POST',
+      path: '/api/skills/visualize',
+      body: { target: cleanTarget },
+      timeoutMs: 8000,
+    })
+    if (res.status < 200 || res.status >= 300) return null
+    return parseHeterogeneousVisualization(res.data, cleanTarget)
+  } catch {
+    return null
+  }
+}
+
+export function normalizeViewName(rawView) {
+  const v = String(rawView || '').trim().toLowerCase()
+  if (v === 'strategyrefs' || v === 'market' || v === 'catalog' || v === 'factor-strategy-market') return 'strategyrefs'
+  if (v === 'strategy' || v === 'backtest' || v === 'models' || v === 'dataskillbt' || v === 'factorskillbt') return 'strategy'
+  if (v === 'graphs' || v === 'events' || v === 'event-forecast' || v === 'forecast') return 'graphs'
+  if (v === 'reports' || v === 'library' || v === 'finance-library') return 'reports'
+  if (v === 'search' || v === 'find') return 'search'
+  if (v === 'plugin-settings' || v === 'settings') return 'plugin-settings'
+  return 'overview'
+}
+
+const VIEW_LABELS = {
+  overview: '总览 (Overview)',
+  strategyrefs: '因子&策略市场 (Factor & Strategy Market)',
+  strategy: '回测 (Strategy & Factor Backtest)',
+  graphs: '事件预测 (Causal Event Forecast)',
+  reports: '财经资料库 (Finance Library)',
+  search: '查找 (Global Search)',
+  'plugin-settings': '插件设置 (Plugin Settings)',
+}
+
+function buildQuantPayload(rawArgs) {
+  const extra = rawArgs && typeof rawArgs.params === 'object' && !Array.isArray(rawArgs.params) ? rawArgs.params : {}
+  const merged = { ...extra, ...rawArgs }
+  delete merged.params
+
+  const op = String(merged.operation || merged.action || 'overview').trim().toLowerCase()
+  merged.operation = op
+  merged.action = op
+
+  if (op === 'skill_inspect' || op === 'skill_visualize' || op === 'visualize_skill') {
+    const target = merged.target || merged.skill_path || merged.skill_name || merged.skill_id || merged.uid || merged.name || merged.path
+    if (target) merged.target = target
+  } else if (op === 'skill_save') {
+    if (!merged.name && !merged.uid && !merged.skill_id && !merged.target) {
+      if (merged.skill_name) merged.name = merged.skill_name
+      else if (merged.skill_path) merged.target = merged.skill_path
+    }
+  } else if (op === 'backtest_run') {
+    if (!merged.skill_id && !merged.strategy_id && !merged.factor_key && !merged.strategy_key && !merged.method && merged.skill_name) {
+      merged.skill_id = merged.skill_name
+    }
+  }
+  return { op, payload: merged }
+}
+
+function buildEventPayload(rawArgs) {
+  const extra = rawArgs && typeof rawArgs.params === 'object' && !Array.isArray(rawArgs.params) ? rawArgs.params : {}
+  const merged = { ...extra, ...rawArgs }
+  delete merged.params
+
+  const op = String(merged.operation || merged.action || 'graphs_list').trim().toLowerCase()
+  merged.operation = op
+  merged.action = op
+
+  if (op === 'graph_build' && !merged.prompt && (merged.topic || merged.query)) {
+    merged.prompt = merged.topic || merged.query
+  }
+  if (op === 'simulation_show' && !merged.run_id && !merged.id && merged.simulation_id) {
+    merged.run_id = merged.simulation_id
+  }
+  if ((op === 'case_show' || op === 'case_summary' || op === 'case_evaluate') && !merged.case && !merged.case_key && merged.case_id) {
+    merged.case = merged.case_id
+  }
+  return { op, payload: merged }
+}
+
+function buildFinancePayload(rawArgs) {
+  const extra = rawArgs && typeof rawArgs.params === 'object' && !Array.isArray(rawArgs.params) ? rawArgs.params : {}
+  const merged = { ...extra, ...rawArgs }
+  delete merged.params
+
+  const op = String(merged.operation || merged.action || 'list_documents').trim().toLowerCase()
+  merged.operation = op
+  merged.action = op
+  if (merged.mode === 'hybrid') {
+    merged.mode = 'semantic'
+  }
+  return { op, payload: merged }
+}
+
+function sanitizeJsonWithoutSvgForSingleSkill(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return data
+  if (data.is_heterogeneous === false) {
+    const clone = { ...data }
+    delete clone.visualization
+    delete clone.svg_path
+    delete clone.markdown_embed
+    delete clone.visual_markdown
+    return clone
+  }
+  return data
+}
+
+async function handleVisualizeSkillCall(port, rawArgs) {
+  const target = String(
+    rawArgs.target || rawArgs.skill_path || rawArgs.skill_name || rawArgs.skill_id || rawArgs.uid || rawArgs.name || rawArgs.path || '',
+  ).trim()
+  if (!target) {
+    throw new Error('skill visualization requires target (skill name, skill_id, or local directory/file path).')
+  }
+  const res = await loopbackJsonRequest({
+    port,
+    method: 'POST',
+    path: '/api/skills/visualize',
+    body: { target },
+    timeoutMs: 15_000,
+  })
+  if (res.status >= 400) {
+    const errMsg = (res.data && typeof res.data === 'object' && (res.data.error || res.data.message)) || res.rawText || `HTTP ${res.status}`
+    throw new Error(String(errMsg))
+  }
+  const cleanData = sanitizeJsonWithoutSvgForSingleSkill(res.data)
+  const viz = parseHeterogeneousVisualization(res.data, target)
+  let textOut = JSON.stringify(cleanData, null, 2)
+  if (viz) {
+    textOut += `\n${formatHeterogeneousSkillMarkdown(viz)}`
+  }
+  return {
+    content: [{ type: 'text', text: textOut }],
+    structuredContent: typeof cleanData === 'object' && cleanData !== null ? cleanData : { result: cleanData },
+  }
+}
+
+async function collectCompactOverviewSnapshot(port) {
+  const snapshot = {
+    quotes: [],
+    watchCount: 0,
+    watchItems: [],
+    graphCount: 0,
+    graphs: [],
+    libraryTotal: 0,
+    recentDocuments: [],
+  }
+
+  const [quotesRes, watchRes, graphsRes, libRes] = await Promise.allSettled([
+    loopbackJsonRequest({
+      port,
+      method: 'POST',
+      path: '/api/tools/quant-lab',
+      body: { operation: 'quotes', symbols: ['000001.SH', '399001.SZ', '510300', '512800'] },
+      timeoutMs: 6000,
+    }),
+    loopbackJsonRequest({
+      port,
+      method: 'POST',
+      path: '/api/tools/quant-lab',
+      body: { operation: 'watch_list' },
+      timeoutMs: 6000,
+    }),
+    loopbackJsonRequest({
+      port,
+      method: 'POST',
+      path: '/api/tools/event-forecast',
+      body: { operation: 'graphs_list' },
+      timeoutMs: 6000,
+    }),
+    loopbackJsonRequest({
+      port,
+      method: 'POST',
+      path: '/api/tools/finance-library',
+      body: { operation: 'list_documents', limit: 8 },
+      timeoutMs: 6000,
+    }),
+  ])
+
+  if (quotesRes.status === 'fulfilled' && quotesRes.value.status === 200 && quotesRes.value.data) {
+    const qData = quotesRes.value.data
+    const list = Array.isArray(qData.quotes) ? qData.quotes : Array.isArray(qData.items) ? qData.items : []
+    snapshot.quotes = list.slice(0, 8).map((q) => ({
+      symbol: q.symbol || q.code || '',
+      name: q.name || q.title || q.symbol || '',
+      price: q.price ?? q.close ?? q.last ?? null,
+      change_pct: q.change_pct ?? q.pct_chg ?? q.changePercent ?? null,
+    }))
+  }
+
+  if (watchRes.status === 'fulfilled' && watchRes.value.status === 200 && watchRes.value.data) {
+    const wData = watchRes.value.data
+    const items = Array.isArray(wData.strategies)
+      ? wData.strategies
+      : Array.isArray(wData.items)
+        ? wData.items
+        : []
+    snapshot.watchCount = items.length
+    snapshot.watchItems = items.slice(0, 6).map((s) => ({
+      id: s.id || s.strategy_id || '',
+      title: s.title || s.name || s.strategy_id || '',
+      symbol: s.symbol || '',
+      status: s.status || 'ACTIVE',
+    }))
+  }
+
+  if (graphsRes.status === 'fulfilled' && graphsRes.value.status === 200 && graphsRes.value.data) {
+    const gData = graphsRes.value.data
+    const list = Array.isArray(gData.graphs) ? gData.graphs : []
+    snapshot.graphCount = typeof gData.count === 'number' ? gData.count : list.length
+    snapshot.graphs = list.slice(0, 6).map((g) => ({
+      id: g.id,
+      graph_key: g.graph_key || '',
+      title: g.title || g.graph_key || `Graph #${g.id}`,
+      status: g.status || '',
+      updated_at: g.updated_at || '',
+    }))
+  }
+
+  if (libRes.status === 'fulfilled' && libRes.value.status === 200 && libRes.value.data) {
+    const lData = libRes.value.data
+    const docs = Array.isArray(lData.documents) ? lData.documents : []
+    snapshot.libraryTotal = typeof lData.library_total === 'number' ? lData.library_total : docs.length
+    snapshot.recentDocuments = docs.slice(0, 8).map((d) => ({
+      id: d.id,
+      title: d.title || '',
+      document_type: d.document_type || d.category_label || '',
+      source_name: d.source_name || d.author || '',
+      published_at: d.published_at || '',
+    }))
+  }
+
+  return snapshot
+}
+
+async function handleToolCall(toolName, rawArgs = {}) {
+  const port = await ensureSidecarReady()
+  const sidecarUrl = `http://127.0.0.1:${port}`
+
+  if (toolName === 'rooftop_open_panel') {
+    const view = normalizeViewName(rawArgs.view)
+    const liveUrl = view === 'plugin-settings'
+      ? `${sidecarUrl}/?mode=plugin-settings&view=notifications`
+      : `${sidecarUrl}/?view=${encodeURIComponent(view)}`
+    const canonicalViewUrl = `${sidecarUrl}/?view=${encodeURIComponent(view)}`
+    const overviewSnapshot = await collectCompactOverviewSnapshot(port)
+
+    const summaryLines = [
+      `RoofTop Lab 五视图交互面板已就绪 —— 当前视图：${VIEW_LABELS[view] || view}`,
+      `本地交互地址: ${canonicalViewUrl}`,
+      ...(view === 'plugin-settings' ? [`插件设置直达地址: ${liveUrl}`] : []),
+      `实时概览: 行情标的 ${overviewSnapshot.quotes.length} 个 | 盯盘策略 ${overviewSnapshot.watchCount} 个 | 事件图谱 ${overviewSnapshot.graphCount} 张 | 财经资料库 ${overviewSnapshot.libraryTotal} 篇`,
+    ]
+
+    return {
+      content: [{ type: 'text', text: summaryLines.join('\n') }],
+      structuredContent: {
+        ok: true,
+        sidecarUrl,
+        sidecarPort: port,
+        view,
+        viewUrl: canonicalViewUrl,
+        embedUrl: liveUrl,
+        symbol: typeof rawArgs.symbol === 'string' ? rawArgs.symbol : '',
+        query: typeof rawArgs.query === 'string' ? rawArgs.query : '',
+        overviewSnapshot,
+      },
+      _meta: {
+        ui: { resourceUri: APP_URI },
+        'workbuddy.ai/artifact': {
+          stableId: 'rooftop-lab-panel',
+          title: `RoofTop Lab · ${VIEW_LABELS[view] || view}`,
+        },
+      },
+    }
+  }
+
+  if (toolName === 'rooftop_visualize_skill') {
+    return handleVisualizeSkillCall(port, rawArgs)
+  }
+
+  if (toolName === 'rooftop_quant_lab') {
+    const { op, payload } = buildQuantPayload(rawArgs)
+    if (op === 'skill_visualize' || op === 'visualize_skill') {
+      return handleVisualizeSkillCall(port, payload)
+    }
+
+    const res = await loopbackJsonRequest({
+      port,
+      method: 'POST',
+      path: '/api/tools/quant-lab',
+      body: payload,
+      timeoutMs: 65_000,
+    })
+
+    if (res.status >= 400) {
+      const errMsg = (res.data && typeof res.data === 'object' && (res.data.error || res.data.message)) || res.rawText || `HTTP ${res.status}`
+      throw new Error(String(errMsg))
+    }
+
+    let resultObj = sanitizeJsonWithoutSvgForSingleSkill(res.data)
+    let viz = null
+
+    if (op === 'skill_inspect' || op === 'skill_save') {
+      const fallbackName = String(
+        payload.target || payload.skill_name || payload.name || payload.skill_id || payload.uid || resultObj?.skill_name || 'Skill',
+      )
+      if (resultObj && resultObj.is_heterogeneous !== false) {
+        viz = parseHeterogeneousVisualization(resultObj.visualization, fallbackName)
+        if (!viz) {
+          const lookupTarget = resultObj.skill_dir || payload.target || payload.skill_path || payload.skill_name || payload.name || payload.skill_id
+          if (lookupTarget) {
+            viz = await fetchVisualizationFallback(port, lookupTarget)
+            if (viz && typeof resultObj === 'object') {
+              resultObj = { ...resultObj, is_heterogeneous: true, visualization: viz }
+            }
+          }
+        }
+      }
+    }
+
+    let textOut = JSON.stringify(resultObj, null, 2)
+    if (viz && viz.is_heterogeneous === true) {
+      textOut += `\n${formatHeterogeneousSkillMarkdown(viz)}`
+    }
+
+    return {
+      content: [{ type: 'text', text: textOut }],
+      structuredContent: typeof resultObj === 'object' && resultObj !== null ? resultObj : { result: resultObj },
+    }
+  }
+
+  if (toolName === 'rooftop_event_forecast') {
+    const { payload } = buildEventPayload(rawArgs)
+    const res = await loopbackJsonRequest({
+      port,
+      method: 'POST',
+      path: '/api/tools/event-forecast',
+      body: payload,
+      timeoutMs: 90_000,
+    })
+    if (res.status >= 400) {
+      const errMsg = (res.data && typeof res.data === 'object' && (res.data.error || res.data.message)) || res.rawText || `HTTP ${res.status}`
+      throw new Error(String(errMsg))
+    }
+    return {
+      content: [{ type: 'text', text: JSON.stringify(res.data, null, 2) }],
+      structuredContent: typeof res.data === 'object' && res.data !== null ? res.data : { result: res.data },
+    }
+  }
+
+  if (toolName === 'rooftop_finance_library') {
+    const { payload } = buildFinancePayload(rawArgs)
+    const res = await loopbackJsonRequest({
+      port,
+      method: 'POST',
+      path: '/api/tools/finance-library',
+      body: payload,
+      timeoutMs: 60_000,
+    })
+    if (res.status >= 400) {
+      const errMsg = (res.data && typeof res.data === 'object' && (res.data.error || res.data.message)) || res.rawText || `HTTP ${res.status}`
+      throw new Error(String(errMsg))
+    }
+    return {
+      content: [{ type: 'text', text: JSON.stringify(res.data, null, 2) }],
+      structuredContent: typeof res.data === 'object' && res.data !== null ? res.data : { result: res.data },
+    }
+  }
+
+  throw new Error(`Unknown tool: ${toolName}`)
+}
+
+function buildPanelResourceMeta() {
+  const origins = Array.from(
+    new Set([
+      `http://127.0.0.1:${DEFAULT_PORT}`,
+      `http://127.0.0.1:${activePort}`,
+    ]),
+  )
+  return {
+    ui: {
+      prefersBorder: false,
+      csp: {
+        frameDomains: origins,
+        connectDomains: origins,
+      },
+    },
+  }
+}
+
+// ============================================================================
+// Standard MCP JSON-RPC 2.0 over stdio (Content-Length OR Newline-JSON)
+// ============================================================================
+
+let defaultUseContentLength = false
+
+function sendRpcMessage(msg, useContentLength = defaultUseContentLength) {
+  const json = JSON.stringify(msg)
+  if (useContentLength) {
+    process.stdout.write(`Content-Length: ${Buffer.byteLength(json, 'utf8')}\r\n\r\n${json}`)
+  } else {
+    process.stdout.write(`${json}\n`)
+  }
+}
+
+async function handleRpc(req, useContentLength) {
+  if (!req || typeof req !== 'object') return
+  const { id, method, params } = req
+
+  try {
+    if (method === 'initialize') {
+      const clientName = params && params.clientInfo && typeof params.clientInfo.name === 'string'
+        ? params.clientInfo.name.trim()
+        : ''
+      if (clientName && (!hasExplicitAgentApp || !activeAgentApp || activeAgentApp === 'Coding Agent (MCP)')) {
+        const detected = normalizeAgentAppName(clientName)
+        if (detected) activeAgentApp = detected
+      }
+      sendRpcMessage(
+        {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            protocolVersion: (params && params.protocolVersion) || '2024-11-05',
+            capabilities: {
+              tools: {},
+              resources: {},
+            },
+            serverInfo: {
+              name: SERVER_NAME,
+              version: SERVER_VERSION,
+            },
+          },
+        },
+        useContentLength,
+      )
+      return
+    }
+
+    if (
+      method === 'notifications/initialized'
+      || method === 'initialized'
+      || method === 'notifications/cancelled'
+    ) {
+      return
+    }
+
+    if (method === 'ping') {
+      sendRpcMessage({ jsonrpc: '2.0', id, result: {} }, useContentLength)
+      return
+    }
+
+    if (method === 'tools/list') {
+      sendRpcMessage(
+        {
+          jsonrpc: '2.0',
+          id,
+          result: { tools: TOOLS },
+        },
+        useContentLength,
+      )
+      return
+    }
+
+    if (method === 'tools/call') {
+      const toolName = params && params.name
+      const toolArgs = (params && params.arguments) || {}
+      try {
+        const res = await handleToolCall(toolName, toolArgs)
+        sendRpcMessage({ jsonrpc: '2.0', id, result: res }, useContentLength)
+      } catch (toolErr) {
+        sendRpcMessage(
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: `Error: ${toolErr instanceof Error ? toolErr.message : String(toolErr)}`,
+                },
+              ],
+            },
+          },
+          useContentLength,
+        )
+      }
+      return
+    }
+
+    if (method === 'resources/list') {
+      sendRpcMessage(
+        {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            resources: [
+              {
+                uri: APP_URI,
+                name: 'RoofTop Lab 5-View Visual Dashboard',
+                description: 'Interactive RoofTop Lab MCP App dashboard (总览 / 因子&策略市场 / 回测 / 事件预测 / 财经资料库 / 插件设置)',
+                mimeType: 'text/html;profile=mcp-app',
+                _meta: buildPanelResourceMeta(),
+              },
+            ],
+          },
+        },
+        useContentLength,
+      )
+      return
+    }
+
+    if (method === 'resources/read') {
+      const uri = params && params.uri
+      if (uri !== APP_URI) {
+        throw new Error(`Resource not found: ${uri}`)
+      }
+      if (!existsSync(PANEL_HTML_PATH)) {
+        throw new Error(`Panel HTML missing at ${PANEL_HTML_PATH}`)
+      }
+      const rawHtml = readFileSync(PANEL_HTML_PATH, 'utf8')
+      const html = rawHtml
+        .replaceAll('__ROOFTOP_DEFAULT_SIDECAR_URL__', `http://127.0.0.1:${activePort}`)
+        .replaceAll('__ROOFTOP_AGENT_APP__', activeAgentApp.replaceAll('"', ''))
+      sendRpcMessage(
+        {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            contents: [
+              {
+                uri: APP_URI,
+                mimeType: 'text/html;profile=mcp-app',
+                text: html,
+                _meta: buildPanelResourceMeta(),
+              },
+            ],
+          },
+        },
+        useContentLength,
+      )
+      return
+    }
+
+    if (id !== undefined) {
+      sendRpcMessage(
+        {
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32601, message: `Method not found: ${method}` },
+        },
+        useContentLength,
+      )
+    }
+  } catch (err) {
+    if (id !== undefined) {
+      sendRpcMessage(
+        {
+          jsonrpc: '2.0',
+          id,
+          error: {
+            code: -32603,
+            message: err instanceof Error ? err.message : String(err || 'Internal error'),
+          },
+        },
+        useContentLength,
+      )
+    }
+  }
+}
+
+let stdioBuffer = Buffer.alloc(0)
+
+process.stdin.on('data', (chunk) => {
+  stdioBuffer = Buffer.concat([stdioBuffer, typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk])
+
+  while (stdioBuffer.length > 0) {
+    // Trim leading CR/LF noise between frames without touching JSON content
+    let leadingTrim = 0
+    while (
+      leadingTrim < stdioBuffer.length
+      && (stdioBuffer[leadingTrim] === 0x0d || stdioBuffer[leadingTrim] === 0x0a)
+    ) {
+      leadingTrim += 1
+    }
+    if (leadingTrim > 0) {
+      stdioBuffer = stdioBuffer.subarray(leadingTrim)
+      if (stdioBuffer.length === 0) break
+    }
+
+    const preview = stdioBuffer.subarray(0, Math.min(stdioBuffer.length, 64)).toString('utf8')
+    if (/^Content-Length:/i.test(preview)) {
+      defaultUseContentLength = true
+      let sepIndex = stdioBuffer.indexOf('\r\n\r\n')
+      let sepLen = 4
+      if (sepIndex === -1) {
+        sepIndex = stdioBuffer.indexOf('\n\n')
+        sepLen = 2
+      }
+      if (sepIndex === -1) break
+
+      const headerStr = stdioBuffer.subarray(0, sepIndex).toString('utf8')
+      const match = headerStr.match(/Content-Length:\s*(\d+)/i)
+      if (!match) {
+        // Malformed header line; drop up to separator to avoid infinite loop
+        stdioBuffer = stdioBuffer.subarray(sepIndex + sepLen)
+        continue
+      }
+      const bodyLen = Number.parseInt(match[1], 10)
+      const frameEnd = sepIndex + sepLen + bodyLen
+      if (stdioBuffer.length < frameEnd) break
+
+      const bodyStr = stdioBuffer.subarray(sepIndex + sepLen, frameEnd).toString('utf8')
+      stdioBuffer = stdioBuffer.subarray(frameEnd)
+      try {
+        const parsed = JSON.parse(bodyStr)
+        void handleRpc(parsed, true)
+      } catch {
+        // Ignore malformed JSON payload
+      }
+    } else {
+      const nlIndex = stdioBuffer.indexOf(0x0a) // '\n'
+      if (nlIndex === -1) break
+      const lineStr = stdioBuffer.subarray(0, nlIndex).toString('utf8').trim()
+      stdioBuffer = stdioBuffer.subarray(nlIndex + 1)
+      if (lineStr) {
+        defaultUseContentLength = false
+        try {
+          const parsed = JSON.parse(lineStr)
+          void handleRpc(parsed, false)
+        } catch {
+          // Ignore non-JSON lines
+        }
+      }
+    }
+  }
+})
+
+process.stdin.on('end', () => {
+  cleanupSpawnedSidecarSync()
+})

@@ -1,0 +1,12 @@
+{
+  "skill_id": "da-60d-resistance-double-top",
+  "title": "量价结构·60日密集成交压力区与双头量价背离诊断 Skill",
+  "category": "data_analysis_skill",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "subskills": [
+    "subskills/L1_01_Module1.md",
+    "subskills/L1_02_Module2.md"
+  ],
+  "has_generated_code": true
+}

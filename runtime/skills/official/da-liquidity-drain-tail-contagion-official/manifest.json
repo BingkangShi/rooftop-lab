@@ -1,0 +1,12 @@
+{
+  "skill_id": "da-liquidity-drain-tail-contagion",
+  "title": "流动性结构·存量流动性抽水与高Beta拥挤踩踏预警 Skill",
+  "category": "data_analysis_skill",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "subskills": [
+    "subskills/L1_01_Module1.md",
+    "subskills/L1_02_Module2.md"
+  ],
+  "has_generated_code": true
+}

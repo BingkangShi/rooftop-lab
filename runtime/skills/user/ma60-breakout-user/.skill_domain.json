@@ -1,0 +1,15 @@
+{
+  "domain": "user",
+  "domain_label": "本地",
+  "domain_tag": "本地",
+  "folder_suffix": "-user",
+  "base_slug": "ma60-breakout",
+  "title": "60日均线突破因子",
+  "description": "中期60日均线趋势突破与5日/20日放量共振确认选股因子，结合ATR20波动率归一化与长上影诱多假突破反事实降权。",
+  "category": "factor_skill",
+  "tags": [
+    "趋势跟踪"
+  ],
+  "tag_en": "trend following",
+  "updated_at": "2026-12-12T18:05:00+08:00"
+}

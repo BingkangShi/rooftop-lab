@@ -1,0 +1,68 @@
+{
+  "id": "rooftop-data-skill-tester",
+  "skill_id": "rooftop-data-skill-tester",
+  "name": "rooftop-data-skill-tester",
+  "title": "数据分析 Skill 统计与因果测试器",
+  "version": "1.0.0",
+  "domain": "infra",
+  "category": "infra_skill",
+  "skill_category": "infra_skill",
+  "paradigm": "heterogeneous_skill",
+  "readonly": true,
+  "entry": "SKILL.md",
+  "description": "对任意数据分析方法 Skill (analyze_market_series) 执行统计显著性 p-value、事件校准 F1/ROC-AUC/混淆矩阵、AST 与零前视因果检验及脏数据注入鲁棒性压测的 Infra 异构 Skill。",
+  "l0_router": {
+    "entry_file": "SKILL.md",
+    "progressive_disclosure": true,
+    "l1_count": 1,
+    "l2_count": 1
+  },
+  "references": [
+    {
+      "id": "statistical_validation_protocol",
+      "title": "四维统计显著性、因果零前视与脏数据抗噪验收规约",
+      "file": "references/statistical_validation_protocol.md"
+    }
+  ],
+  "subskills": [
+    {
+      "id": "L1_statistical_validation_protocol",
+      "title": "L1 统计显著性、事件校准与因果抗噪验收规约",
+      "path": "references/statistical_validation_protocol.md",
+      "layer": 1,
+      "summary": "定义 AST 安全白名单、前缀截断因果零泄漏 (max_prefix_diff == 0.0)、t/p 显著性、2x2 混淆矩阵 F1/AUC/Brier 以及 NaN/5sigma 脏数据压测门控公式。"
+    }
+  ],
+  "operators": [
+    {
+      "id": "data_skill_tester_cli",
+      "name": "data_skill_tester_cli.py",
+      "path": "operators/data_skill_tester_cli.py",
+      "layer": 2,
+      "role": "执行 --list 目录检索与指定 data_analysis_skill 的多标的统计显著性、因果零前视及脏数据抗噪 CLI 测试算子"
+    }
+  ],
+  "operators_file": "operators/data_skill_tester_cli.py",
+  "workflow": [
+    "L0 SKILL.md 识别数据分析 Skill 测试请求并确定目标 skill_id、标的池与显著性水平 alpha",
+    "L1 references/statistical_validation_protocol.md 约束 AST/因果零泄漏、p-value、F1/AUC 与脏数据鲁棒性门控阈值",
+    "L2 operators/data_skill_tester_cli.py 调用沙箱引擎输出完整 JSON 与门控判定摘要"
+  ],
+  "edges": [
+    {
+      "from": "SKILL.md",
+      "to": "manifest.json",
+      "kind": "config"
+    },
+    {
+      "from": "SKILL.md",
+      "to": "references/statistical_validation_protocol.md",
+      "kind": "hierarchy"
+    },
+    {
+      "from": "references/statistical_validation_protocol.md",
+      "to": "operators/data_skill_tester_cli.py",
+      "kind": "code"
+    }
+  ]
+}

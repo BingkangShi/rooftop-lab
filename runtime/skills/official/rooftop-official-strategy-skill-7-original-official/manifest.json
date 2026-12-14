@@ -1,0 +1,172 @@
+{
+  "name": "rooftop-official-strategy-skill-7-original",
+  "skill_id": "rooftop_official_strategy_skill_7_original",
+  "strategy_id": "rooftop_official_strategy_skill_7_original",
+  "title": "RoofTop官方推荐策略skill-7-original",
+  "creator_id": "official_fundamental",
+  "creator_name": "RoofTop官方投研",
+  "method_id": "official_strategy_7",
+  "paradigm": "heterogeneous_skill",
+  "skill_category": "strategy_skill",
+  "unit_count": 10,
+  "unit_breakdown": "1个总控分流路由 + 3个基本面领域模块 + 6个确定性财报与估值计算规则",
+  "architecture": "三级分层财报决策树 + 确定性量化规则执行",
+  "operating_mode": "把财报选股拆成“一查利润与现金流真假 → 二算估值有没透支与散户是否扎堆 → 三定红利与科技配比”三步流水线。每一步都用固定数学公式严格打分，100%拦截财务问题股，并对真正高景气的龙头股重点配置。",
+  "l0_router": {
+    "entry_file": "SKILL.md",
+    "progressive_disclosure": true,
+    "l1_count": 3,
+    "l2_count": 6
+  },
+  "l1_modules": [
+    {
+      "id": "L1_01_Fundamental_Forensics",
+      "title": "L1 领域子 Skill · 利润表汇兑损益还原与资产负债表存货/预付款排雷",
+      "children": [
+        "L2_F_R01_FX_CORE_PROFIT",
+        "L2_F_R03_INVENTORY_PREPAID"
+      ],
+      "file": "subskills/L1_01_Fundamental_Forensics.md"
+    },
+    {
+      "id": "L1_02_Valuation_And_Crowding",
+      "title": "L1 领域子 Skill · 商业模式顶格PE隐含透支年限与散户五级拥挤度对账",
+      "children": [
+        "L2_F_R02_IMPLIED_YEARS",
+        "L2_F_R04_CHIVE_CROWDING"
+      ],
+      "file": "subskills/L1_02_Valuation_And_Crowding.md"
+    },
+    {
+      "id": "L1_03_Dividend_Barbell_And_Cyclicals",
+      "title": "L1 领域子 Skill · 红利十年4%年化平行通道跷跷板与周期/银行反转核验",
+      "children": [
+        "L2_F_R05_DIVIDEND_BARBELL",
+        "L2_F_R06_CYCLICAL_BANK_GATE"
+      ],
+      "file": "subskills/L1_03_Dividend_Barbell_And_Cyclicals.md"
+    }
+  ],
+  "l2_subskills": [
+    {
+      "id": "L2_F_R01_FX_CORE_PROFIT",
+      "title": "L2 算子子 Skill · 扣非净利汇兑还原与双季环比排雷器 (F_R01)",
+      "operator": "calc_fx_restored_core_profit",
+      "file": "subskills/L2_F_R01_FX_CORE_PROFIT.md"
+    },
+    {
+      "id": "L2_F_R02_IMPLIED_YEARS",
+      "title": "L2 算子子 Skill · 商业模式顶格PE与市值隐含透支年限计算器 (F_R02)",
+      "operator": "calc_forward_pe_implied_years",
+      "file": "subskills/L2_F_R02_IMPLIED_YEARS.md"
+    },
+    {
+      "id": "L2_F_R03_INVENTORY_PREPAID",
+      "title": "L2 算子子 Skill · 存货+预付款锁产能验证与渠道压货排雷门 (F_R03)",
+      "operator": "calc_inventory_prepaid_forensic_score",
+      "file": "subskills/L2_F_R03_INVENTORY_PREPAID.md"
+    },
+    {
+      "id": "L2_F_R04_CHIVE_CROWDING",
+      "title": "L2 算子子 Skill · 散户五级韭菜拥挤度指数与宽基ETF放量指纹 (F_R04)",
+      "operator": "calc_chive_crowding_and_etf_fingerprint",
+      "file": "subskills/L2_F_R04_CHIVE_CROWDING.md"
+    },
+    {
+      "id": "L2_F_R05_DIVIDEND_BARBELL",
+      "title": "L2 算子子 Skill · 红利十年通道分位数与红利-科技跷跷板配比器 (F_R05)",
+      "operator": "calc_dividend_channel_and_barbell_weights",
+      "file": "subskills/L2_F_R05_DIVIDEND_BARBELL.md"
+    },
+    {
+      "id": "L2_F_R06_CYCLICAL_BANK_GATE",
+      "title": "L2 算子子 Skill · 上游矿产10-12x动态PE通道与银行反转三信号门 (F_R06)",
+      "operator": "calc_cyclical_and_bank_valuation_gate",
+      "file": "subskills/L2_F_R06_CYCLICAL_BANK_GATE.md"
+    }
+  ],
+  "operators_file": "operators/strategy_operators.py",
+  "period_2025": {
+    "period_key": "2025_full_year",
+    "start_date": "2025-01-02",
+    "end_date": "2025-12-31",
+    "trading_days": 243,
+    "cumulative_return_pct": 16.61,
+    "total_return_pct": 16.61,
+    "benchmark_cumulative_return_pct": 24.39,
+    "zz500_cumulative_return_pct": 36.84,
+    "gold_cumulative_return_pct": 55.61,
+    "annualized_return_pct": 17.35,
+    "annual_return_pct": 17.35,
+    "benchmark_annualized_return_pct": 25.52,
+    "annualized_excess_alpha_pct": -8.17,
+    "alpha_vs_hs300_pct": -7.78,
+    "excess_vs_gold_pct": -39.0,
+    "sharpe_ratio": 0.93,
+    "sharpe": 0.93,
+    "sortino": 1.29,
+    "calmar": 2.03,
+    "information_ratio": -0.44,
+    "max_drawdown_pct": 8.55,
+    "volatility_pct": 17.28,
+    "directional_hit_rate_pct": 54.55,
+    "win_rate_pct": 54.55,
+    "trade_count": 340
+  },
+  "period_2026": {
+    "period_key": "2026_ytd",
+    "start_date": "2026-01-05",
+    "end_date": "2026-12-11",
+    "trading_days": 228,
+    "cumulative_return_pct": 7.44,
+    "total_return_pct": 7.44,
+    "benchmark_cumulative_return_pct": -13.86,
+    "zz500_cumulative_return_pct": -13.98,
+    "gold_cumulative_return_pct": -21.3,
+    "annualized_return_pct": 8.3,
+    "annual_return_pct": 8.3,
+    "benchmark_annualized_return_pct": -15.26,
+    "annualized_excess_alpha_pct": 23.56,
+    "alpha_vs_hs300_pct": 21.3,
+    "excess_vs_gold_pct": 28.74,
+    "sharpe_ratio": 0.43,
+    "sharpe": 0.43,
+    "sortino": 0.6,
+    "calmar": 0.64,
+    "information_ratio": 1.16,
+    "max_drawdown_pct": 12.89,
+    "volatility_pct": 19.11,
+    "directional_hit_rate_pct": 55.07,
+    "win_rate_pct": 55.07,
+    "trade_count": 319
+  },
+  "custom_period": {
+    "period_key": "custom_period",
+    "start_date": "2025-01-02",
+    "end_date": "2026-12-11",
+    "trading_days": 471,
+    "cumulative_return_pct": 26.11,
+    "total_return_pct": 26.11,
+    "benchmark_cumulative_return_pct": 9.2,
+    "zz500_cumulative_return_pct": 20.87,
+    "gold_cumulative_return_pct": 25.03,
+    "annualized_return_pct": 13.25,
+    "annual_return_pct": 13.25,
+    "benchmark_annualized_return_pct": 4.83,
+    "annualized_excess_alpha_pct": 8.42,
+    "alpha_vs_hs300_pct": 16.91,
+    "excess_vs_gold_pct": 1.08,
+    "sharpe_ratio": 0.69,
+    "sharpe": 0.69,
+    "sortino": 0.96,
+    "calmar": 1.03,
+    "information_ratio": 0.44,
+    "max_drawdown_pct": 12.89,
+    "volatility_pct": 18.16,
+    "directional_hit_rate_pct": 54.89,
+    "win_rate_pct": 54.89,
+    "trade_count": 659,
+    "requested_start_date": "2025-01-02",
+    "requested_end_date": "2026-12-11"
+  }
+}

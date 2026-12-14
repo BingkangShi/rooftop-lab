@@ -1,0 +1,1 @@
+"""Overview sidebar plugin."""

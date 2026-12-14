@@ -1,0 +1,12 @@
+{
+  "skill_id": "da-three-band-cost-overheat",
+  "title": "成本通道·三段式成本通道偏离与过热反噬冲击诊断 Skill",
+  "category": "data_analysis_skill",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "subskills": [
+    "subskills/L1_01_Module1.md",
+    "subskills/L1_02_Module2.md"
+  ],
+  "has_generated_code": true
+}

@@ -1,0 +1,19 @@
+{
+  "name": "rooftop-official-strategy-skill-5-newest",
+  "skill_id": "rooftop_official_strategy_skill_5_newest",
+  "strategy_id": "rooftop_official_strategy_skill_5_newest",
+  "title": "RoofTop官方推荐策略skill-5-newest",
+  "base_skill_name": "rooftop-official-strategy-skill-5-original",
+  "base_strategy_id": "rooftop_official_strategy_skill_5_original",
+  "version_tag": "20261214_0300",
+  "is_versioned_snapshot": true,
+  "is_daily_update": true,
+  "variant": "newest",
+  "creator_id": "official_fundamental",
+  "creator_name": "RoofTop官方投研",
+  "method_id": "official_strategy_5",
+  "paradigm": "heterogeneous_skill",
+  "skill_category": "strategy_skill",
+  "operators_file": "operators/strategy_operators.py",
+  "updated_at": ""
+}

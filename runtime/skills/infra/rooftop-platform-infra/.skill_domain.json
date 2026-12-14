@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-platform",
+  "skill_id": "rooftop-platform",
+  "title": "RoofTop Lab 插件平台自检与公共路由入口",
+  "description": "RoofTop Lab 跨 Coding Agent（DSH、Antigravity、Codex、Hermes Agent）统一能力发现、三大 MCP 工具路由与跨平台 CLI 公共入口。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-13T18:40:13+08:00"
+}

@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-research",
+  "skill_id": "rooftop-research",
+  "title": "RoofTop Lab 财经资料库检索与原文证据核验",
+  "description": "检索 RoofTop Lab 财经资料库研报、上市公司财报公告、宏观快讯与创作者图文证据，支持精确与向量语义检索、原文时间戳核验与信源延迟检查。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-13T18:40:13+08:00"
+}

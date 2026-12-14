@@ -1,0 +1,15 @@
+{
+  "domain": "infra",
+  "domain_label": "infra",
+  "domain_tag": "infra",
+  "folder_suffix": "-infra",
+  "base_slug": "rooftop-data-update",
+  "skill_id": "rooftop-data-update",
+  "title": "RoofTop Lab 行情覆盖率审计与增量更新",
+  "description": "只读检查本地 SQLite 研究池日线与分钟线覆盖率缺口，并在用户确认后按区域与范围执行增量同步或定点补缺。",
+  "category": "infra_skill",
+  "readonly": true,
+  "hidden_from_skills_page": true,
+  "source_kind": "infra_baseline",
+  "seeded_at": "2026-12-13T18:40:13+08:00"
+}

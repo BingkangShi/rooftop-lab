@@ -1,0 +1,18 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "classic-factor-pb-roe-safety",
+  "skill_id": "user_factor_pb_roe_safety",
+  "title": "估值安全边际因子（PB-ROE）",
+  "description": "盈利能力匹配度与估值折价特征",
+  "category": "factor_skill",
+  "tags": [],
+  "tag_en": "",
+  "backtest_route": "strategy",
+  "backtest_id": "skill::user_factor_pb_roe_safety",
+  "backtest_label": "前往「因子回测」",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-12T15:41:26+08:00"
+}

@@ -1,0 +1,6 @@
+{
+  "skill_id": "da-three-band-cost-overheat",
+  "passed": true,
+  "ast_safe": true,
+  "lookahead_free": true
+}

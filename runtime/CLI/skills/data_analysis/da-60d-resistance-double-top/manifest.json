@@ -1,0 +1,19 @@
+{
+  "name": "da-60d-resistance-double-top",
+  "skill_id": "da-60d-resistance-double-top",
+  "title": "量价结构·60日密集成交压力区与双头量价背离诊断 Skill",
+  "description": "定量计算标的距离过去滚动密集成交高点压力区空间 Upside_Room_Pct、高位二次冲高量能萎缩背离度及长上影抛压比率，严格无未来函数诊断阶段冲高受阻风险。",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_data_analysis",
+  "creator_id": "official_quant",
+  "creator_name": "天台官方投研",
+  "version": "3.0.0",
+  "architecture": "L0 密集成交压力空间校验 -> L1 60日前高逼近度 × 高位量能萎缩斜率 × 上影受阻合成 -> L2 事后拐点真值检验",
+  "analysis_category": "量价结构·压力位与双头量价背离诊断",
+  "ground_truth_mode": "atr_inflection",
+  "ground_truth_label": "事后 T+H 窗口冲高回落/阶段见顶或局部拐点变幅超过 1.5× ATR 客观真值",
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
+}

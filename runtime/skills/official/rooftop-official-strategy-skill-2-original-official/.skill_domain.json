@@ -1,0 +1,18 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "rooftop-official-strategy-skill-2-original",
+  "skill_id": "rooftop_official_strategy_skill_2_original",
+  "title": "RoofTop官方推荐策略skill-2-original",
+  "description": "模拟专业投委会开会：先由5个专科分析模块分别研究利率、资金面、黄金、原油和科技股，再让“看多方”和“看空方”互相挑刺辩论，砍掉理由不充分的杂音交易，最后由风控官审核通过后才下单。",
+  "category": "strategy_skill",
+  "tags": [],
+  "tag_en": "",
+  "backtest_route": "models",
+  "backtest_id": "rooftop_official_strategy_skill_2_original",
+  "backtest_label": "前往「策略回测」",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-05T14:48:33+08:00"
+}

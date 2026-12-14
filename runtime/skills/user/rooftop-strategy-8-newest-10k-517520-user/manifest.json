@@ -1,0 +1,197 @@
+{
+  "name": "rooftop-strategy-8-newest-10k-517520-user",
+  "skill_id": "user_rooftop_strategy_8_newest_10k_517520",
+  "strategy_id": "user_rooftop_strategy_8_newest_10k_517520",
+  "title": "RoofTop官方推荐策略skill-8-newest（1万本金·2000元517520黄金股ETF起点）",
+  "base_skill_name": "rooftop-official-strategy-skill-8-newest",
+  "base_strategy_id": "rooftop_official_strategy_skill_8_newest",
+  "version_tag": "20261207_0300",
+  "is_versioned_snapshot": false,
+  "is_daily_update": false,
+  "variant": "user_custom_from_newest",
+  "creator_id": "official_fundamental",
+  "creator_name": "本地用户域（照抄官方 skill-8-newest）",
+  "method_id": "official_strategy_8",
+  "paradigm": "heterogeneous_skill",
+  "skill_category": "strategy_skill",
+  "operators_file": "operators/strategy_operators.py",
+  "updated_at": "2026-12-08 01:58:00+08:00",
+  "forked_from_official": "rooftop-official-strategy-skill-8-newest-official",
+  "domain": "user",
+  "architecture": "财务陷阱错题本比对 + 红利防守底仓强约束（起点：1万本金 = 2000元517520黄金股ETF + 8000元现金）",
+  "operating_mode": "完整照抄RoofTop Lab官方推荐策略 skill-8-newest（版本 20261207_0300 · 财务陷阱错题本比对 + 红利防守底仓强约束），将初始账户起点锚定为 10,000 元 RMB（已持有 2,000 元 517520 黄金股ETF永赢 [20.0%] + 8,000 元可用现金 [80.0%]）。",
+  "generated_code_file": "generated_strategy.py",
+  "generated_code_path": "skills/user/rooftop-strategy-8-newest-10k-517520-user/generated_strategy.py",
+  "initial_portfolio_state": {
+    "initial_capital_cny": 10000.0,
+    "initial_cash_cny": 8000.0,
+    "initial_cash_weight": 0.8,
+    "initial_gross_exposure": 0.2,
+    "initial_handoff_bars": 12,
+    "initial_positions": [
+      {
+        "symbol": "517520",
+        "name": "黄金股ETF永赢",
+        "asset_type": "ETF",
+        "amount_cny": 2000.0,
+        "weight": 0.2
+      }
+    ]
+  },
+  "l1_subskills": [
+    {
+      "id": "L1_01_Fundamental_Forensics",
+      "title": "L1 领域子 Skill · 利润表汇兑损益还原与资产负债表存货/预付款排雷",
+      "children": [
+        "L2_F_R01_FX_CORE_PROFIT",
+        "L2_F_R03_INVENTORY_PREPAID"
+      ],
+      "summary": "负责剔除非经常性损益与财务费用汇兑扰动还原真实主业增速，核查连续两季单季环比，并通过存货周转天数+预付款+净现比切割上游锁产能与下游压货爆雷。"
+    },
+    {
+      "id": "L1_02_Valuation_And_Crowding",
+      "title": "L1 领域子 Skill · 商业模式顶格PE隐含透支年限与散户五级拥挤度对账",
+      "children": [
+        "L2_F_R02_IMPLIED_YEARS",
+        "L2_F_R04_CHIVE_CROWDING"
+      ],
+      "summary": "负责按L1/L2/L3产业链壁垒锚定顶格PE倒推透支年限（>=2.5年一票否决），并计算散户L1+L2韭菜浓度（>=72%减仓）与宽基ETF 5倍放量护盘指纹。"
+    },
+    {
+      "id": "L1_03_Dividend_Barbell_And_Cyclicals",
+      "title": "L1 领域子 Skill · 红利十年4%年化平行通道跷跷板与周期/银行反转核验",
+      "children": [
+        "L2_F_R05_DIVIDEND_BARBELL",
+        "L2_F_R06_CYCLICAL_BANK_GATE"
+      ],
+      "summary": "负责根据中证红利十年对数平行通道分位数动态切换7:3/5:5/3:7红利-科技哑铃权重，并核验上游矿产10-12倍动态前瞻PE与银行不良/息差/营收三信号反转。"
+    }
+  ],
+  "l2_operators": [
+    {
+      "id": "L2_F_R01_FX_CORE_PROFIT",
+      "title": "L2 算子子 Skill · 扣非净利汇兑还原与双季环比排雷器 (F_R01)",
+      "operator": "calc_fx_restored_core_profit",
+      "trigger": "Restored_NP = Deduct_NP + FX_Loss; Two_Quarter_Deterioration == True -> VETO",
+      "summary": "严格使用 notice_date <= t_0 已披露季报，区分汇率导致的业绩假摔错杀与连续两个单季度主业恶化。"
+    },
+    {
+      "id": "L2_F_R02_IMPLIED_YEARS",
+      "title": "L2 算子子 Skill · 商业模式顶格PE与市值隐含透支年限计算器 (F_R02)",
+      "operator": "calc_forward_pe_implied_years",
+      "trigger": "Implied_Years >= 2.5 OR Current_PE >= 1.45 * Cap_PE -> OVERDRAFT_VETO",
+      "summary": "按商业模式匹配顶格PE上限（上游垄断38x、中游制造24x、消费/平台22-25x、周期12x、红利14x），剔除透支未来2.5年以上的标的。"
+    },
+    {
+      "id": "L2_F_R03_INVENTORY_PREPAID",
+      "title": "L2 算子子 Skill · 存货+预付款锁产能验证与渠道压货排雷门 (F_R03)",
+      "operator": "calc_inventory_prepaid_forensic_score",
+      "trigger": "Upstream & Prepaid_Delta>=20% & OCF/NP>=0.75 (Bull) | Downstream & Inv_Days_Delta>=12% & OCF/NP<0.70 (Landmine)",
+      "summary": "对上游瓶颈原厂锁产能赋予加分，对下游模组高价补库或消费品渠道塞货（净现比<0.70）执行一票否决排雷。"
+    },
+    {
+      "id": "L2_F_R04_CHIVE_CROWDING",
+      "title": "L2 算子子 Skill · 散户五级韭菜拥挤度指数与宽基ETF放量指纹 (F_R04)",
+      "operator": "calc_chive_crowding_and_etf_fingerprint",
+      "trigger": "Chive_L1_L2_Pct >= 72% (Overcrowded Sell) | <= 40% & ETF_Vol_Ratio >= 5.0 (Bottom Buy)",
+      "summary": "量化散户情绪亢奋度并防范分母EPS萎缩型价值陷阱（越跌PE越贵），对账国家队宽基5倍放量托底指纹。"
+    },
+    {
+      "id": "L2_F_R05_DIVIDEND_BARBELL",
+      "title": "L2 算子子 Skill · 红利十年通道分位数与红利-科技跷跷板配比器 (F_R05)",
+      "operator": "calc_dividend_channel_and_barbell_weights",
+      "trigger": "Channel_Pos <= 0.25 & Tech_Overheated -> 70/30 防守 | Tech_Washed_Out -> 30/70 进攻 | 50/50 均衡",
+      "summary": "通过无量纲通道分位数（0~1）与科技拥挤度动态调配高股息红利防守端与科技成长进攻端仓位。"
+    },
+    {
+      "id": "L2_F_R06_CYCLICAL_BANK_GATE",
+      "title": "L2 算子子 Skill · 上游矿产10-12x动态PE通道与银行反转三信号门 (F_R06)",
+      "operator": "calc_cyclical_and_bank_valuation_gate",
+      "trigger": "Forward_PE < 10.2 & Spread <= 2% (Buy) | Forward_PE > 12.2 & Spread >= 8% (Trim) | Bank 3 Signals",
+      "summary": "结合<=t_0商品均价与产量指引锚定矿产资源10-12倍前瞻PE区间，并要求商业银行不良率、净息差、营收连续两季改善方可确认反转。"
+    }
+  ],
+  "period_2025": {
+    "period_key": "2025_full_year",
+    "start_date": "2025-01-02",
+    "end_date": "2025-12-31",
+    "trading_days": 243,
+    "cumulative_return_pct": 142.61,
+    "total_return_pct": 142.61,
+    "benchmark_cumulative_return_pct": 24.39,
+    "zz500_cumulative_return_pct": 36.84,
+    "gold_cumulative_return_pct": 55.61,
+    "annualized_return_pct": 151.66,
+    "annual_return_pct": 151.66,
+    "benchmark_annualized_return_pct": 25.52,
+    "annualized_excess_alpha_pct": 126.14,
+    "alpha_vs_hs300_pct": 118.22,
+    "excess_vs_gold_pct": 87.0,
+    "sharpe_ratio": 2.99,
+    "sharpe": 2.99,
+    "sortino": 5.97,
+    "calmar": 8.87,
+    "information_ratio": 2.62,
+    "max_drawdown_pct": 17.09,
+    "volatility_pct": 32.14,
+    "directional_hit_rate_pct": 52.48,
+    "win_rate_pct": 52.48,
+    "trade_count": 365
+  },
+  "period_2026": {
+    "period_key": "2026_ytd",
+    "start_date": "2026-01-05",
+    "end_date": "2026-12-11",
+    "trading_days": 228,
+    "cumulative_return_pct": -6.26,
+    "total_return_pct": -6.26,
+    "benchmark_cumulative_return_pct": -13.86,
+    "zz500_cumulative_return_pct": -13.98,
+    "gold_cumulative_return_pct": -21.3,
+    "annualized_return_pct": -6.93,
+    "annual_return_pct": -6.93,
+    "benchmark_annualized_return_pct": -15.26,
+    "annualized_excess_alpha_pct": 8.33,
+    "alpha_vs_hs300_pct": 7.6,
+    "excess_vs_gold_pct": 15.04,
+    "sharpe_ratio": -0.28,
+    "sharpe": -0.28,
+    "sortino": -0.4,
+    "calmar": -0.26,
+    "information_ratio": 0.48,
+    "max_drawdown_pct": 27.05,
+    "volatility_pct": 22.14,
+    "directional_hit_rate_pct": 48.9,
+    "win_rate_pct": 48.9,
+    "trade_count": 353
+  },
+  "custom_period": {
+    "period_key": "custom_period",
+    "start_date": "2025-01-02",
+    "end_date": "2026-12-11",
+    "trading_days": 471,
+    "cumulative_return_pct": 131.93,
+    "total_return_pct": 131.93,
+    "benchmark_cumulative_return_pct": 9.2,
+    "zz500_cumulative_return_pct": 20.87,
+    "gold_cumulative_return_pct": 25.03,
+    "annualized_return_pct": 57.0,
+    "annual_return_pct": 57.0,
+    "benchmark_annualized_return_pct": 4.83,
+    "annualized_excess_alpha_pct": 52.17,
+    "alpha_vs_hs300_pct": 122.73,
+    "excess_vs_gold_pct": 106.9,
+    "sharpe_ratio": 1.7,
+    "sharpe": 1.7,
+    "sortino": 2.99,
+    "calmar": 2.11,
+    "information_ratio": 1.72,
+    "max_drawdown_pct": 27.05,
+    "volatility_pct": 27.91,
+    "directional_hit_rate_pct": 50.85,
+    "win_rate_pct": 50.85,
+    "trade_count": 718,
+    "requested_start_date": "2025-01-02",
+    "requested_end_date": "2026-12-11"
+  }
+}

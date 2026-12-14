@@ -1,0 +1,12 @@
+{
+  "skill_id": "da-cusum-volatility-changepoint",
+  "title": "时间序列方差变点与波动率制度突变检测 Skill",
+  "category": "data_analysis_skill",
+  "skill_category": "data_analysis_skill",
+  "paradigm": "heterogeneous_skill",
+  "subskills": [
+    "subskills/L1_01_Module1.md",
+    "subskills/L1_02_Module2.md"
+  ],
+  "has_generated_code": true
+}

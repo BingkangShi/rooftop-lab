@@ -1,0 +1,14 @@
+{
+  "name": "rooftop-lab-marketplace",
+  "owner": {
+    "name": "RoofTop Lab Team"
+  },
+  "plugins": [
+    {
+      "name": "rooftop-lab",
+      "version": "0.6.1",
+      "description": "RoofTop Lab 量化投研、因子与策略市场、因果事件预测与财经资料库五视图工作台",
+      "source": "./plugins/rooftop-lab"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "da-bond-target-analysis",
+  "skill_id": "da-bond-target-analysis",
+  "title": "债基与固收利率期限结构及底层穿透数据分析 Skill",
+  "description": "资产配置·主权国债利率期限结构与债基底层信用穿透诊断",
+  "category": "data_analysis_skill",
+  "tags": [
+    "资产配置"
+  ],
+  "tag_en": "asset allocation",
+  "backtest_route": "",
+  "backtest_id": "da-bond-target-analysis",
+  "backtest_label": "通过 Infra Skill (rooftop-data-skill-tester) 测试",
+  "source_kind": "official_baseline",
+  "pushed_at": "2026-12-13T18:40:13+08:00"
+}
