@@ -135,7 +135,10 @@ def is_live_remote_enabled(*, need_market: bool = False, need_documents: bool = 
         return False
     if os.environ.get("ARGUS_READONLY_MARKET_DB", "").strip():
         return False
-    if os.environ.get("ARGUS_DESKTOP_RUNTIME") != "1":
+    if (
+        os.environ.get("ARGUS_DESKTOP_RUNTIME") != "1"
+        and os.environ.get("ROOFTOP_ENDPOINT_KIND") != "agent_plugin"
+    ):
         env_lake = os.environ.get("ARGUS_DATA_LAKE", "").strip()
         if env_lake and Path(env_lake).resolve() != (ROOT / "data_lake").resolve():
             return False
@@ -671,13 +674,16 @@ def fetch_symbol_daily_bars(
     with _MEM_LOCK:
         hit = _DAILY_MEM.get(cache_key)
         if hit and now_m - hit[0] < 600.0:
-            if _has_3y_daily_coverage(hit[1], start_date):
+            if hit[1] and (_has_3y_daily_coverage(hit[1], start_date) or now_m - hit[0] < 300.0):
                 return _slice(hit[1])
 
     safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", f"{qsym}_full")
     disk_file = _cache_dir() / "daily_bars" / f"{safe_name}.json"
     cached = _read_json_cache(disk_file, ttl_seconds, ident)
-    if isinstance(cached, list) and _has_3y_daily_coverage(cached, start_date):
+    if isinstance(cached, list) and cached and (
+        _has_3y_daily_coverage(cached, start_date)
+        or _read_json_cache(disk_file, 600.0, ident) is not None
+    ):
         today_cn = datetime.now(TZ_CN).strftime("%Y-%m-%d")
         last_td = cached[-1]["trade_date"]
         last_check = _DAILY_DELTA_TS.get(cache_key, 0.0)
@@ -2087,7 +2093,7 @@ def _sort_event_graph_index(entries: list[dict[str, Any]]) -> list[dict[str, Any
     return sorted(dedup.values(), key=_rank)
 
 
-def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | None = None) -> None:
+def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | None = None, *, force: bool = False) -> None:
     with _MEM_LOCK:
         if _EVENT_GRAPH_MEM.get("bg_fetching"):
             if ready_event is not None:
@@ -2100,13 +2106,14 @@ def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | Non
         scan_lock = _cache_dir() / "event_graphs_scan.lock"
         try:
             with _file_lock(scan_lock):
-                fresh = _read_json_cache(index_file, 1800.0, ident)
-                if isinstance(fresh, list) and len(fresh) >= 12:
-                    with _MEM_LOCK:
-                        _EVENT_GRAPH_MEM.update(ts=time.monotonic(), identity=ident, items=fresh)
-                    if ready_event is not None:
-                        ready_event.set()
-                    return
+                if not force:
+                    fresh = _read_json_cache(index_file, 600.0, ident)
+                    if isinstance(fresh, list) and len(fresh) >= 12:
+                        with _MEM_LOCK:
+                            _EVENT_GRAPH_MEM.update(ts=time.monotonic(), identity=ident, items=fresh)
+                        if ready_event is not None:
+                            ready_event.set()
+                        return
 
                 existing = _read_json_cache(index_file, 7 * 86400.0, ident)
                 by_key: dict[str, dict[str, Any]] = {}
@@ -2160,7 +2167,7 @@ def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | Non
                         cur = nxt
                     return count
 
-                with ThreadPoolExecutor(max_workers=len(_EVENT_GRAPH_SHARD_BOUNDS) - 1) as pool:
+                with ThreadPoolExecutor(max_workers=min(3, max(1, len(_EVENT_GRAPH_SHARD_BOUNDS) - 1))) as pool:
                     futures = [pool.submit(_scan_one_shard, i) for i in range(len(_EVENT_GRAPH_SHARD_BOUNDS) - 1)]
                     for fut in as_completed(futures):
                         try:
@@ -2176,7 +2183,7 @@ def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | Non
     threading.Thread(target=_runner, name="event-graph-shard-scanner", daemon=True).start()
 
 
-def _ensure_event_graph_index(ttl_seconds: float = 2592000.0) -> list[dict[str, Any]]:
+def _ensure_event_graph_index(ttl_seconds: float = 600.0, *, non_blocking: bool = False) -> list[dict[str, Any]]:
     if not is_live_remote_enabled():
         return []
     ident = _backend_identity()
@@ -2190,7 +2197,8 @@ def _ensure_event_graph_index(ttl_seconds: float = 2592000.0) -> list[dict[str, 
             and _EVENT_GRAPH_MEM.get("mtime") == disk_mtime
         ):
             items_mem = list(_EVENT_GRAPH_MEM["items"])
-            if len(items_mem) < 14:
+            age_m = now_m - float(_EVENT_GRAPH_MEM.get("ts") or 0.0)
+            if len(items_mem) < 14 or age_m >= ttl_seconds:
                 _start_event_graph_shard_scan(ident)
             return items_mem
 
@@ -2208,10 +2216,13 @@ def _ensure_event_graph_index(ttl_seconds: float = 2592000.0) -> list[dict[str, 
     if isinstance(stale_disk, list) and stale_disk:
         ordered = _sort_event_graph_index(stale_disk)
         with _MEM_LOCK:
-            _EVENT_GRAPH_MEM.update(ts=now_m, identity=ident, items=ordered, mtime=disk_mtime)
-        if len(ordered) < 14:
-            _start_event_graph_shard_scan(ident)
+            _EVENT_GRAPH_MEM.update(ts=now_m - ttl_seconds - 1.0, identity=ident, items=ordered, mtime=disk_mtime)
+        _start_event_graph_shard_scan(ident)
         return ordered
+
+    if non_blocking:
+        _start_event_graph_shard_scan(ident)
+        return []
 
     # First-ever cold start: wait up to 4.5s so compact graphs appear immediately, rest stream in background
     ready = threading.Event()
@@ -2577,10 +2588,13 @@ def domain_graph_key_for_id(graph_id: int) -> str | None:
 
 def list_remote_event_graphs(ttl_seconds: float = 300.0, *, non_blocking: bool = False) -> list[dict[str, Any]]:
     """Return lightweight ``event_graphs`` summary rows from ``GET /v1/domain/event-graphs``
-    (falling back to legacy ``/v1/records?type=event_graph`` ONLY if ``/v1/domain/event-graphs`` returns 404).
+    (falling back to ``/v1/records?type=event_graph`` when the domain endpoint returns 404 or empty).
     """
     domain_items, _ = _ensure_domain_event_graph_index(ttl_seconds=min(ttl_seconds, 300.0), non_blocking=non_blocking)
-    entries = domain_items if domain_items is not None else ([] if non_blocking else _ensure_event_graph_index(ttl_seconds=ttl_seconds))
+    if domain_items:
+        entries = domain_items
+    else:
+        entries = _ensure_event_graph_index(ttl_seconds=min(ttl_seconds, 600.0), non_blocking=non_blocking)
 
     title_counts: dict[str, int] = {}
     for e in entries:
@@ -2724,15 +2738,15 @@ def get_remote_event_graph_payload(graph_id: int) -> dict[str, Any] | None:
     if not saw_404:
         return None
 
-    # Fallback ONLY on 404 to legacy /v1/records/<record_id>
+    # Fallback on 404 (or when domain index is empty) to legacy /v1/records/<record_id>
     legacy_id = req_id if req_id >= 10000 else (10000 + req_id)
     cached_bundle = _read_gzip_bundle(legacy_id, 30 * 86400.0, ident)
     if cached_bundle is not None:
         return _cache_remote_graph_baseline_safe(_rebind_bundle_id(cached_bundle, req_id))
 
     domain_items, _ = _ensure_domain_event_graph_index()
-    if domain_items is not None:
-        # Domain endpoint exists, so this specific graph_id simply does not exist
+    if domain_items:
+        # Domain endpoint has live graphs, so this specific graph_id simply does not exist
         return None
 
     entries = _ensure_event_graph_index()
@@ -2755,11 +2769,9 @@ def get_remote_event_graph_payload(graph_id: int) -> dict[str, Any] | None:
 def remote_event_graph_summary(*, non_blocking: bool = False) -> dict[str, int]:
     """Return ``{graphs, nodes, edges}`` count across remote on-demand event graphs."""
     domain_items, domain_sum = _ensure_domain_event_graph_index(non_blocking=non_blocking)
-    if domain_items is not None and domain_sum is not None:
+    if domain_items and domain_sum is not None:
         return domain_sum
-    if non_blocking:
-        return {"graphs": 0, "nodes": 0, "edges": 0}
-    entries = _ensure_event_graph_index()
+    entries = _ensure_event_graph_index(non_blocking=non_blocking)
     return {
         "graphs": len(entries),
         "nodes": sum(int(e.get("node_count") or 0) for e in entries),
@@ -2767,14 +2779,17 @@ def remote_event_graph_summary(*, non_blocking: bool = False) -> dict[str, int]:
     }
 
 
-def warm_event_graphs_async(max_bundles: int = 3) -> None:
-    """Hydrate remote event graph index and pre-cache top forecast bundles on app start."""
+def warm_event_graphs_async(max_bundles: int = 3, *, force: bool = False) -> None:
+    """Hydrate remote event graph index and pre-cache top forecast bundles on app start or periodic sync."""
     if not is_live_remote_enabled():
         return
 
     def _worker() -> None:
         try:
-            items = list_remote_event_graphs(ttl_seconds=300.0)
+            if force:
+                invalidate_domain_event_graphs_cache()
+                _start_event_graph_shard_scan(_backend_identity(), force=True)
+            items = list_remote_event_graphs(ttl_seconds=0.0 if force else 300.0)
             forecasts = [g for g in items if g.get("status") == "CONDITIONAL_FORECAST"] or items
             for g in forecasts[:max(1, max_bundles)]:
                 gid = g.get("id")

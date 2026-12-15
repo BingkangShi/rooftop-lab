@@ -2655,6 +2655,25 @@ def _load_symbol_daily_bars(conn, symbol: str, mode: str = 'none'):
                 ORDER BY b.trade_date''', (cand, m))]
             if len(rows) >= 5:
                 return rows
+    from . import on_demand_remote
+    if on_demand_remote.is_live_remote_enabled(need_market=True):
+        for cand in candidates[:2]:
+            rem = on_demand_remote.fetch_symbol_daily_bars(cand)
+            for m in modes:
+                matched = [
+                    {
+                        'trade_date': str(b['trade_date']),
+                        'open': b['open'],
+                        'high': b['high'],
+                        'low': b['low'],
+                        'close': b['close'],
+                        'volume': b['volume'],
+                        'amount': b['amount'],
+                    }
+                    for b in rem if b.get('adjust_mode') == m and b.get('trade_date')
+                ]
+                if len(matched) >= 5:
+                    return matched
     return []
 
 
@@ -2852,6 +2871,37 @@ def chart_payload(identifier, symbol='', period='1d', connection_factory=connect
                     WHERE m.asset_symbol=? AND m.adjust_mode=? AND s.enabled=1 AND s.code NOT LIKE 'tdx%'
                     GROUP BY m.source_id ORDER BY MAX(m.trade_date) DESC,COUNT(*) DESC,m.source_id LIMIT 1)
                     ORDER BY b.trade_date''', (symbol, mode, symbol, mode))]
+                if len(daily) < 20:
+                    from . import on_demand_remote
+                    if on_demand_remote.is_live_remote_enabled(need_market=True):
+                        rem = on_demand_remote.fetch_symbol_daily_bars(symbol)
+                        matched = [
+                            {
+                                'trade_date': str(b['trade_date']),
+                                'open': b['open'],
+                                'high': b['high'],
+                                'low': b['low'],
+                                'close': b['close'],
+                                'volume': b['volume'],
+                                'amount': b['amount'],
+                            }
+                            for b in rem if b.get('adjust_mode') == mode and b.get('trade_date')
+                        ]
+                        if not matched and rem:
+                            matched = [
+                                {
+                                    'trade_date': str(b['trade_date']),
+                                    'open': b['open'],
+                                    'high': b['high'],
+                                    'low': b['low'],
+                                    'close': b['close'],
+                                    'volume': b['volume'],
+                                    'amount': b['amount'],
+                                }
+                                for b in rem if b.get('adjust_mode') == 'none' and b.get('trade_date')
+                            ]
+                        if len(matched) > len(daily):
+                            daily = matched
             series = add_ma5(aggregate_calendar(daily, period))
             add_technical_indicators(series, symbol)
             chart = {'period': period, 'period_label': SUPPORTED_PERIODS[period], 'chart_type': 'candlestick',

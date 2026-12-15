@@ -1288,20 +1288,47 @@
       const box = document.getElementById(boxId);
       if (!box) return;
       box.innerHTML = `<div class="empty">正在读取因子与策略市场目录...</div>`;
-      try {
-        const res = await callRoofTopTool("rooftop_quant_lab", { action: "catalog_list", query: q });
+      const extractRows = (res) => {
+        if (!res || typeof res !== "object") return [];
         const rows = []
+          .concat(res.market_items || [])
           .concat(res.official_strategies || [])
+          .concat(res.executable_strategies || [])
           .concat(res.classic_strategies || [])
+          .concat(res.market_factors || [])
           .concat(res.factors || [])
           .concat(res.items || []);
         const seen = new Set();
-        const unique = rows.filter((r) => {
-          const k = r.item_id || r.key || r.title;
+        return rows.filter((r) => {
+          if (!r || typeof r !== "object") return false;
+          const k = r.item_id || r.skill_id || r.key || r.title;
           if (!k || seen.has(k)) return false;
           seen.add(k);
           return true;
-        }).slice(0, 14);
+        });
+      };
+      try {
+        let res = null;
+        let unique = [];
+        try {
+          res = await callRoofTopTool("rooftop_quant_lab", { action: "catalog_list", query: q });
+          unique = extractRows(res);
+        } catch (mcpErr) {
+          res = null;
+          unique = [];
+        }
+        if (!unique.length) {
+          const fallbackResp = await fetch(`${state.sidecarUrl}/api/tools/quant-lab`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ operation: "catalog_list", query: q })
+          });
+          if (fallbackResp.ok) {
+            res = await fallbackResp.json();
+            unique = extractRows(res);
+          }
+        }
+        unique = unique.slice(0, 30);
 
         if (!unique.length) {
           box.innerHTML = `<div class="empty">未找到匹配的因子或策略条目。</div>`;
@@ -1310,10 +1337,10 @@
         box.innerHTML = unique.map((item) => `
           <div class="card">
             <div class="card-title">
-              <span>${escapeHtml(item.title || item.item_id || item.key)}</span>
-              <span class="badge info">${escapeHtml(item.item_kind || item.skill_category || "策略")}</span>
+              <span>${escapeHtml(item.title || item.name || item.item_id || item.key)}</span>
+              <span class="badge info">${escapeHtml(item.paradigm_label || item.item_kind || item.skill_category || item.family || "策略")}</span>
             </div>
-            <div class="card-sub">${escapeHtml((item.thesis || item.description || "").slice(0, 120))}</div>
+            <div class="card-sub">${escapeHtml((item.thesis || item.description || item.summary || "").slice(0, 140))}</div>
           </div>
         `).join("");
       } catch (err) {

@@ -553,6 +553,7 @@ async function bootOrReuseSidecar() {
     PYTHONIOENCODING: 'utf-8',
     PYTHONPATH: mergedPyPath,
     ...(packagedMode && !process.env.ARGUS_DATA_LAKE ? { ARGUS_DATA_LAKE: dataLakeDir } : {}),
+    ARGUS_DESKTOP_RUNTIME: '1',
     ROOFTOP_LAB_PORT: String(activePort),
     ROOFTOP_ENDPOINT_KIND: 'agent_plugin',
     ROOFTOP_AGENT_APP: activeAgentApp,
@@ -1092,6 +1093,7 @@ const TOOLS = [
     _meta: {
       ui: { resourceUri: APP_URI },
       'ui/resourceUri': APP_URI,
+      'openai/outputTemplate': APP_URI,
       workbuddy: { ui: { launchSurface: 'panel' } },
       'com.google.antigravity/ui': {
         entrypoints: [
@@ -1423,6 +1425,8 @@ async function handleToolCall(toolName, rawArgs = {}) {
       },
       _meta: {
         ui: { resourceUri: APP_URI },
+        'ui/resourceUri': APP_URI,
+        'openai/outputTemplate': APP_URI,
         'workbuddy.ai/artifact': {
           stableId: 'rooftop-lab-panel',
           title: `RoofTop Lab · ${VIEW_LABELS[view] || view}`,

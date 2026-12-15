@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import closing
 from http import HTTPStatus
 import os
+import threading
 from urllib.parse import unquote
 
 from app.plugin_kernel import PluginContext, RequestContext
@@ -38,17 +39,40 @@ def register(ctx: PluginContext) -> None:
         event_pipeline.setup()
         _ensure_offline_showcase_only()
 
+    _sync_stop = threading.Event()
+    _sync_thread: list[threading.Thread | None] = [None]
+    _SYNC_INTERVAL_SECONDS = 600.0
+
+    def _event_sync_loop() -> None:
+        from app import event_simulation, on_demand_remote
+        first = True
+        while not _sync_stop.is_set():
+            try:
+                if on_demand_remote.is_live_remote_enabled():
+                    on_demand_remote.warm_event_graphs_async(max_bundles=3, force=not first)
+                    event_simulation.start_background_warmup()
+            except Exception:
+                pass
+            first = False
+            if _sync_stop.wait(_SYNC_INTERVAL_SECONDS):
+                break
+
     def _start() -> None:
-        from app import data_backend_client, event_pipeline, event_simulation, on_demand_remote
+        from app import data_backend_client, event_pipeline, on_demand_remote
         if on_demand_remote.is_live_remote_enabled():
-            on_demand_remote.warm_event_graphs_async(max_bundles=3)
-            event_simulation.start_background_warmup()
+            _sync_stop.clear()
+            cur = _sync_thread[0]
+            if cur is None or not cur.is_alive():
+                t = threading.Thread(target=_event_sync_loop, name="event-forecast-10m-sync", daemon=True)
+                _sync_thread[0] = t
+                t.start()
         if not data_backend_client.enabled() and not on_demand_remote.is_live_remote_enabled():
             if not event_pipeline.service.is_alive():
                 event_pipeline.service.start()
 
     def _stop() -> None:
         from app import data_backend_client, event_pipeline, on_demand_remote
+        _sync_stop.set()
         if not data_backend_client.enabled() and not on_demand_remote.is_live_remote_enabled() and event_pipeline.service.is_alive():
             event_pipeline.service.stop()
             event_pipeline.service.join(timeout=15)

@@ -356,22 +356,63 @@ def dispatch_quant_lab(payload: Dict[str, Any]) -> Dict[str, Any]:
         cat_data = strategy_references.payload()
         q = str(payload.get("query") or payload.get("q") or "").strip().lower()
         kind_filter = str(payload.get("kind") or payload.get("category") or "").strip().lower()
+        include_details = bool(payload.get("include_details"))
+
+        def _compact_card(row: dict) -> dict:
+            if not isinstance(row, dict):
+                return row
+            keep = (
+                "item_id", "id", "key", "skill_id", "title", "name", "family",
+                "markets", "frequency", "thesis", "description", "summary",
+                "item_kind", "skill_category", "category", "paradigm",
+                "paradigm_label", "status", "method", "version", "unit_count",
+                "architecture", "collected", "is_collected", "update_available",
+                "operating_mode", "creator_name", "creator_id", "source_group",
+                "updated_at", "tags", "signal", "risk",
+            )
+            out = {}
+            for k in keep:
+                if k in row and row[k] is not None:
+                    v = row[k]
+                    if isinstance(v, str) and len(v) > 320:
+                        v = v[:317] + "..."
+                    out[k] = v
+            return out
+
+        def _match_row(r: dict) -> bool:
+            if not isinstance(r, dict):
+                return False
+            if kind_filter and kind_filter not in ("all",):
+                hay_k = f"{r.get('item_kind') or ''} {r.get('skill_category') or ''} {r.get('category') or ''} {r.get('family') or ''}".lower()
+                if kind_filter not in hay_k:
+                    return False
+            if q:
+                hay_q = f"{r.get('title', '')} {r.get('name', '')} {r.get('item_id', '')} {r.get('key', '')} {r.get('thesis', '')} {r.get('description', '')} {r.get('operating_mode', '')}".lower()
+                if q not in hay_q:
+                    return False
+            return True
+
+        if not include_details:
+            compact_out = {
+                "version": cat_data.get("version"),
+                "collected_count": cat_data.get("collected_count", 0),
+                "update_available_count": cat_data.get("update_available_count", 0),
+                "paradigm_summary": cat_data.get("paradigm_summary", []),
+                "order_execution": False,
+                "note": cat_data.get("note", ""),
+            }
+            for list_key in ("market_items", "market_factors", "items"):
+                raw_rows = cat_data.get(list_key)
+                if isinstance(raw_rows, list):
+                    rows = [r for r in raw_rows if _match_row(r)] if (q or kind_filter) else raw_rows
+                    compact_out[list_key] = [_compact_card(r) for r in rows]
+            return _wrap_tool_response("quant-lab", op, compact_out)
+
         if q or kind_filter:
             filtered_out = dict(cat_data)
-            for list_key in ("items", "official_strategies", "daily_strategies", "classic_strategies", "factors", "cards"):
+            for list_key in ("items", "market_items", "market_factors", "executable_strategies", "skill_and_operator_cards", "official_strategies", "daily_strategies", "classic_strategies", "factors", "cards"):
                 if isinstance(filtered_out.get(list_key), list):
-                    rows = filtered_out[list_key]
-                    if kind_filter and kind_filter not in ("all",):
-                        rows = [
-                            r for r in rows
-                            if kind_filter in str(r.get("item_kind") or r.get("skill_category") or r.get("family") or "").lower()
-                        ]
-                    if q:
-                        rows = [
-                            r for r in rows
-                            if q in f"{r.get('title', '')} {r.get('item_id', '')} {r.get('key', '')} {r.get('thesis', '')} {r.get('operating_mode', '')}".lower()
-                        ]
-                    filtered_out[list_key] = rows
+                    filtered_out[list_key] = [r for r in filtered_out[list_key] if _match_row(r)]
             return _wrap_tool_response("quant-lab", op, filtered_out)
         return _wrap_tool_response("quant-lab", op, cat_data)
 

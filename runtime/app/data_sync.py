@@ -539,6 +539,10 @@ def status(query=''):
     filtered=[r for r in items if not query or query in (r['symbol']+' '+r['name']+' '+r['asset_type']+' '+r['group']).lower()]
     from collections import Counter
     with closing(connect()) as db:
+        tables_now = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'market_sync_jobs' not in tables_now or 'market_sync_tasks' not in tables_now:
+        setup()
+    with closing(connect()) as db:
         history=[dict(r) for r in db.execute('''SELECT j.id,j.scope,j.status,j.created_at,j.network_region,count(t.id) total
             FROM market_sync_jobs j LEFT JOIN market_sync_tasks t ON t.job_id=j.id
             GROUP BY j.id ORDER BY j.created_at DESC LIMIT 20''')]

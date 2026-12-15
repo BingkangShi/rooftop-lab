@@ -749,7 +749,10 @@ def is_real_client_runtime() -> bool:
         return False
     if os.environ.get("ARGUS_READONLY_MARKET_DB", "").strip():
         return False
-    if os.environ.get("ARGUS_DESKTOP_RUNTIME") == "1":
+    if (
+        os.environ.get("ARGUS_DESKTOP_RUNTIME") == "1"
+        or os.environ.get("ROOFTOP_ENDPOINT_KIND") == "agent_plugin"
+    ):
         return True
     env_lake = os.environ.get("ARGUS_DATA_LAKE", "").strip()
     if env_lake and Path(env_lake).resolve() != (db.ROOT / "data_lake").resolve():

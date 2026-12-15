@@ -1057,11 +1057,12 @@ function installForCodex(layout, paths, stable, pythonPath) {
   } else {
     writeJsonAtomic(join(marketDir, '.agents', 'plugins', 'marketplace.json'), {
       name: 'rooftop-lab',
+      interface: { displayName: 'RoofTop Lab' },
       plugins: [
         {
           name: 'rooftop-lab',
           source: { source: 'local', path: './plugins/rooftop-lab' },
-          policy: { installation: 'AVAILABLE', authentication: 'ON_USE' },
+          policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' },
           category: 'Productivity',
         },
       ],
@@ -1074,7 +1075,22 @@ function installForCodex(layout, paths, stable, pythonPath) {
     skills: './skills/',
   })
   pluginJson.version = CLI_VERSION
+  pluginJson.mcpServers = './.mcp.json'
   writeJsonAtomic(join(mktPluginRoot, '.codex-plugin', 'plugin.json'), pluginJson)
+
+  const codexMcpScript = IS_WIN ? resolve(stable.mcpScript) : toPosix(resolve(stable.mcpScript))
+  const codexRuntimeArg = `--repo-root=${toPosix(resolve(stable.runtimeRoot))}`
+  const codexMcpArgs = [codexMcpScript, codexRuntimeArg, '--agent-app=OpenAI Codex']
+  if (pythonPath) codexMcpArgs.push(`--python=${toPosix(pythonPath)}`)
+  writeJsonAtomic(join(mktPluginRoot, '.mcp.json'), {
+    mcpServers: {
+      rooftop_lab: {
+        command: RESOLVED_NODE_CMD,
+        args: codexMcpArgs,
+        startup_timeout_sec: 60,
+      },
+    },
+  })
 
   if (isFile(join(codexAdapter, 'plugins', 'rooftop-lab', 'README.md'))) {
     copyFileSync(join(codexAdapter, 'plugins', 'rooftop-lab', 'README.md'), join(mktPluginRoot, 'README.md'))
@@ -1174,6 +1190,13 @@ function installForWorkBuddy(layout, paths, stable, pythonPath) {
     description: 'RoofTop Lab 量化投研、因子与策略市场、因果事件预测与财经资料库五视图工作台',
   })
   pluginMeta.version = CLI_VERSION
+  if (pluginMeta.extensions && pluginMeta.extensions['ai.workbuddy'] && typeof pluginMeta.extensions['ai.workbuddy'] === 'object') {
+    // WorkBuddy's PluginMcpDeclarationLoader excludes any MCP server declared under
+    // extensions['ai.workbuddy'].connectors unless it is backed by a remote marketplace
+    // connector manifest. Omit connectors so local MCP + MCP App (rooftop_open_panel)
+    // registers directly in McpManager.
+    delete pluginMeta.extensions['ai.workbuddy'].connectors
+  }
   writeJsonAtomic(join(targetDir, '.codebuddy-plugin', 'plugin.json'), pluginMeta)
 
   if (isDir(join(wbAdapter, 'ai.workbuddy'))) {
@@ -1193,6 +1216,30 @@ function installForWorkBuddy(layout, paths, stable, pythonPath) {
     }
   }
 
+  let wbCommand = 'node'
+  if (!IS_WIN) {
+    // WorkBuddy's parseAgentPluginMcp allows `./`-prefixed local wrapper scripts and rejects
+    // absolute paths with `/`. Ship a POSIX `./bin/run-node` wrapper so macOS/Linux GUI Electron
+    // reliably finds Homebrew/nvm/bundled Node.js even when PATH is minimal.
+    ensureDir(join(targetDir, 'bin'))
+    const runNodePath = join(targetDir, 'bin', 'run-node')
+    const nodeFallback = RESOLVED_NODE_CMD.replaceAll('"', '\\"')
+    const runNodeScript = [
+      '#!/bin/sh',
+      'set -e',
+      `for cand in "${nodeFallback}" /opt/homebrew/bin/node /usr/local/bin/node "$HOME/.workbuddy/binaries/node/platforms/darwin-arm64/versions/"*/bin/node; do`,
+      '  if [ -x "$cand" ]; then',
+      '    exec "$cand" "$@"',
+      '  fi',
+      'done',
+      'exec node "$@"',
+      '',
+    ].join('\n')
+    writeTextAtomic(runNodePath, runNodeScript)
+    safeChmodExec(runNodePath)
+    wbCommand = './bin/run-node'
+  }
+
   const runtimePosix = toPosix(stable.runtimeRoot)
   const wbArgs = ['${PLUGIN_ROOT}/mcp/rooftop-lab-mcp.mjs', `--repo-root=${runtimePosix}`, '--agent-app=Tencent WorkBuddy']
   if (pythonPath) wbArgs.push(`--python=${toPosix(pythonPath)}`)
@@ -1201,9 +1248,7 @@ function installForWorkBuddy(layout, paths, stable, pythonPath) {
     mcpServers: {
       'rooftop-lab': {
         type: 'stdio',
-        // WorkBuddy's PluginConnector strictly requires a single executable token (no path separators)
-        // and provides its own bundled Node.js on PATH when spawning plugin MCP servers.
-        command: 'node',
+        command: wbCommand,
         args: wbArgs,
         env: {
           ROOFTOP_AGENT_APP: 'Tencent WorkBuddy',

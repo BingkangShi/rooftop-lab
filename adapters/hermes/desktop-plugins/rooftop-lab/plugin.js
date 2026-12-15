@@ -590,9 +590,27 @@ function RoofTopLabPane() {
   })
 }
 
-function RoofTopLabChip() {
+function RoofTopLabChip({ ctx }) {
   const hostT = usePluginI18n(ID)
   const { t } = useRoofTopHermesLang(hostT)
+
+  const handleClick = () => {
+    haptic('tap')
+    try {
+      if (ctx && typeof ctx.runAction === 'function') {
+        const actions = typeof ctx.listActions === 'function' ? ctx.listActions() : []
+        const rightToggle = Array.isArray(actions)
+          ? actions.find((a) => typeof a?.id === 'string' && /right|sidebar|pane|layout/i.test(a.id))
+          : null
+        if (rightToggle) {
+          ctx.runAction(rightToggle.id)
+        }
+      }
+    } catch {
+      // ignore
+    }
+    host.notify({ kind: 'info', message: t('chipToast') })
+  }
 
   return jsx(Tip, {
     label: t('chipTip'),
@@ -602,18 +620,58 @@ function RoofTopLabChip() {
         'inline-flex h-full items-center gap-1 px-1.5 text-[0.6875rem] transition-colors',
         'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground',
       ),
-      onClick: () => {
-        haptic('tap')
-        host.notify({ kind: 'info', message: t('chipToast') })
-      },
+      onClick: handleClick,
       children: 'RoofTop Lab :18765',
     }),
+  })
+}
+
+function RoofTopLabSettingsPage() {
+  const [online, setOnline] = useState(null)
+  useEffect(() => {
+    let alive = true
+    fetch(`${SIDECAR_BASE}/api/plugins`)
+      .then((r) => {
+        if (alive) setOnline(r.ok)
+      })
+      .catch(() => {
+        if (alive) setOnline(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+  return jsxs('div', {
+    className: 'flex flex-col gap-3 p-4 text-xs',
+    children: [
+      jsx('div', {
+        className: 'text-sm font-semibold',
+        children: 'RoofTop Lab · 量化投研五视图工作台',
+      }),
+      jsx('div', {
+        style: { color: 'var(--ui-text-secondary)' },
+        children:
+          online === true
+            ? '本地投研服务 (:18765) 连接正常。可在右侧 RoofTop Lab 面板切换总览、因子&策略市场、回测、事件预测、财经资料库与插件设置。'
+            : online === false
+              ? '本地投研服务 (:18765) 待启动。在对话中调用任意 rooftop_* 工具将自动启动 Sidecar。'
+              : '正在检测本地投研服务 (:18765)...',
+      }),
+      jsx('iframe', {
+        src: withAgentApp(`${SIDECAR_BASE}/?mode=plugin-settings&view=userinfo`),
+        title: 'RoofTop Lab Plugin Settings',
+        className: 'w-full rounded border',
+        style: { height: '560px', borderColor: 'var(--ui-stroke-secondary)' },
+      }),
+    ],
   })
 }
 
 export default {
   id: ID,
   name: 'RoofTop Lab',
+  description: 'RoofTop Lab 量化投研、因子与策略市场、因果事件预测与财经资料库五视图工作台',
+  defaultEnabled: true,
   register(ctx) {
     ctx.i18n.register(HERMES_I18N)
 
@@ -621,7 +679,15 @@ export default {
       id: 'pane',
       area: 'panes',
       title: 'RoofTop Lab',
-      data: { placement: 'right', width: '560px' },
+      data: {
+        placement: 'right',
+        width: '560px',
+        minWidth: '380px',
+        collapsible: true,
+        dock: { pane: 'workspace', pos: 'right' },
+        tabTitle: () => 'RoofTop Lab',
+        tabTitleText: () => 'RoofTop Lab',
+      },
       render: () => jsx(RoofTopLabPane, {}),
     })
 
@@ -629,7 +695,16 @@ export default {
       id: 'chip',
       area: 'statusBar.right',
       order: 130,
-      render: () => jsx(RoofTopLabChip, {}),
+      render: () => jsx(RoofTopLabChip, { ctx }),
     })
+
+    if (typeof ctx.registerSettingsPage === 'function') {
+      ctx.registerSettingsPage({
+        id: 'settings',
+        title: 'RoofTop Lab',
+        order: 40,
+        render: () => jsx(RoofTopLabSettingsPage, {}),
+      })
+    }
   },
 }

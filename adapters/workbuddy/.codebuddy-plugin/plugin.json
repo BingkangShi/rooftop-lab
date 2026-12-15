@@ -6,6 +6,7 @@
   "author": {
     "name": "RoofTop Lab Team"
   },
+  "category": "效率工具",
   "keywords": [
     "quant",
     "finance",
@@ -26,22 +27,7 @@
           "zh": "量化因子与策略挖掘回测、交易时段盯盘、因果事件图谱推演、财经资料库证据核验与五视图交互式投研面板。",
           "en": "Quantitative factor & strategy backtesting, trading-hours watch alerts, causal event graph forecasting, finance library, and 5-view interactive UI."
         }
-      },
-      "connectors": [
-        {
-          "id": "rooftop-lab.rooftop-lab",
-          "name": "rooftop-lab",
-          "displayName": {
-            "zh": "RoofTop Lab 投研应用引擎",
-            "en": "RoofTop Lab Engine"
-          },
-          "description": {
-            "zh": "本地量化投研、策略回测、事件预测、财经资料库与右侧五视图交互式面板服务",
-            "en": "Local quantitative research, strategy backtesting, event forecast, finance library, and 5-view MCP App panel"
-          },
-          "provider": "rooftop-lab"
-        }
-      ]
+      }
     }
   }
 }
