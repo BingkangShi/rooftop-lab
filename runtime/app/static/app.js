@@ -1,6 +1,6 @@
 const state = { dashboard: null, selected: null, chart: null, period: '1d', chartWindow: null,
   colorConvention: localStorage.getItem('argus-color-convention') || 'redUp', graph: null,
-  chartDrag: null, strategyFocus:null, factorFocus:null, realtimeBusy:false };
+  chartDrag: null, strategyFocus:null, factorFocus:null, realtimeBusy:false, _chartLoading:false, _lastRealtimeChartAt:0 };
 const $ = (selector) => document.querySelector(selector);
 const money = (value, digits = 2) => Number(value).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const pct = (value) => `${Number(value) >= 0 ? '+' : ''}${Number(value).toFixed(2)}%`;
@@ -8,17 +8,173 @@ const safe = (value) => String(value ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp
 const chartThemeColor = (name,fallback) => typeof getComputedStyle==='function' ? getComputedStyle(document.documentElement).getPropertyValue(name).trim()||fallback : fallback;
 const chartTrendColor = value => Number(value)>=0?(state.colorConvention==='redUp'?chartThemeColor('--red','#c83144'):chartThemeColor('--green','#087e5c')):(state.colorConvention==='redUp'?chartThemeColor('--green','#087e5c'):chartThemeColor('--red','#c83144'));
 
+/* ---------- Full-UI Dimmed Loading Overlay & Per-View AbortController ---------- */
+const _rtViewAbortSlots = new Map();
+function beginViewAbort(slot) {
+  const prev = _rtViewAbortSlots.get(slot);
+  if (prev) {
+    try { prev.abort(); } catch (_) {}
+  }
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  if (ctrl) _rtViewAbortSlots.set(slot, ctrl);
+  return ctrl;
+}
+function abortViewSlot(slot) {
+  const prev = _rtViewAbortSlots.get(slot);
+  if (prev) {
+    _rtViewAbortSlots.delete(slot);
+    try { prev.abort(); } catch (_) {}
+  }
+}
+function abortViewRequests(route) {
+  if (!route) return;
+  if (route === 'overview') {
+    abortViewSlot('overviewChart');
+    for (const k of Array.from(_rtViewAbortSlots.keys())) {
+      if (k === 'overviewStrategyChart' || k.startsWith('overviewStrategyChart:')) {
+        abortViewSlot(k);
+      }
+    }
+  } else if (route === 'marketquote') {
+    abortViewSlot('marketQuote');
+  } else if (route === 'graphs') {
+    abortViewSlot('eventGraph');
+    abortViewSlot('eventGraphList');
+  }
+}
+
+const RoofTopUiLoading = (() => {
+  let seq = 0;
+  const active = new Map(); // token -> { view, key, label, sublabel, timer }
+
+  function ensureOverlayEl() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    let el = document.getElementById('rtFullUiLoadingOverlay');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'rtFullUiLoadingOverlay';
+      el.className = 'rt-fullui-loading-overlay';
+      el.setAttribute('role', 'progressbar');
+      el.setAttribute('aria-busy', 'true');
+      el.setAttribute('aria-live', 'polite');
+      el.hidden = true;
+      el.innerHTML = '<div class="rt-fullui-loading-card"><div class="rt-fullui-spinner" aria-hidden="true"></div><div id="rtFullUiLoadingLabel" class="rt-fullui-loading-label"></div><div id="rtFullUiLoadingSub" class="rt-fullui-loading-sub" hidden></div></div>';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function isViewCurrentlyActive(view) {
+    if (!view) return true;
+    if (state.currentView) return state.currentView === view;
+    const viewEl = typeof document !== 'undefined' ? document.getElementById(view + 'View') : null;
+    return Boolean(viewEl && viewEl.classList?.contains('active'));
+  }
+
+  function syncDom() {
+    const el = ensureOverlayEl();
+    if (!el) return;
+    let latest = null;
+    for (const entry of active.values()) {
+      if (isViewCurrentlyActive(entry.view)) latest = entry;
+    }
+    if (latest) {
+      const lbl = document.getElementById('rtFullUiLoadingLabel');
+      const sub = document.getElementById('rtFullUiLoadingSub');
+      const isEn = Boolean(window.RoofTopI18n?.isEn?.());
+      if (lbl) lbl.textContent = latest.label || (isEn ? 'Loading complete historical data…' : '正在加载完整历史数据…');
+      if (sub) {
+        if (latest.sublabel) {
+          sub.textContent = latest.sublabel;
+          sub.hidden = false;
+        } else {
+          sub.textContent = '';
+          sub.hidden = true;
+        }
+      }
+      el.hidden = false;
+      el.classList.add('is-visible');
+      document.body?.classList?.add('rt-ui-loading-dimmed');
+    } else {
+      el.classList.remove('is-visible');
+      el.hidden = true;
+      document.body?.classList?.remove('rt-ui-loading-dimmed');
+    }
+  }
+
+  function begin(opts = {}) {
+    const token = ++seq;
+    const view = opts.view || '';
+    const maxMs = Number(opts.maxMs) > 0 ? Number(opts.maxMs) : 28000;
+    const entry = {
+      view,
+      key: opts.key || String(token),
+      label: opts.label || '',
+      sublabel: opts.sublabel || '',
+      timer: typeof window !== 'undefined' && typeof window.setTimeout === 'function'
+        ? window.setTimeout(() => end(token), maxMs)
+        : null,
+    };
+    active.set(token, entry);
+    syncDom();
+    return token;
+  }
+
+  function end(token) {
+    if (!token) return;
+    const entry = active.get(token);
+    if (!entry) return;
+    if (entry.timer != null) clearTimeout(entry.timer);
+    active.delete(token);
+    syncDom();
+  }
+
+  function clearView(view) {
+    if (!view) return;
+    let changed = false;
+    for (const [tok, entry] of active.entries()) {
+      if (entry.view === view) {
+        if (entry.timer != null) clearTimeout(entry.timer);
+        active.delete(tok);
+        changed = true;
+      }
+    }
+    if (changed) syncDom();
+  }
+
+  return { begin, end, clearView, syncDom, activeCount: () => active.size };
+})();
+if (typeof window !== 'undefined') {
+  window.RoofTopUiLoading = RoofTopUiLoading;
+  window.RoofTopViewAbort = { begin: beginViewAbort, abort: abortViewSlot, abortView: abortViewRequests };
+}
+
 async function request(url, options, timeoutMs = 0) {
-  const controller=timeoutMs?new AbortController():null;
-  const timer=controller?setTimeout(()=>controller.abort(),timeoutMs):null;
-  try{
-  const response = await fetch(url, controller?{...options,signal:controller.signal}:options);
-  let payload;
-  try{payload=await response.json();}
-  catch(_){throw new Error(response.status===404?'当前后台不支持此接口，请重启项目服务':`后台返回了无法读取的结果（HTTP ${response.status}），请检查服务状态`);}
-  if (!response.ok) {const error=new Error(payload.error || `HTTP ${response.status}`);error.payload=payload;throw error;}
-  return payload;
-  }finally{if(timer!==null)clearTimeout(timer);}
+  const extSignal = options?.signal || null;
+  const needCtrl = Boolean(timeoutMs || extSignal);
+  const controller = needCtrl && typeof AbortController === 'function' ? new AbortController() : null;
+  let onExtAbort = null;
+  if (controller && extSignal) {
+    if (extSignal.aborted) {
+      controller.abort();
+    } else {
+      onExtAbort = () => controller.abort();
+      extSignal.addEventListener('abort', onExtAbort, { once: true });
+    }
+  }
+  const timer = controller && timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const fetchOpts = controller ? { ...(options || {}), signal: controller.signal } : options;
+    const response = await fetch(url, fetchOpts);
+    let payload;
+    try { payload = await response.json(); }
+    catch (_) { throw new Error(response.status === 404 ? '当前后台不支持此接口，请重启项目服务' : `后台返回了无法读取的结果（HTTP ${response.status}），请检查服务状态`); }
+    if (!response.ok) { const error = new Error(payload.error || `HTTP ${response.status}`); error.payload = payload; throw error; }
+    return payload;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+    if (extSignal && onExtAbort) extSignal.removeEventListener('abort', onExtAbort);
+  }
 }
 
 function normalizeChartPayload(payload, requestedPeriod) {
@@ -373,8 +529,17 @@ async function loadMarketQuoteChart(sym, period, resetWindow = false) {
   if (chartHost && !marketQuoteState.chart) {
     chartHost.innerHTML = `<div class="empty-state">正在获取 ${safe(sym)}（${safe(period)}）K 线…</div>`;
   }
+  const ctrl = beginViewAbort('marketQuote');
+  const isEn = Boolean(window.RoofTopI18n?.isEn?.());
+  const loadToken = RoofTopUiLoading.begin({
+    view: 'marketquote',
+    key: `mq:${sym}:${period}`,
+    label: isEn ? 'Loading complete K-line history…' : '正在加载完整历史 K 线数据…',
+    sublabel: `${sym} · ${period}`,
+    maxMs: 26000,
+  });
   try {
-    const raw = await request(`/api/assets/${encodeURIComponent(sym)}/chart?period=${encodeURIComponent(period)}`, undefined, 18000);
+    const raw = await request(`/api/assets/${encodeURIComponent(sym)}/chart?period=${encodeURIComponent(period)}`, ctrl ? { signal: ctrl.signal } : undefined, 22000);
     if (reqId !== marketQuoteState.reqSeq || marketQuoteState.symbol !== sym) return;
     const payload = normalizeChartPayload(raw, period);
     const held = !state.portfolioSync?.dirty && (state.dashboard?.portfolio?.positions || []).find(p => p.symbol === sym);
@@ -438,11 +603,13 @@ async function loadMarketQuoteChart(sym, period, resetWindow = false) {
     const ctx = marketQuoteChartContext(root);
     if (ctx) renderChart(payload, ctx);
   } catch (err) {
-    if (reqId !== marketQuoteState.reqSeq) return;
+    if (err?.name === 'AbortError' || reqId !== marketQuoteState.reqSeq) return;
     if (chartHost) {
       chartHost.innerHTML = `<div class="empty-state">无法加载 ${safe(sym)} K 线：${safe(err.message)}<div style="margin-top:10px"><button type="button" class="secondary-button" id="mqRetryBtn">重试加载</button></div></div>`;
       chartHost.querySelector('#mqRetryBtn')?.addEventListener('click', () => void loadMarketQuoteChart(sym, period, true));
     }
+  } finally {
+    RoofTopUiLoading.end(loadToken);
   }
 }
 if (typeof window !== 'undefined') window.openMarketQuoteDetailPage = openMarketQuoteDetailPage;
@@ -530,43 +697,67 @@ function actionLabel(action) {
   return ({SELL_REVIEW:'卖出红线复核',TAKE_PROFIT_REVIEW:'止盈复核',BUY_RESEARCH:'绿线研究区',HOLD_DISCIPLINE:'纪律区间内'})[action] || action;
 }
 
-async function selectAsset(symbol) {
-  const selection=state.chartSelection=(state.chartSelection||0)+1,requestedPeriod=state.period;
+async function selectAsset(symbol, opts = {}) {
+  const selection = state.chartSelection = (state.chartSelection || 0) + 1, requestedPeriod = state.period;
   const portfolioRevision = state.portfolioSync?.revision || 0;
   const portfolioWasPending = Boolean(state.portfolioSync?.dirty);
   let position = !state.portfolioSync?.dirty && state.dashboard.portfolio.positions.find(p => p.symbol === symbol);
-  const market = state.dashboard.markets.find(p => p.symbol === symbol)||state.dashboard.analysis_assets.find(p=>p.symbol===symbol);
+  const market = state.dashboard.markets.find(p => p.symbol === symbol) || state.dashboard.analysis_assets.find(p => p.symbol === symbol);
   state.selected = position || {symbol, name: market?.name || symbol, current_price: market?.price,
     pnl_pct: market?.change_pct || 0, discipline: {action:'HOLD_DISCIPLINE',severity:'normal',reason:'非持仓标的，仅展示行情'}};
-  const chartResponse = await request(`/api/assets/${encodeURIComponent(symbol)}/chart?period=${encodeURIComponent(requestedPeriod)}`);
-  if(selection!==state.chartSelection||state.period!==requestedPeriod||state.selected?.symbol!==symbol)return;
-  state.chart = normalizeChartPayload(chartResponse, requestedPeriod);
-  // A portfolio commit may finish while the old chart request is in flight.
-  if (portfolioWasPending || portfolioRevision !== (state.portfolioSync?.revision || 0) || state.portfolioSync?.dirty) {
+  const ctrl = beginViewAbort('overviewChart');
+  const isEn = Boolean(window.RoofTopI18n?.isEn?.());
+  const displayName = state.selected.name && state.selected.name !== symbol ? `${state.selected.name} (${symbol})` : symbol;
+  state._chartLoading = true;
+  const loadToken = opts.silent ? 0 : RoofTopUiLoading.begin({
+    view: 'overview',
+    key: `chart:${symbol}:${requestedPeriod}`,
+    label: isEn ? 'Loading complete K-line history…' : '正在加载完整历史 K 线数据…',
+    sublabel: `${displayName} · ${requestedPeriod}`,
+    maxMs: 26000,
+  });
+  try {
+    const chartResponse = await request(
+      `/api/assets/${encodeURIComponent(symbol)}/chart?period=${encodeURIComponent(requestedPeriod)}`,
+      ctrl ? { signal: ctrl.signal } : undefined,
+      24000,
+    );
+    if (selection !== state.chartSelection || state.period !== requestedPeriod || state.selected?.symbol !== symbol) return;
+    state.chart = normalizeChartPayload(chartResponse, requestedPeriod);
+    // A portfolio commit may finish while the old chart request is in flight.
+    if (portfolioWasPending || portfolioRevision !== (state.portfolioSync?.revision || 0) || state.portfolioSync?.dirty) {
+      position = !state.portfolioSync?.dirty && state.dashboard.portfolio.positions.find(p => p.symbol === symbol);
+      state.selected = position || {symbol, name:market?.name || symbol,
+        discipline:{action:'HOLD_DISCIPLINE',severity:'normal',reason:'非持仓标的，仅展示行情'}};
+      state.chart.lines = position?.lines || null;
+    }
+    if (state.chart.legacy_backend) {
+      state.period = '1d';
+      $('#warning').textContent = '检测到仍在运行的旧版后台：当前已安全降级为日K。请重启后台服务以启用全部周期、搜索、事件预测和财经资料库。';
+      $('#warning').classList.add('negative');
+      $('#warning').hidden = false;
+    }
     position = !state.portfolioSync?.dirty && state.dashboard.portfolio.positions.find(p => p.symbol === symbol);
-    state.selected = position || {symbol, name:market?.name || symbol,
-      discipline:{action:'HOLD_DISCIPLINE',severity:'normal',reason:'非持仓标的，仅展示行情'}};
-    state.chart.lines = position?.lines || null;
+    state.chart.lines = position?.has_reliable_price === true ? position.lines : null;
+    $('#assetName').textContent = state.selected.name;
+    const livePrice = state.chart.quote ? state.chart.quote.price : (state.chart.series.at(-1)?.close ?? state.selected.current_price);
+    $('#assetPrice').textContent = Number.isFinite(livePrice) ? `${state.chart.asset?.asset_type === 'INDEX' ? '点位' : state.chart.asset?.currency === 'USD' ? 'US$' : '¥'} ${money(livePrice, 3)}` : '—';
+    const displayChange = state.chart.quote ? state.chart.quote.change_pct : (state.chart.series.at(-1)?.change_pct ?? state.selected.pnl_pct);
+    $('#assetPnl').textContent = Number.isFinite(displayChange) ? pct(displayChange) : '—';
+    $('#assetPnl').className = 'change-pill';
+    $('#assetPnl').style.color = chartTrendColor(displayChange || 0);
+    renderPeriods(state.chart.periods);
+    renderChart(state.chart);
+    renderDiscipline(position || state.selected);
+    $('#recheckButton').disabled = position?.has_reliable_price !== true || Boolean(state.portfolioSync?.dirty);
+    state._lastRealtimeChartAt = Date.now();
+  } catch (err) {
+    if (err?.name === 'AbortError' || selection !== state.chartSelection) return;
+    throw err;
+  } finally {
+    if (selection === state.chartSelection) state._chartLoading = false;
+    RoofTopUiLoading.end(loadToken);
   }
-  if (state.chart.legacy_backend) {
-    state.period = '1d';
-    $('#warning').textContent = '检测到仍在运行的旧版后台：当前已安全降级为日K。请重启后台服务以启用全部周期、搜索、事件预测和财经资料库。';
-    $('#warning').classList.add('negative');
-    $('#warning').hidden = false;
-  }
-  position=!state.portfolioSync?.dirty&&state.dashboard.portfolio.positions.find(p=>p.symbol===symbol);
-  state.chart.lines=position?.has_reliable_price===true?position.lines:null;
-  $('#assetName').textContent = state.selected.name;
-  const livePrice = state.chart.quote ? state.chart.quote.price : (state.chart.series.at(-1)?.close??state.selected.current_price);
-  $('#assetPrice').textContent = Number.isFinite(livePrice)?`${state.chart.asset?.asset_type==='INDEX'?'点位':state.chart.asset?.currency==='USD'?'US$':'¥'} ${money(livePrice, 3)}`:'—';
-  const displayChange = state.chart.quote ? state.chart.quote.change_pct : (state.chart.series.at(-1)?.change_pct??state.selected.pnl_pct);
-  $('#assetPnl').textContent = Number.isFinite(displayChange)?pct(displayChange):'—';
-  $('#assetPnl').className = 'change-pill';
-  $('#assetPnl').style.color = chartTrendColor(displayChange || 0);
-  renderPeriods(state.chart.periods);
-  renderChart(state.chart);
-  renderDiscipline(position || state.selected);
-  $('#recheckButton').disabled = position?.has_reliable_price!==true || Boolean(state.portfolioSync?.dirty);
 }
 
 async function refreshRealtimeOverview(){
@@ -623,10 +814,12 @@ async function refreshRealtimeOverview(){
         sync.retryAfter=Date.now()+(state.dashboard.meta?.poll_seconds||2)*1000;
         showPortfolioSyncPending(`持仓读取失败：${sync.error}。正在自动重试。`);return;
       }
-      if(!state.selected?.symbol)return;
+      if(!state.selected?.symbol||state._chartLoading)return;
+      if(Date.now()-(state._lastRealtimeChartAt||0)<6000)return;
       const symbol=state.selected.symbol,period=state.period,selection=state.chartSelection;
       const response=normalizeChartPayload(await request(`/api/assets/${encodeURIComponent(symbol)}/chart?period=${encodeURIComponent(period)}`,undefined,10000),period);
-      if(portfolioRevision!==(state.portfolioSync?.revision||0)||state.portfolioSync?.dirty||state.selected?.symbol!==symbol||state.period!==period||state.chartSelection!==selection)return;
+      if(state._chartLoading||portfolioRevision!==(state.portfolioSync?.revision||0)||state.portfolioSync?.dirty||state.selected?.symbol!==symbol||state.period!==period||state.chartSelection!==selection)return;
+      state._lastRealtimeChartAt=Date.now();
       const wasAtEnd=!state.chartWindow||state.chartWindow.end>=(state.chart?.series?.length||0);
       const position=state.dashboard.portfolio.positions.find(p=>p.symbol===symbol);
       response.lines=position?.has_reliable_price===true?position.lines:null;
@@ -1259,74 +1452,104 @@ async function renderGraphPage() {
     const listingCache = (state.eventGraphsListing ||= {});
     const graphCache = (state.eventGraphBundles ||= {});
     const graphsViewEl = $('#graphsView');
+    const isEn = lang === 'en' || Boolean(window.RoofTopI18n?.isEn?.());
     let listing = listingCache[lang]?.listing || null;
-    if (!listing) {
-      if (graphsViewEl && !graphsViewEl.children.length) {
-        graphsViewEl.innerHTML = '<section class="panel graph-panel"><div class="panel-head"><div class="eg-brand-head"><p class="eyebrow">EVENT PREDICTION &amp; MULTI-ROLE SIMULATION</p><h2>事件预测 · 因果事件图谱与多角色情景推演</h2></div></div><div id="graphContext" role="status">正在读取事件预测图谱目录…</div><div class="graph-workspace"><div id="graphCanvas" class="graph-canvas"><div class="empty-state">正在同步因果事件图谱…</div></div><aside id="graphInspector" class="graph-inspector">选择节点查看属性</aside></div><div id="graphSimulationBox" class="eg-unified-simulation-box"></div><div id="graphPriceCurveBox"></div></section>';
-      }
-      listing = await request(`/api/event-graphs?lang=${encodeURIComponent(lang)}`);
-      listingCache[lang] = { ts: Date.now(), listing };
-    } else if (Date.now() - (listingCache[lang].ts || 0) > 15000) {
-      request(`/api/event-graphs?lang=${encodeURIComponent(lang)}`).then(fresh => {
-        listingCache[lang] = { ts: Date.now(), listing: fresh };
-        const sel = $('#graphSelect');
-        if (sel && Array.isArray(fresh?.graphs) && fresh.graphs.length !== sel.options.length) {
-          const curVal = sel.value;
-          sel.innerHTML = fresh.graphs.map(g => `<option value="${g.id}">${safe(g.title)}</option>`).join('');
-          if ([...sel.options].some(o => o.value === curVal)) sel.value = curVal;
+    const initLoadToken = !listing ? RoofTopUiLoading.begin({
+      view: 'graphs',
+      key: `graphs-init:${lang}`,
+      label: isEn ? 'Loading complete event forecast graph…' : '正在加载完整事件预测图谱…',
+      sublabel: isEn ? 'Fetching causal nodes, edges & simulation history' : '正在同步因果事件节点、传导边与推演历史',
+      maxMs: 28000,
+    }) : 0;
+    try {
+      if (!listing) {
+        if (graphsViewEl && !graphsViewEl.children.length) {
+          graphsViewEl.innerHTML = '<section class="panel graph-panel"><div class="panel-head"><div class="eg-brand-head"><p class="eyebrow">EVENT PREDICTION &amp; MULTI-ROLE SIMULATION</p><h2>事件预测 · 因果事件图谱与多角色情景推演</h2></div></div><div id="graphContext" role="status">正在读取事件预测图谱目录…</div><div class="graph-workspace"><div id="graphCanvas" class="graph-canvas"><div class="empty-state">正在同步因果事件图谱…</div></div><aside id="graphInspector" class="graph-inspector">选择节点查看属性</aside></div><div id="graphSimulationBox" class="eg-unified-simulation-box"></div><div id="graphPriceCurveBox"></div></section>';
         }
-      }).catch(() => {});
-    }
-
-    const graphs = Array.isArray(listing?.graphs) ? listing.graphs : [];
-    const preferred = graphs.find(g => g.status === 'CONDITIONAL_FORECAST') || graphs[0] || null;
-    $('#graphsView').innerHTML = `<section class="panel graph-panel"><div class="panel-head"><div class="eg-brand-head"><p class="eyebrow">EVENT PREDICTION &amp; MULTI-ROLE SIMULATION</p><h2>事件预测 · 因果事件图谱与多角色情景推演</h2></div><div class="eg-toolbar-right"><label class="eg-select-label"><span>当前事件预测图</span><select id="graphSelect">${graphs.map(g => `<option value="${g.id}" ${preferred && g.id === preferred.id ? 'selected' : ''}>${safe(g.title)}</option>`).join('')}</select></label></div></div><div id="graphContext" role="status"></div><div class="graph-workspace"><div id="graphCanvas" class="graph-canvas"></div><aside id="graphInspector" class="graph-inspector">选择节点查看属性</aside></div><div id="graphSimulationBox" class="eg-unified-simulation-box"></div><div id="graphPriceCurveBox"></div></section>`;
-
-    let graphRequest = 0;
-    const load = async id => {
-      const current = ++graphRequest;
-      const activeLang = window.RoofTopI18n?.getLang?.() || 'zh';
-      const cacheKey = `${activeLang}:${id}`;
-      const cachedBundle = graphCache[cacheKey];
-      if (cachedBundle && Date.now() - cachedBundle.ts < 60000) {
-        state.graph = cachedBundle.data;
-        renderGraph(cachedBundle.data);
-        window.syncEventSimulationGraph?.(id);
-        return;
+        const listCtrl = beginViewAbort('eventGraphList');
+        listing = await request(`/api/event-graphs?lang=${encodeURIComponent(lang)}`, listCtrl ? { signal: listCtrl.signal } : undefined, 22000);
+        listingCache[lang] = { ts: Date.now(), listing };
+      } else if (Date.now() - (listingCache[lang].ts || 0) > 15000) {
+        request(`/api/event-graphs?lang=${encodeURIComponent(lang)}`, undefined, 15000).then(fresh => {
+          listingCache[lang] = { ts: Date.now(), listing: fresh };
+          const sel = $('#graphSelect');
+          if (sel && Array.isArray(fresh?.graphs) && fresh.graphs.length !== sel.options.length) {
+            const curVal = sel.value;
+            sel.innerHTML = fresh.graphs.map(g => `<option value="${g.id}">${safe(g.title)}</option>`).join('');
+            if ([...sel.options].some(o => o.value === curVal)) sel.value = curVal;
+          }
+        }).catch(() => {});
       }
-      $('#graphContext').textContent = '正在读取事件预测图…';
-      try {
-        const data = await request(`/api/event-graphs/${encodeURIComponent(id)}?lang=${encodeURIComponent(activeLang)}`);
-        graphCache[cacheKey] = { ts: Date.now(), data };
-        if (current !== graphRequest) return;
-        state.graph = data;
-        renderGraph(data);
-        window.syncEventSimulationGraph?.(id);
-      } catch (error) {
-        if (current === graphRequest) {
+
+      const graphs = Array.isArray(listing?.graphs) ? listing.graphs : [];
+      const preferred = graphs.find(g => g.status === 'CONDITIONAL_FORECAST') || graphs[0] || null;
+      $('#graphsView').innerHTML = `<section class="panel graph-panel"><div class="panel-head"><div class="eg-brand-head"><p class="eyebrow">EVENT PREDICTION &amp; MULTI-ROLE SIMULATION</p><h2>事件预测 · 因果事件图谱与多角色情景推演</h2></div><div class="eg-toolbar-right"><label class="eg-select-label"><span>当前事件预测图</span><select id="graphSelect">${graphs.map(g => `<option value="${g.id}" ${preferred && g.id === preferred.id ? 'selected' : ''}>${safe(g.title)}</option>`).join('')}</select></label></div></div><div id="graphContext" role="status"></div><div class="graph-workspace"><div id="graphCanvas" class="graph-canvas"></div><aside id="graphInspector" class="graph-inspector">选择节点查看属性</aside></div><div id="graphSimulationBox" class="eg-unified-simulation-box"></div><div id="graphPriceCurveBox"></div></section>`;
+
+      let graphRequest = 0;
+      const load = async id => {
+        const current = ++graphRequest;
+        const activeLang = window.RoofTopI18n?.getLang?.() || 'zh';
+        const activeIsEn = activeLang === 'en' || Boolean(window.RoofTopI18n?.isEn?.());
+        const cacheKey = `${activeLang}:${id}`;
+        const cachedBundle = graphCache[cacheKey];
+        if (cachedBundle && Date.now() - cachedBundle.ts < 60000) {
+          state.graph = cachedBundle.data;
+          renderGraph(cachedBundle.data);
+          window.syncEventSimulationGraph?.(id);
+          return;
+        }
+        const selectedTitle = graphs.find(g => String(g.id) === String(id))?.title || `#${id}`;
+        const graphCtrl = beginViewAbort('eventGraph');
+        const graphLoadToken = RoofTopUiLoading.begin({
+          view: 'graphs',
+          key: `graph:${cacheKey}`,
+          label: activeIsEn ? 'Loading complete event forecast graph…' : '正在加载完整事件预测图谱…',
+          sublabel: selectedTitle,
+          maxMs: 26000,
+        });
+        $('#graphContext').textContent = '正在读取事件预测图…';
+        try {
+          const data = await request(
+            `/api/event-graphs/${encodeURIComponent(id)}?lang=${encodeURIComponent(activeLang)}`,
+            graphCtrl ? { signal: graphCtrl.signal } : undefined,
+            24000,
+          );
+          graphCache[cacheKey] = { ts: Date.now(), data };
+          if (current !== graphRequest) return;
+          state.graph = data;
+          renderGraph(data);
+          window.syncEventSimulationGraph?.(id);
+        } catch (error) {
+          if (error?.name === 'AbortError' || current !== graphRequest) return;
           $('#graphContext').textContent = '图谱读取失败';
           $('#graphCanvas').innerHTML = `<div class="empty-state">${safe(error.message)}</div>`;
+        } finally {
+          RoofTopUiLoading.end(graphLoadToken);
         }
+      };
+
+      $('#graphSelect').onchange = event => load(event.target.value);
+      if (!window.__egLangBound) {
+        window.__egLangBound = true;
+        window.addEventListener('rooftop:lang-changed', () => {
+          if (state.eventGraphBundles) state.eventGraphBundles = {}; if ($('#graphsView')?.classList.contains('active') || $('#graphsView')?.children.length) void renderGraphPage();
+        });
       }
-    };
 
-    $('#graphSelect').onchange = event => load(event.target.value);
-    if (!window.__egLangBound) {
-      window.__egLangBound = true;
-      window.addEventListener('rooftop:lang-changed', () => {
-        if (state.eventGraphBundles) state.eventGraphBundles = {}; if ($('#graphsView')?.classList.contains('active') || $('#graphsView')?.children.length) void renderGraphPage();
-      });
-    }
-
-    if (preferred) {
-      $('#graphSelect').value = String(preferred.id);
-      await Promise.all([
-        load(preferred.id),
-        Promise.resolve(window.mountEventSimulation?.()),
-      ]);
-    } else {
-      $('#graphCanvas').innerHTML = '<div class="empty-state">暂无事件预测图</div>';
-      await window.mountEventSimulation?.();
+      if (preferred) {
+        $('#graphSelect').value = String(preferred.id);
+        await Promise.all([
+          load(preferred.id),
+          Promise.resolve(window.mountEventSimulation?.()),
+        ]);
+      } else {
+        $('#graphCanvas').innerHTML = '<div class="empty-state">暂无事件预测图</div>';
+        await window.mountEventSimulation?.();
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') throw err;
+    } finally {
+      RoofTopUiLoading.end(initLoadToken);
     }
   })().finally(() => {
     state._graphPageInFlight = null;
@@ -1554,10 +1777,15 @@ function bindNavigation() {
     if (!target) return;
     isPluginSettingsMode = false;
     const prevRoute = state.currentView;
-    if (prevRoute !== route) window.scrollTo?.(0, 0);
+    if (prevRoute && prevRoute !== route) {
+      abortViewRequests(prevRoute);
+      RoofTopUiLoading.clearView(prevRoute);
+      window.scrollTo?.(0, 0);
+    }
     if (route !== 'marketquote' && typeof marketQuoteState !== 'undefined') setDocTitle(marketQuoteState.baseDocTitle);
     remembered[group] = route;
     state.currentView = route;
+    RoofTopUiLoading.syncDom();
     lastExtensionRoute = route === 'marketquote' || route === 'portfolio' ? 'overview' : route;
     syncModeChrome(route);
 
@@ -1602,9 +1830,14 @@ function bindNavigation() {
     if (!target) return;
     isPluginSettingsMode = true;
     const prevRoute = state.currentView;
-    if (prevRoute !== route) window.scrollTo?.(0, 0);
+    if (prevRoute && prevRoute !== route) {
+      abortViewRequests(prevRoute);
+      RoofTopUiLoading.clearView(prevRoute);
+      window.scrollTo?.(0, 0);
+    }
     if (typeof marketQuoteState !== 'undefined') setDocTitle(`RoofTop Lab 插件设置 | ${marketQuoteState.baseDocTitle}`);
     state.currentView = route;
+    RoofTopUiLoading.syncDom();
     syncModeChrome(route);
 
     document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view === target));
@@ -1896,6 +2129,15 @@ function schedulePostPaintWorkspacePreload() {
 }
 
 async function initialize() {
+  const isOverviewBoot = !state.currentView || state.currentView === 'overview';
+  const isEnBoot = Boolean(window.RoofTopI18n?.isEn?.());
+  const bootOverviewToken = (isOverviewBoot && !state.chart) ? RoofTopUiLoading.begin({
+    view: 'overview',
+    key: 'overview-boot',
+    label: isEnBoot ? 'Loading complete K-line history…' : '正在加载完整历史 K 线数据…',
+    sublabel: isEnBoot ? 'Syncing market overview & 3-year K-line series' : '正在同步全球行情与近 3 年完整 K 线历史',
+    maxMs: 28000,
+  }) : 0;
   try {
     const isGraphsBoot = state.currentView === 'graphs' || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('view') === 'graphs');
     const earlyGraphsPromise = (isGraphsBoot && !state.chart?.legacy_backend)
@@ -1930,7 +2172,7 @@ async function initialize() {
     if (linked.asset && !assets.some(p => p.symbol === linked.asset)) $('#assetSelect').add(new Option(linked.asset, linked.asset));
     $('#assetSelect').value = nextSymbol;
     try {
-      await selectAsset(nextSymbol);
+      await selectAsset(nextSymbol, { silent: !isOverviewBoot });
     } catch (error) {
       if (!linked.asset) throw error;
       showMissingLinkedAsset(linked.asset, error);
@@ -1958,6 +2200,8 @@ async function initialize() {
       notice.querySelector('span').textContent = `页面载入失败：${error.message}`;
       notice.querySelector('button').onclick = async () => { notice.hidden = true; await initialize(); };
     }
+  } finally {
+    RoofTopUiLoading.end(bootOverviewToken);
   }
 }
 if(typeof window!=='undefined')window.initialize=initialize;

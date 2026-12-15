@@ -6,12 +6,12 @@
   "sidebar_order": 60,
   "order": 60,
   "title": "Skills · 本地分级 Skill 目录、远端 Skill 在线编辑与社区异构方法论蒸馏",
-  "thread_workers": 4,
+  "thread_workers": 6,
   "process_offload": false,
   "sub_units": [
-    { "id": "local_skills", "name": "本地 Skill 目录与分级详情", "mode": "thread", "workers": 2 },
-    { "id": "remote_skills", "name": "远端 Skill 检索与在线编辑", "mode": "thread", "workers": 1 },
-    { "id": "skill_distiller", "name": "异构方法论 Skill 蒸馏", "mode": "thread", "workers": 1 }
+    { "id": "local_skills", "name": "本地 Skill 目录与分级详情", "mode": "thread", "workers": 3 },
+    { "id": "remote_skills", "name": "远端 Skill 检索与在线编辑", "mode": "thread", "workers": 2 },
+    { "id": "skill_distiller", "name": "异构方法论 Skill 蒸馏", "mode": "thread", "workers": 2 }
   ],
   "owned_routes": [
     "GET /api/local-skills",

@@ -18,6 +18,23 @@ _SYNTHETIC_FALLBACK_KEYS = {
 }
 
 
+_GRAPH_INFLIGHT_LOCK = threading.Lock()
+_GRAPH_INFLIGHT_LOCKS: dict[int, threading.Lock] = {}
+
+
+def _get_graph_lock(graph_id: int) -> threading.Lock:
+    with _GRAPH_INFLIGHT_LOCK:
+        lk = _GRAPH_INFLIGHT_LOCKS.get(graph_id)
+        if lk is None:
+            lk = threading.Lock()
+            _GRAPH_INFLIGHT_LOCKS[graph_id] = lk
+            if len(_GRAPH_INFLIGHT_LOCKS) > 128:
+                for k in list(_GRAPH_INFLIGHT_LOCKS.keys())[:32]:
+                    if not _GRAPH_INFLIGHT_LOCKS[k].locked():
+                        _GRAPH_INFLIGHT_LOCKS.pop(k, None)
+        return lk
+
+
 def register(ctx: PluginContext) -> None:
     def _ensure_offline_showcase_only() -> None:
         from app import on_demand_remote
@@ -207,15 +224,17 @@ def register(ctx: PluginContext) -> None:
         lang = req.q_str("lang", "zh").strip().lower()
         assert req.match is not None
         graph_id = int(req.match.group(1))
+        # Run directly on event-forecast's dedicated `event_read` thread pool so
+        # in-process 10-min warmed remote graph bundles & caches are shared cleanly
+        # without spawn-process IPC or cross-page contention.
         payload = server.get_cached_event_graph_payload(graph_id)
         if payload is None:
-            payload = ctx.process_pool.run_or_fallback(
-                "event_graph_render_payload",
-                server.event_graph_payload,
-                graph_id,
-            )
-            if payload is not None:
-                server.store_cached_event_graph_payload(graph_id, payload)
+            with _get_graph_lock(graph_id):
+                payload = server.get_cached_event_graph_payload(graph_id)
+                if payload is None:
+                    payload = server.event_graph_payload(graph_id)
+                    if payload is not None:
+                        server.store_cached_event_graph_payload(graph_id, payload)
         if payload is None:
             return {"graph": None, "nodes": [], "edges": []}, HTTPStatus.NOT_FOUND
         if lang == "en":

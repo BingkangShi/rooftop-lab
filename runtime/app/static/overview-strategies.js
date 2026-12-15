@@ -326,17 +326,31 @@ async function mountStrategyFundChart(account){
   if(!payload){
     if(watchState.loadingChart[cacheKey])return;
     watchState.loadingChart[cacheKey]=true;
+    const isEn=Boolean(window.RoofTopI18n?.isEn?.());
+    const loadToken=window.RoofTopUiLoading?.begin?.({
+      view:'overview',
+      key:`strategy-chart:${cacheKey}`,
+      label:isEn?'Loading strategy K-line history…':'正在加载盯盘策略完整 K 线历史…',
+      sublabel:`${account.name||account.id} · ${period}`,
+      maxMs:24000,
+    })||0;
+    const ctrl=window.RoofTopViewAbort?.begin?.(`overviewStrategyChart:${account.id}`);
     try{
-      const r=await fetch(`/api/overview/strategy-chart?account=${encodeURIComponent(account.id)}&symbol=__FUND__&period=${encodeURIComponent(period)}`);
+      const r=await fetch(
+        `/api/overview/strategy-chart?account=${encodeURIComponent(account.id)}&symbol=__FUND__&period=${encodeURIComponent(period)}`,
+        ctrl?{signal:ctrl.signal}:undefined
+      );
       const d=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(d.error||`HTTP ${r.status}`);
       payload=d;
       watchState.chartData[cacheKey]=payload;
     }catch(err){
+      if(err?.name==='AbortError')return;
       host.innerHTML=`<div class="empty-state">策略总市值 K 线加载失败：${esc(err.message)}</div>`;
       return;
     }finally{
       delete watchState.loadingChart[cacheKey];
+      window.RoofTopUiLoading?.end?.(loadToken);
     }
   }
 

@@ -494,105 +494,136 @@ def _infer_asset_metadata(conn, symbol: str, quote=None) -> dict:
 
 
 def chart_payload(symbol, period="1d"):
-    with closing(connect()) as conn:
-        asset = conn.execute("SELECT * FROM assets WHERE symbol=?", (symbol,)).fetchone()
-        quote = conn.execute(
-            f"""SELECT q.*,ds.code AS source FROM quote_snapshots q JOIN data_sources ds ON ds.id=q.source_id
-               WHERE q.asset_symbol=? ORDER BY {quote_order_sql()} LIMIT 1""",
-            (symbol,),
-        ).fetchone()
-        chart = build_chart_series(conn, symbol, period)
-        if not asset and not quote and not chart["series"]:
-            return None
-        if asset:
-            asset_dict = dict(asset)
-            sym_up = str(symbol or "").strip().upper()
-            if sym_up.startswith(("HKI.", "HK.", "HKEX.")) and asset_dict.get("market") == "CN":
-                asset_dict["market"] = "HK"
-                asset_dict["currency"] = "HKD"
-            elif sym_up.startswith(("USI.", "US.")) and asset_dict.get("market") == "CN":
-                asset_dict["market"] = "US"
-                asset_dict["currency"] = "USD"
-            elif sym_up.startswith("CRYPTO.") and asset_dict.get("currency") == "CNY":
-                asset_dict["market"] = "CRYPTO"
-                asset_dict["currency"] = "USD"
-        else:
-            asset_dict = _infer_asset_metadata(conn, symbol, quote)
-        position = load_position(conn, symbol) if asset else None
-        lines = position["lines"] if position else None
-        from .index_quantity import INDEXES, SOURCE
-        component_index = symbol in INDEXES.values()
-        official_daily = chart["coverage"]["sources"] == [SOURCE]
-        if (
-            quote
-            and asset_dict.get("asset_type") != "CRYPTO"
-            and period == "1d"
-            and chart["series"]
-            and not (official_daily and str(quote["observed_at"])[:10] <= str(chart["series"][-1]["time"])[:10])
-        ):
-            observed_date = str(quote["observed_at"])[:10]
-            current = {
-                "time": observed_date,
-                "open": quote["open"] or quote["price"],
-                "high": quote["high"] or quote["price"],
-                "low": quote["low"] or quote["price"],
-                "close": quote["price"],
-                "volume": quote["volume"] or 0,
-                "amount": quote["amount"] or 0,
+    from .db import connect as _default_connect
+
+    use_parallel_daily = (
+        period != "1d"
+        and connect is _default_connect
+        and os.environ.get("ROOFTOP_HTTP_TEST_ISOLATED") != "1"
+    )
+    daily_future = None
+    daily_executor = None
+    if use_parallel_daily:
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _build_daily_series():
+            with closing(connect()) as dconn:
+                return build_chart_series(dconn, symbol, "1d")["series"]
+
+        daily_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="chart-daily-risk")
+        daily_future = daily_executor.submit(_build_daily_series)
+
+    try:
+        with closing(connect()) as conn:
+            asset = conn.execute("SELECT * FROM assets WHERE symbol=?", (symbol,)).fetchone()
+            quote = conn.execute(
+                f"""SELECT q.*,ds.code AS source FROM quote_snapshots q JOIN data_sources ds ON ds.id=q.source_id
+                   WHERE q.asset_symbol=? ORDER BY {quote_order_sql()} LIMIT 1""",
+                (symbol,),
+            ).fetchone()
+            chart = build_chart_series(conn, symbol, period)
+            if not asset and not quote and not chart["series"]:
+                return None
+            if asset:
+                asset_dict = dict(asset)
+                sym_up = str(symbol or "").strip().upper()
+                if sym_up.startswith(("HKI.", "HK.", "HKEX.")) and asset_dict.get("market") == "CN":
+                    asset_dict["market"] = "HK"
+                    asset_dict["currency"] = "HKD"
+                elif sym_up.startswith(("USI.", "US.")) and asset_dict.get("market") == "CN":
+                    asset_dict["market"] = "US"
+                    asset_dict["currency"] = "USD"
+                elif sym_up.startswith("CRYPTO.") and asset_dict.get("currency") == "CNY":
+                    asset_dict["market"] = "CRYPTO"
+                    asset_dict["currency"] = "USD"
+            else:
+                asset_dict = _infer_asset_metadata(conn, symbol, quote)
+            position = load_position(conn, symbol) if asset else None
+            lines = position["lines"] if position else None
+            from .index_quantity import INDEXES, SOURCE
+            component_index = symbol in INDEXES.values()
+            official_daily = chart["coverage"]["sources"] == [SOURCE]
+            if (
+                quote
+                and asset_dict.get("asset_type") != "CRYPTO"
+                and period == "1d"
+                and chart["series"]
+                and not (official_daily and str(quote["observed_at"])[:10] <= str(chart["series"][-1]["time"])[:10])
+            ):
+                observed_date = str(quote["observed_at"])[:10]
+                current = {
+                    "time": observed_date,
+                    "open": quote["open"] or quote["price"],
+                    "high": quote["high"] or quote["price"],
+                    "low": quote["low"] or quote["price"],
+                    "close": quote["price"],
+                    "volume": quote["volume"] or 0,
+                    "amount": quote["amount"] or 0,
+                }
+                if component_index:
+                    current.update(volume=None, amount=None)
+                    chart["quantity_note"] += "；最新报价日量额暂不混入，等待成分股日线"
+                if str(chart["series"][-1]["time"])[:10] == observed_date:
+                    prev_bar = chart["series"][-1]
+                    prev_vol = prev_bar.get("volume")
+                    prev_amt = prev_bar.get("amount")
+                    prev_bar.update(current)
+                    if (prev_bar.get("volume") is None or prev_bar.get("volume") == 0) and prev_vol:
+                        prev_bar["volume"] = prev_vol
+                    if (prev_bar.get("amount") is None or prev_bar.get("amount") == 0) and prev_amt:
+                        prev_bar["amount"] = prev_amt
+                elif observed_date > str(chart["series"][-1]["time"])[:10]:
+                    chart["series"].append(current)
+                add_ma5(chart["series"])
+                add_technical_indicators(chart["series"], symbol, allow_amount_estimate=not component_index)
+                chart["coverage"]["view_last_bar"] = observed_date
+            if quote and chart["series"] and quote["turnover_rate"] is not None:
+                chart["series"][-1]["turnover_rate"] = quote["turnover_rate"]
+            if period == "1d":
+                daily = chart["series"]
+            elif daily_future is not None:
+                try:
+                    daily = daily_future.result()
+                except Exception:
+                    daily = build_chart_series(conn, symbol, "1d")["series"]
+            else:
+                daily = build_chart_series(conn, symbol, "1d")["series"]
+            return {
+                "asset": asset_dict,
+                "quote": dict(quote) if quote else None,
+                "lines": lines,
+                "position_valuation": (
+                    {
+                        k: position.get(k)
+                        for k in (
+                            "has_reliable_price",
+                            "valuation_reason",
+                            "verification_status",
+                            "valuation_status",
+                            "price_source",
+                            "price_observed_at",
+                        )
+                    }
+                    if position
+                    else None
+                ),
+                "risk": (
+                    market_risk([p["close"] for p in daily])
+                    if len(daily) >= 21
+                    else {
+                        "annualized_volatility": None,
+                        "max_drawdown": None,
+                        "momentum_20d": None,
+                        "status": "INSUFFICIENT_HISTORY",
+                        "sample_count": len(daily),
+                    }
+                ),
+                "periods": [{"key": key, "label": label} for key, label in SUPPORTED_PERIODS.items()],
+                **chart,
             }
-            if component_index:
-                current.update(volume=None, amount=None)
-                chart["quantity_note"] += "；最新报价日量额暂不混入，等待成分股日线"
-            if str(chart["series"][-1]["time"])[:10] == observed_date:
-                prev_bar = chart["series"][-1]
-                prev_vol = prev_bar.get("volume")
-                prev_amt = prev_bar.get("amount")
-                prev_bar.update(current)
-                if (prev_bar.get("volume") is None or prev_bar.get("volume") == 0) and prev_vol:
-                    prev_bar["volume"] = prev_vol
-                if (prev_bar.get("amount") is None or prev_bar.get("amount") == 0) and prev_amt:
-                    prev_bar["amount"] = prev_amt
-            elif observed_date > str(chart["series"][-1]["time"])[:10]:
-                chart["series"].append(current)
-            add_ma5(chart["series"])
-            add_technical_indicators(chart["series"], symbol, allow_amount_estimate=not component_index)
-            chart["coverage"]["view_last_bar"] = observed_date
-        if quote and chart["series"] and quote["turnover_rate"] is not None:
-            chart["series"][-1]["turnover_rate"] = quote["turnover_rate"]
-        daily = build_chart_series(conn, symbol, "1d")["series"]
-        return {
-            "asset": asset_dict,
-            "quote": dict(quote) if quote else None,
-            "lines": lines,
-            "position_valuation": (
-                {
-                    k: position.get(k)
-                    for k in (
-                        "has_reliable_price",
-                        "valuation_reason",
-                        "verification_status",
-                        "valuation_status",
-                        "price_source",
-                        "price_observed_at",
-                    )
-                }
-                if position
-                else None
-            ),
-            "risk": (
-                market_risk([p["close"] for p in daily])
-                if len(daily) >= 21
-                else {
-                    "annualized_volatility": None,
-                    "max_drawdown": None,
-                    "momentum_20d": None,
-                    "status": "INSUFFICIENT_HISTORY",
-                    "sample_count": len(daily),
-                }
-            ),
-            "periods": [{"key": key, "label": label} for key, label in SUPPORTED_PERIODS.items()],
-            **chart,
-        }
+    finally:
+        if daily_executor is not None:
+            daily_executor.shutdown(wait=False, cancel_futures=True)
 
 
 def portfolio_risk_payload(symbol):

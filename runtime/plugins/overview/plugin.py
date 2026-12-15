@@ -7,6 +7,7 @@ distribution computation to ``process_pool``.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from contextlib import closing
 from http import HTTPStatus
 import os
@@ -15,6 +16,34 @@ import time
 from urllib.parse import unquote
 
 from app.plugin_kernel import PluginContext, RequestContext
+
+_CHART_CACHE_LOCK = threading.RLock()
+_CHART_CACHE: "OrderedDict[tuple[str, str, str], tuple[float, object]]" = OrderedDict()
+_CHART_CACHE_MAX_ENTRIES = 96
+_CHART_INFLIGHT_LOCK = threading.Lock()
+_CHART_INFLIGHT_LOCKS: "dict[tuple[str, str, str], threading.Lock]" = {}
+
+
+def _chart_cache_ttl(period: str) -> float:
+    return 4.0 if period in ("time", "5d", "1m", "5m", "15m", "30m", "60m", "120m") else 18.0
+
+
+def _get_chart_key_lock(cache_key: tuple[str, str, str]) -> threading.Lock:
+    with _CHART_INFLIGHT_LOCK:
+        lk = _CHART_INFLIGHT_LOCKS.get(cache_key)
+        if lk is None:
+            lk = threading.Lock()
+            _CHART_INFLIGHT_LOCKS[cache_key] = lk
+            if len(_CHART_INFLIGHT_LOCKS) > 256:
+                for k in list(_CHART_INFLIGHT_LOCKS.keys())[:64]:
+                    if not _CHART_INFLIGHT_LOCKS[k].locked():
+                        _CHART_INFLIGHT_LOCKS.pop(k, None)
+        return lk
+
+
+def invalidate_chart_cache() -> None:
+    with _CHART_CACHE_LOCK:
+        _CHART_CACHE.clear()
 
 _DASHBOARD_SWR_LOCK = threading.RLock()
 _DASHBOARD_SWR_TTL_SECONDS = 3.0
@@ -31,6 +60,7 @@ def invalidate_dashboard_cache() -> None:
     with _DASHBOARD_SWR_LOCK:
         _DASHBOARD_SWR_STATE["ts"] = 0.0
         _DASHBOARD_SWR_STATE["encoded"] = None
+    invalidate_chart_cache()
 
 
 def _slim_dashboard_strategy_lab(lab):
@@ -375,13 +405,47 @@ def register(ctx: PluginContext) -> None:
 
     def get_asset_chart(req: RequestContext):
         from app import server
+        from app.db import connect as _default_connect
         assert req.match is not None
         symbol = unquote(req.match.group(1))
         period = req.q_str("period", "1d")
-        payload = ctx.process_pool.run_or_fallback("asset_chart", server.chart_payload, symbol, period)
-        if payload is None:
-            return None
-        return payload
+        # Execute directly on overview's dedicated `kline_chip` thread pool so
+        # in-process remote OHLC/quote caches and single-flight locks stay shared
+        # without spawn-process IPC latency or cross-page pool contention.
+        use_cache = (
+            os.environ.get("ROOFTOP_HTTP_TEST_ISOLATED") != "1"
+            and server.connect is _default_connect
+        )
+        if not use_cache:
+            return server.chart_payload(symbol, period)
+
+        cache_key = (str(server.DATA_LAKE), symbol, period)
+        ttl = _chart_cache_ttl(period)
+        now_m = time.monotonic()
+        with _CHART_CACHE_LOCK:
+            hit = _CHART_CACHE.get(cache_key)
+            if hit is not None and (now_m - hit[0]) < ttl:
+                _CHART_CACHE.move_to_end(cache_key)
+                return hit[1]
+
+        key_lock = _get_chart_key_lock(cache_key)
+        with key_lock:
+            now_m = time.monotonic()
+            with _CHART_CACHE_LOCK:
+                hit = _CHART_CACHE.get(cache_key)
+                if hit is not None and (now_m - hit[0]) < ttl:
+                    _CHART_CACHE.move_to_end(cache_key)
+                    return hit[1]
+            payload = server.chart_payload(symbol, period)
+            if payload is None:
+                return None
+            encoded = server.PreEncodedJSON(payload)
+            with _CHART_CACHE_LOCK:
+                _CHART_CACHE[cache_key] = (time.monotonic(), encoded)
+                _CHART_CACHE.move_to_end(cache_key)
+                while len(_CHART_CACHE) > _CHART_CACHE_MAX_ENTRIES:
+                    _CHART_CACHE.popitem(last=False)
+            return encoded
 
     def get_overview_strategies(_req: RequestContext):
         from app.overview_strategies import payload
