@@ -14,7 +14,7 @@
 |---|---|---|---|
 | **DeepSeek Harness (DSH)** | `dsh` | `~/.dsh/rooftop-lab` 并关联 DSH profile | 在 DSH 插件列表启用 **RoofTop Lab**（必要时重启 DSH） |
 | **Google Antigravity** | `antigravity` | `~/.gemini/config/plugins/rooftop-lab`（含 MCP + 7 Skills） | 在 Antigravity 插件管理确认 `rooftop-lab` 已启用 |
-| **OpenAI Codex** | `codex` | `~/.codex/{rooftop-lab-marketplace, plugins/cache, skills, config.toml}` | 重启或刷新 Codex；打开任意工作区后在对话中调用 `rooftop_open_panel` 渲染交互面板（或浏览器打开 `http://127.0.0.1:18765`） |
+| **OpenAI Codex** | `codex` | `~/.codex/{rooftop-lab-marketplace, plugins/cache, skills, config.toml, AGENTS.md}` | 重启或刷新 Codex；打开任意工作区后在对话中调用 `rooftop_open_panel`，Codex 会通过内置右侧边栏浏览器（In-App Browser）在右侧展开完整五视图面板 |
 | **腾讯 WorkBuddy** | `workbuddy` | `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/rooftop-lab`（含 7 Skills + Connector） | **免重启 500ms 自动热加载**；在左侧「专家 → 技能 → 已安装」查看 7 个技能，对话中调用 `rooftop_open_panel` 在右侧工作台打开面板 |
 | **Hermes Agent** | `hermes` | Windows: `%LOCALAPPDATA%\hermes` 或 `~/.hermes`；macOS/Linux: `~/.hermes`（`desktop-plugins/rooftop-lab` + `skills/finance` + `config.yaml`） | 重启或刷新 Hermes，点击底部状态栏右下角 **`RoofTop Lab :18765`** 展开右侧五视图工作台面板 |
 
@@ -92,7 +92,7 @@
 | **DeepSeek Harness (DSH)** | 有（原生独立标签页） | 直接在 DSH 中打开 **RoofTop Lab** 插件页，呈现完整顶部五视图工作台 | DSH 插件管理列表 |
 | **Google Antigravity** | 有（侧边栏 + 辅栏） | 点击左侧全局栏 / 右侧辅栏 `+` 菜单中的 **RoofTop Lab**，或在对话中调用 `rooftop_open_panel` | Antigravity Plugins Manager |
 | **Hermes Agent** | 有（右侧工作区面板） | 点击窗口**底部状态栏右下角 `RoofTop Lab :18765`**，右侧即展开 5 视图工作台（总览/因子&策略市场/回测/事件预测/财经资料库） | `~/.hermes/desktop-plugins/rooftop-lab` 与 `skills/finance/` |
-| **OpenAI Codex** | 无（对话按需渲染 MCP App） | 1. 先打开/选中任意本地工作区目录（否则点「立即试用」会提示「无法加载工作空间设置」）；<br>2. 在对话中要求调用 **`rooftop_open_panel`**（如“请调用 `rooftop_open_panel` 打开 RoofTop Lab 总览”），在对话中渲染交互面板；<br>3. 或点击返回的本地链接 / 浏览器访问 `http://127.0.0.1:18765/?view=overview` 使用完整大屏五视图 | Codex 左侧栏 **插件 / Plugins**（或设置 → MCP/Plugins） |
+| **OpenAI Codex** | 无常驻插件页（右侧边栏 In-App Browser 展开） | 1. 先打开/选中任意本地工作区目录（避免点「立即试用」提示「无法加载工作空间设置」）；<br>2. 在对话中要求调用 **`rooftop_open_panel`**（如“请调用 `rooftop_open_panel` 打开 RoofTop Lab 总览”），Codex 会自动使用内置 `@browser`（`iab`）在**右侧边栏面板**打开完整五视图工作台（`http://127.0.0.1:18765/?view=<view>&agent_app=OpenAI+Codex`），不在对话气泡内嵌展示；<br>3. 也可随时在外部浏览器打开 `http://127.0.0.1:18765/?view=overview` | Codex 左侧栏 **插件 / Plugins**（或设置 → MCP/Plugins） |
 | **腾讯 WorkBuddy**（macOS v5.13+） | 无左侧栏插件页（右侧工作台按需展开） | 1. 在对话中要求调用 **`rooftop_open_panel`**（如“调用 `rooftop_open_panel` 打开 RoofTop Lab”），窗口**右侧工作台（MCP Apps 面板）**会自动展开交互界面，并在对话中保留可点击重开的卡片；<br>2. 或在浏览器打开 `http://127.0.0.1:18765/?view=overview` 使用完整大屏五视图 | 左侧栏 **「专家」→「技能」→「已安装」** 查看 7 个技能；如需查看隐藏插件页，在终端执行 `open "workbuddy://plugins"`（切勿手动向 `~/.workbuddy/mcp.json` 重复添加 `rooftop-lab`） |
 
 > **通用大屏直达**：只要本机已通过任意 Agent App 拉起 RoofTop Lab 运行时（调用一次任意 `rooftop_*` 工具或已运行 DSH），随时可在任意浏览器访问 `http://127.0.0.1:18765/?view=overview`（或 `?mode=plugin-settings&view=userinfo` 登录账号），获得与 DSH 完全一致的完整五视图与插件设置界面。

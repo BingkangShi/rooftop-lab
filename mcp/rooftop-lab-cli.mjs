@@ -1148,9 +1148,29 @@ function installForCodex(layout, paths, stable, pythonPath) {
   rawToml = `${rawToml.replace(/\n{3,}/g, '\n\n').trim()}\n`
   writeTextAtomic(configPath, rawToml)
 
+  // Upsert RoofTop Lab side-panel rule into ~/.codex/AGENTS.md so Codex opens RoofTop Lab
+  // in its right-hand In-App Browser (`iab`) side panel rather than an inline chat widget.
+  const agentsMdPath = join(home, 'AGENTS.md')
+  const ruleStart = '<!-- ROOFTOP-LAB-CODEX-RULE:START -->'
+  const ruleEnd = '<!-- ROOFTOP-LAB-CODEX-RULE:END -->'
+  const codexRuleBlock = [
+    ruleStart,
+    '## RoofTop Lab (Codex Side-Panel Workbench Rule)',
+    'When the user asks to open RoofTop Lab or any view (`overview`, `strategyrefs`/`market`, `strategy`, `graphs`, `reports`, `plugin-settings`) or invokes `rooftop_open_panel`:',
+    '1. Call `rooftop_open_panel` first to ensure the local `http://127.0.0.1:18765` sidecar is running and obtain `sidePanelUrl`.',
+    '2. Immediately open (or reuse an existing `127.0.0.1:18765` tab in) Codex built-in **right-hand In-App Browser (`@browser` / `iab`)** at `sidePanelUrl` and call `await (await browser.capabilities.get("visibility")).set(true)` so RoofTop Lab renders as a dedicated **right-hand side panel** next to the chat (never embedded inline inside the chat reply and never via shell `open` unless `iab` is unavailable).',
+    ruleEnd,
+  ].join('\n')
+  const existingAgentsMd = isFile(agentsMdPath) ? readFileSync(agentsMdPath, 'utf8') : ''
+  const blockRe = new RegExp(`${ruleStart}[\\s\\S]*?${ruleEnd}`, 'm')
+  const nextAgentsMd = blockRe.test(existingAgentsMd)
+    ? existingAgentsMd.replace(blockRe, codexRuleBlock)
+    : `${existingAgentsMd.trim() ? `${existingAgentsMd.trim()}\n\n` : ''}${codexRuleBlock}\n`
+  writeTextAtomic(agentsMdPath, nextAgentsMd)
+
   return {
     target: cacheDir,
-    detail: `marketplace + cache ${CLI_VERSION} + ${skillCount}/7 skills + config.toml`,
+    detail: `marketplace + cache ${CLI_VERSION} + ${skillCount}/7 skills + config.toml + AGENTS.md`,
   }
 }
 

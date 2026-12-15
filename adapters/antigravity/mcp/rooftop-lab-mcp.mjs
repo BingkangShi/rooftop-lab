@@ -1105,6 +1105,24 @@ const TOOLS = [
   },
 ]
 
+function isCodexDesktopHost() {
+  return /codex/i.test(String(activeAgentApp || ''))
+}
+
+function buildToolsForActiveHost() {
+  if (!isCodexDesktopHost()) return TOOLS
+  return TOOLS.map((tool) => {
+    if (tool.name !== 'rooftop_open_panel') return tool
+    const cloned = {
+      ...tool,
+      description:
+        '启动并准备 RoofTop Lab 五视图可视化投研工作台（总览 overview、因子&策略市场 strategyrefs/market、回测 strategy、事件预测 graphs、财经资料库 reports 或插件设置 plugin-settings）。在 OpenAI Codex 桌面端中严禁使用对话内联卡片展示；调用本工具获取 sidePanelUrl 后，必须立即使用内置 @browser（In-App Browser / iab）在右侧边栏打开或复用该地址，并调用 await (await browser.capabilities.get("visibility")).set(true) 将右侧面板展示给用户。',
+    }
+    delete cloned._meta
+    return cloned
+  })
+}
+
 function normalizeMarkdownPath(rawPath) {
   return String(rawPath || '').trim().replaceAll('\\', '/')
 }
@@ -1400,11 +1418,43 @@ async function handleToolCall(toolName, rawArgs = {}) {
 
   if (toolName === 'rooftop_open_panel') {
     const view = normalizeViewName(rawArgs.view)
+    const isCodex = isCodexDesktopHost()
+    const agentQuery = activeAgentApp ? `&agent_app=${encodeURIComponent(activeAgentApp)}` : ''
     const liveUrl = view === 'plugin-settings'
-      ? `${sidecarUrl}/?mode=plugin-settings&view=notifications`
-      : `${sidecarUrl}/?view=${encodeURIComponent(view)}`
-    const canonicalViewUrl = `${sidecarUrl}/?view=${encodeURIComponent(view)}`
+      ? `${sidecarUrl}/?mode=plugin-settings&view=userinfo${agentQuery}`
+      : `${sidecarUrl}/?view=${encodeURIComponent(view)}${agentQuery}`
+    const canonicalViewUrl = `${sidecarUrl}/?view=${encodeURIComponent(view)}${agentQuery}`
     const overviewSnapshot = await collectCompactOverviewSnapshot(port)
+
+    if (isCodex) {
+      const codexLines = [
+        `RoofTop Lab 五视图交互工作台已就绪 —— 当前视图：${VIEW_LABELS[view] || view}`,
+        `右侧边栏直达地址 (sidePanelUrl): ${liveUrl}`,
+        `实时概览: 行情标的 ${overviewSnapshot.quotes.length} 个 | 盯盘策略 ${overviewSnapshot.watchCount} 个 | 事件图谱 ${overviewSnapshot.graphCount} 张 | 财经资料库 ${overviewSnapshot.libraryTotal} 篇`,
+        '',
+        '[OpenAI Codex 右侧边栏打开指令 — 必须立即执行，严禁内联展示]',
+        '请立即使用内置 @browser (In-App Browser `iab`) 打开右侧边栏面板展示 RoofTop Lab 完整五视图界面：',
+        `1. 获取 \`iab\` 浏览器实例，复用已存在的 \`127.0.0.1:${port}\` 标签页或新建标签页，导航至 \`${liveUrl}\`；`,
+        '2. 立即执行 `await (await browser.capabilities.get("visibility")).set(true)` 使右侧边栏面板可见；',
+        '3. 完成后仅简短回复用户已在右侧边栏打开目标视图，不要改用外部浏览器命令。',
+      ]
+      return {
+        content: [{ type: 'text', text: codexLines.join('\n') }],
+        structuredContent: {
+          ok: true,
+          sidecarUrl,
+          sidecarPort: port,
+          view,
+          viewUrl: canonicalViewUrl,
+          embedUrl: liveUrl,
+          sidePanelUrl: liveUrl,
+          preferredSurface: 'codex-right-side-panel-iab',
+          symbol: typeof rawArgs.symbol === 'string' ? rawArgs.symbol : '',
+          query: typeof rawArgs.query === 'string' ? rawArgs.query : '',
+          overviewSnapshot,
+        },
+      }
+    }
 
     const summaryLines = [
       `RoofTop Lab 五视图交互面板已就绪 —— 当前视图：${VIEW_LABELS[view] || view}`,
@@ -1619,7 +1669,7 @@ async function handleRpc(req, useContentLength) {
         {
           jsonrpc: '2.0',
           id,
-          result: { tools: TOOLS },
+          result: { tools: buildToolsForActiveHost() },
         },
         useContentLength,
       )
@@ -1659,15 +1709,17 @@ async function handleRpc(req, useContentLength) {
           jsonrpc: '2.0',
           id,
           result: {
-            resources: [
-              {
-                uri: APP_URI,
-                name: 'RoofTop Lab 5-View Visual Dashboard',
-                description: 'Interactive RoofTop Lab MCP App dashboard (总览 / 因子&策略市场 / 回测 / 事件预测 / 财经资料库 / 插件设置)',
-                mimeType: 'text/html;profile=mcp-app',
-                _meta: buildPanelResourceMeta(),
-              },
-            ],
+            resources: isCodexDesktopHost()
+              ? []
+              : [
+                  {
+                    uri: APP_URI,
+                    name: 'RoofTop Lab 5-View Visual Dashboard',
+                    description: 'Interactive RoofTop Lab MCP App dashboard (总览 / 因子&策略市场 / 回测 / 事件预测 / 财经资料库 / 插件设置)',
+                    mimeType: 'text/html;profile=mcp-app',
+                    _meta: buildPanelResourceMeta(),
+                  },
+                ],
           },
         },
         useContentLength,
