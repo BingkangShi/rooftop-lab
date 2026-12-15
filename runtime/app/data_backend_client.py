@@ -1024,6 +1024,10 @@ def reset():
         _model_catalog_mem['inflight'] = False
     _reset_transport_session()
     clear_access_block()
+    with _status_cache_lock:
+        _status_cache['key'] = None
+        _status_cache['ts'] = 0.0
+        _status_cache['payload'] = None
 
 
 def transport_health():
@@ -1411,6 +1415,25 @@ def cached_read(path, *, timeout=30, quiet_health=False, ttl_seconds: float = 0.
                     _cached_read_inflight.pop(mem_key, None)
 
 
+_status_cache_lock = threading.Lock()
+_status_cache = {'key': None, 'ts': 0.0, 'payload': None, 'inflight': None, 'bg_refreshing': False}
+
+
+def _probe_status_once(result: dict, cache_key: tuple, *, use_cache: bool) -> dict:
+    payload = None
+    try:
+        payload = {**result, 'status': 'CONNECTED', 'backend': request('/v1/health', timeout=8.0)}
+    except BackendError as exc:
+        payload = {**result, 'status': 'UNAVAILABLE', 'error': str(exc)}
+    finally:
+        if use_cache and payload is not None:
+            with _status_cache_lock:
+                _status_cache['key'] = cache_key
+                _status_cache['ts'] = time.monotonic()
+                _status_cache['payload'] = dict(payload)
+    return payload
+
+
 def status():
     settings = config()
     active_path = _resolve_config_path()
@@ -1421,10 +1444,74 @@ def status():
         result['easytier'] = easytier_client.status(et_cfg)
     if not settings:
         return {**result, 'status': 'NOT_CONFIGURED'}
+
+    use_cache = (
+        os.environ.get('ROOFTOP_HTTP_TEST_ISOLATED') != '1'
+        and getattr(request, '__module__', '') == __name__
+    )
+    cache_key = (str(active_path), str(settings.get('base_url') or ''))
+    if use_cache:
+        now_m = time.monotonic()
+        need_bg_refresh = False
+        with _status_cache_lock:
+            cached = _status_cache['payload']
+            age = now_m - float(_status_cache['ts'] or 0.0)
+            if cached is not None and _status_cache['key'] == cache_key:
+                is_ok = isinstance(cached, dict) and cached.get('status') == 'CONNECTED'
+                fresh_ttl = 15.0 if is_ok else 3.0
+                stale_ttl = 90.0 if is_ok else 3.0
+                if age < fresh_ttl:
+                    return dict(cached)
+                if age < stale_ttl and not is_recently_unreachable():
+                    if not _status_cache['bg_refreshing']:
+                        _status_cache['bg_refreshing'] = True
+                        need_bg_refresh = True
+                    stale_copy = dict(cached)
+                else:
+                    stale_copy = None
+            else:
+                stale_copy = None
+
+        if stale_copy is not None:
+            if need_bg_refresh:
+                def _bg_refresh() -> None:
+                    try:
+                        _probe_status_once(result, cache_key, use_cache=True)
+                    finally:
+                        with _status_cache_lock:
+                            _status_cache['bg_refreshing'] = False
+
+                threading.Thread(target=_bg_refresh, name='data-backend-status-swr', daemon=True).start()
+            return stale_copy
+
+        with _status_cache_lock:
+            inflight = _status_cache['inflight']
+            if inflight is None:
+                inflight = threading.Event()
+                _status_cache['inflight'] = inflight
+                is_leader = True
+            else:
+                is_leader = False
+        if not is_leader:
+            inflight.wait(timeout=9.0)
+            with _status_cache_lock:
+                cached = _status_cache['payload']
+                if cached is not None and _status_cache['key'] == cache_key:
+                    return dict(cached)
+            return {**result, 'status': 'UNAVAILABLE', 'error': '状态探测进行中'}
+    else:
+        is_leader = False
+        inflight = None
+
     try:
-        return {**result, 'status': 'CONNECTED', 'backend': request('/v1/health', timeout=5.0)}
-    except BackendError as exc:
-        return {**result, 'status': 'UNAVAILABLE', 'error': str(exc)}
+        return _probe_status_once(result, cache_key, use_cache=use_cache)
+    finally:
+        if use_cache and is_leader:
+            with _status_cache_lock:
+                if _status_cache['inflight'] is inflight:
+                    _status_cache['inflight'] = None
+            if inflight is not None:
+                inflight.set()
 
 
 def investment_targets(category='', industry=''):

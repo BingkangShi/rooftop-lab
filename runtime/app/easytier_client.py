@@ -44,7 +44,7 @@ MANIFEST_PATH = DEPS_DIR / "manifest.json"
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config" / "api_config.json"
 
 DEFAULT_INSTANCE_NAME = "rooftop-client-p2p"
-CLI_PROFILE_VERSION = "v3_kcp_persistent_p2p_leaf"
+CLI_PROFILE_VERSION = "v4_platform_tuned_p2p_leaf"
 DEFAULT_SERVER_VIP = "10.144.70.1"
 WINDOWS_PORT_PAIRS: tuple[tuple[int, int], ...] = ((19770, 18770), (19771, 18771))
 MACOS_PORT_PAIRS: tuple[tuple[int, int], ...] = ((19772, 18772), (19773, 18773))
@@ -600,6 +600,18 @@ def build_client_cli_args(
 
     raw_host = "".join(ch for ch in (socket.gethostname() or "client") if ch.isalnum() or ch in ("-", "_", "."))[:36] or "client"
     client_hostname = f"rt-client-{raw_host}"
+    plat = str(sys_platform if sys_platform is not None else sys.platform).strip().lower()
+    is_macos = plat == "darwin"
+
+    # Note: EasyTier v2.6.4 on macOS aarch64 triggers a tokio worker panic in
+    # `kcp-sys/src/endpoint.rs:670` under `--enable-kcp-proxy`, wedging smoltcp
+    # TCP port-forwarding (`connect` succeeds, HTTP hangs with 0 bytes). Use TCP
+    # transport + `--latency-first` without KCP proxy on macOS; keep KCP proxy on Windows.
+    transport_flags = (
+        ["--latency-first", "--default-protocol", "tcp"]
+        if is_macos
+        else ["--default-protocol", "udp", "--enable-kcp-proxy"]
+    )
 
     return [
         "--instance-name",
@@ -614,9 +626,7 @@ def build_client_cli_args(
         "--no-tun",
         "--use-smoltcp",
         "--multi-thread",
-        "--default-protocol",
-        "udp",
-        "--enable-kcp-proxy",
+        *transport_flags,
         "--relay-network-whitelist",
         "",
         "--disable-relay-kcp",
@@ -921,7 +931,7 @@ def stop_client_tunnel(et_cfg: dict | None = None, *, sys_platform: str | None =
     }
 
 
-def heal_client_tunnel_async(et_cfg: dict | None = None, *, cooldown_seconds: float = 20.0) -> bool:
+def heal_client_tunnel_async(et_cfg: dict | None = None, *, cooldown_seconds: float = 45.0) -> bool:
     """Recycle a wedged user-space EasyTier tunnel in the background with cooldown protection."""
     if os.environ.get("ROOFTOP_HTTP_TEST_ISOLATED") == "1":
         return False
@@ -942,18 +952,19 @@ def heal_client_tunnel_async(et_cfg: dict | None = None, *, cooldown_seconds: fl
             pairs, local_port, _ = _resolve_port_forwards(cfg_snapshot, strict=False)
             local_ports = [lp for lp, _ in pairs]
             if all(is_port_listening(lp, timeout=0.25) for lp in local_ports) and not _needs_cli_profile_upgrade():
-                try:
-                    with requests.Session() as probe:
-                        probe.trust_env = False
-                        resp = probe.get(
-                            f"http://127.0.0.1:{local_port}/v1/health",
-                            timeout=(3.0, 5.0),
-                            allow_redirects=False,
-                        )
-                        if resp.status_code in (200, 401, 403, 421, 503):
-                            return
-                except Exception:
-                    pass
+                with requests.Session() as probe:
+                    probe.trust_env = False
+                    for lp in local_ports:
+                        try:
+                            resp = probe.get(
+                                f"http://127.0.0.1:{lp}/v1/health",
+                                timeout=(3.0, 5.0),
+                                allow_redirects=False,
+                            )
+                            if resp.status_code in (200, 401, 403, 421, 503):
+                                return
+                        except Exception:
+                            continue
             stop_client_tunnel(cfg_snapshot)
             ensure_client_tunnel(cfg_snapshot, wait_seconds=5.0)
         except Exception:
