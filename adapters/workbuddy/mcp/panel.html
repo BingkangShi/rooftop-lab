@@ -1335,6 +1335,9 @@
     }
 
     async function refreshDashboard() {
+      const tok = PanelUiLoading.begin(
+        state.lang === "en" ? "Loading RoofTop Lab overview…" : "正在加载总览行情与投研数据…"
+      );
       try {
         const sc = await callRoofTopTool("rooftop_open_panel", { view: state.view });
         applyStructuredSnapshot(sc);
@@ -1342,6 +1345,8 @@
       } catch (err) {
         void refreshTopbarStatus(false);
         showToast("加载总览失败: " + (err.message || String(err)), true);
+      } finally {
+        PanelUiLoading.end(tok);
       }
     }
 
@@ -1351,6 +1356,10 @@
       const box = document.getElementById(boxId);
       if (!box) return;
       box.innerHTML = `<div class="empty">正在读取因子与策略市场目录...</div>`;
+      const tok = PanelUiLoading.begin(
+        state.lang === "en" ? "Loading Factor & Strategy Market…" : "正在加载因子&策略市场目录…",
+        q || ""
+      );
       const extractRows = (res) => {
         if (!res || typeof res !== "object") return [];
         const rows = []
@@ -1408,6 +1417,8 @@
         `).join("");
       } catch (err) {
         box.innerHTML = `<div class="empty">加载失败: ${escapeHtml(err.message)}</div>`;
+      } finally {
+        PanelUiLoading.end(tok);
       }
       reportSize();
     }
@@ -1424,6 +1435,9 @@
       const q = document.getElementById("catalog-query").value.trim();
       const box = document.getElementById("strategy-list");
       box.innerHTML = `<div class="empty">正在读取本地用户域 Skills...</div>`;
+      const tok = PanelUiLoading.begin(
+        state.lang === "en" ? "Loading local Skills…" : "正在加载本地用户域 Skills…"
+      );
       try {
         const res = await callRoofTopTool("rooftop_quant_lab", { action: "user_skills_list", query: q });
         const items = Array.isArray(res.items) ? res.items : [];
@@ -1445,6 +1459,8 @@
         `).join("");
       } catch (err) {
         box.innerHTML = `<div class="empty">读取失败: ${escapeHtml(err.message)}</div>`;
+      } finally {
+        PanelUiLoading.end(tok);
       }
       reportSize();
     }
@@ -1453,6 +1469,10 @@
       const out = document.getElementById("strategy-output");
       out.style.display = "block";
       out.textContent = `正在检视 Skill: ${target} ...`;
+      const tok = PanelUiLoading.begin(
+        state.lang === "en" ? "Inspecting Skill topology…" : "正在检视 Skill 异构拓扑…",
+        String(target || "")
+      );
       try {
         const res = await callRoofTopTool("rooftop_quant_lab", { action: "skill_inspect", target });
         const lines = [
@@ -1467,6 +1487,8 @@
         out.textContent = lines.join("\n");
       } catch (err) {
         out.textContent = "检视失败: " + (err.message || String(err));
+      } finally {
+        PanelUiLoading.end(tok);
       }
       reportSize();
     };
@@ -1573,6 +1595,10 @@
       const box = document.getElementById("doc-reader-box");
       box.style.display = "block";
       box.textContent = `正在读取资料 #${docId} ...`;
+      const tok = PanelUiLoading.begin(
+        state.lang === "en" ? "Loading Finance Library document…" : "正在读取财经资料正文…",
+        `#${docId}`
+      );
       try {
         const res = await callRoofTopTool("rooftop_finance_library", { action: "read_document", document_id: docId });
         const doc = res.document || res;
@@ -1584,6 +1610,8 @@
         ].join("\n");
       } catch (err) {
         box.textContent = "读取原文失败: " + err.message;
+      } finally {
+        PanelUiLoading.end(tok);
       }
       reportSize();
     };
@@ -1686,6 +1714,9 @@
       const box = document.getElementById("graph-detail-box");
       box.style.display = "block";
       box.textContent = "正在读取历史截止日回溯评测案例...";
+      const tok = PanelUiLoading.begin(
+        state.lang === "en" ? "Loading historical cutoff cases…" : "正在加载历史截止日回溯评测案例…"
+      );
       try {
         const res = await callRoofTopTool("rooftop_event_forecast", { action: "cases_list" });
         const cases = Array.isArray(res.cases) ? res.cases : [];
@@ -1694,6 +1725,8 @@
           : JSON.stringify(res, null, 2);
       } catch (err) {
         box.textContent = "读取历史案例失败: " + err.message;
+      } finally {
+        PanelUiLoading.end(tok);
       }
       reportSize();
     });
@@ -1703,6 +1736,10 @@
     document.getElementById("btn-lib-search").addEventListener("click", async () => {
       const query = document.getElementById("lib-query").value.trim();
       const mode = document.getElementById("lib-mode").value;
+      const tok = PanelUiLoading.begin(
+        state.lang === "en" ? "Searching Finance Library…" : "正在检索财经资料库…",
+        query || ""
+      );
       try {
         const res = await callRoofTopTool("rooftop_finance_library", {
           action: query ? "search" : "list_documents",
@@ -1714,6 +1751,8 @@
         renderDocumentsList();
       } catch (err) {
         showToast("检索失败: " + err.message, true);
+      } finally {
+        PanelUiLoading.end(tok);
       }
     });
 
@@ -1722,6 +1761,10 @@
       const out = document.getElementById("global-results");
       if (!q) return;
       out.innerHTML = `<div class="empty">正在联合检索 "${escapeHtml(q)}" ...</div>`;
+      const tok = PanelUiLoading.begin(
+        state.lang === "en" ? "Searching across strategies & library…" : "正在全局联合检索…",
+        q
+      );
       try {
         const [catRes, libRes] = await Promise.all([
           callRoofTopTool("rooftop_quant_lab", { action: "catalog_list", query: q }),
@@ -1739,6 +1782,8 @@
         out.innerHTML = cards.length ? cards.join("") : `<div class="empty">未找到与 "${escapeHtml(q)}" 相关的策略或财经资料。</div>`;
       } catch (err) {
         out.innerHTML = `<div class="empty">查找失败: ${escapeHtml(err.message)}</div>`;
+      } finally {
+        PanelUiLoading.end(tok);
       }
       reportSize();
     });

@@ -950,8 +950,29 @@
   }
 
   async function fetchCatalogData({ force = false, silent = false, selectUidOrId = null } = {}) {
-    if (!force && skState.inflightPromise) return skState.inflightPromise;
+    if (!force && skState.inflightPromise) {
+      if (!silent && !skState.allItems.length) {
+        const waitToken = window.RoofTopUiLoading?.begin?.({
+          view: 'skills',
+          key: 'skills-catalog',
+          label: isEn() ? 'Loading Skills catalog & topology…' : '正在加载 Skills 目录与异构拓扑…',
+          maxMs: 24000,
+        }) || 0;
+        try {
+          return await skState.inflightPromise;
+        } finally {
+          window.RoofTopUiLoading?.end?.(waitToken);
+        }
+      }
+      return skState.inflightPromise;
+    }
     if (!silent) skState.loading = true;
+    const loadToken = !silent ? (window.RoofTopUiLoading?.begin?.({
+      view: 'skills',
+      key: 'skills-catalog',
+      label: isEn() ? 'Loading Skills catalog & topology…' : '正在加载 Skills 目录与异构拓扑…',
+      maxMs: 24000,
+    }) || 0) : 0;
 
     const p = (async () => {
       try {
@@ -986,6 +1007,7 @@
       } finally {
         skState.inflightPromise = null;
         if (!silent) skState.loading = false;
+        window.RoofTopUiLoading?.end?.(loadToken);
         const root = $('skillsView');
         if (root && root.dataset.mounted && (!editorDirty || !activeGraphBundle)) {
           applyLocalFilterAndRender(selectUidOrId);
@@ -1046,6 +1068,12 @@
     if (box && !box.children?.length) {
       box.innerHTML = `<p class="empty-state">${esc(isEn() ? 'Loading Skill graph…' : '正在读取 Skill 图结构…')}</p>`;
     }
+    const graphToken = window.RoofTopUiLoading?.begin?.({
+      view: 'skills',
+      key: 'skills-graph',
+      label: isEn() ? 'Loading Skill topology…' : '正在读取 Skill 异构拓扑…',
+      maxMs: 20000,
+    }) || 0;
     try {
       const bundle = await getJson(`/api/skills/graph?uid=${encodeURIComponent(uid)}`);
       applyLoadedBundle(bundle, preserveNodePath, statusMsg);
@@ -1056,6 +1084,8 @@
       }
     } catch (err) {
       if (box) box.innerHTML = `<p class="empty-state">${esc((isEn() ? 'Load failed: ' : '读取失败：') + err.message)}</p>`;
+    } finally {
+      window.RoofTopUiLoading?.end?.(graphToken);
     }
   }
 

@@ -542,9 +542,19 @@
     renderUserInfoView(root);
     if (targetSection) focusTargetSection(targetSection);
     if (!state.loadedOnce) {
-      await refreshAccountAndBackendState(false);
-      renderUserInfoView(root);
-      if (targetSection) focusTargetSection(targetSection);
+      const tok = window.RoofTopUiLoading?.begin?.({
+        view: 'userinfo',
+        key: 'userinfo-load',
+        label: isEn() ? 'Loading account & membership…' : '正在加载用户信息与会员状态…',
+        maxMs: 22000,
+      }) || 0;
+      try {
+        await refreshAccountAndBackendState(false);
+        renderUserInfoView(root);
+        if (targetSection) focusTargetSection(targetSection);
+      } finally {
+        window.RoofTopUiLoading?.end?.(tok);
+      }
     } else {
       void refreshAccountAndBackendState(false);
     }
@@ -578,7 +588,9 @@
   };
 
   bindTopStripButtons();
-  if (!shouldSkipHostFrameBgPoll()) {
+  if (document.getElementById('userinfoView')?.classList.contains('active')) {
+    void loadUserAccountSettings();
+  } else if (!shouldSkipHostFrameBgPoll()) {
     void refreshAccountAndBackendState(false);
   }
 

@@ -163,13 +163,54 @@ def _cache_dir() -> Path:
     return db.DATA_LAKE / "cache" / "on_demand"
 
 
+def _legacy_backend_identities(s: dict[str, Any]) -> set[str]:
+    """Return legacy port-sensitive identities (e.g. 19772 vs 19773) so existing disk caches stay valid."""
+    api_key = str(s.get("api_key") or "")
+    out: set[str] = set()
+    base = str(s.get("base_url") or "")
+    if base:
+        out.add(hashlib.sha256(f"{base}|{api_key}".encode("utf-8")).hexdigest()[:16])
+    et = s.get("easytier")
+    if isinstance(et, dict) and et.get("enabled"):
+        ports = {19772, 19773}
+        lp = et.get("local_forward_port")
+        if isinstance(lp, int):
+            ports.add(lp)
+        for p in et.get("local_forward_ports") or []:
+            if isinstance(p, int):
+                ports.add(p)
+        for port in ports:
+            out.add(hashlib.sha256(f"http://127.0.0.1:{port}|{api_key}".encode("utf-8")).hexdigest()[:16])
+    return out
+
+
 def _backend_identity() -> str:
     try:
         s = backend.config()
     except backend.BackendError:
         return ""
-    raw = f"{s.get('base_url', '')}|{s.get('api_key', '')}"
+    api_key = str(s.get("api_key") or "")
+    et = s.get("easytier")
+    if isinstance(et, dict) and et.get("enabled"):
+        net = str(et.get("network_name") or "").strip()
+        vip = str(et.get("server_virtual_ip") or "").strip()
+        if net or vip:
+            raw = f"easytier://{net}/{vip}|{api_key}"
+            return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    raw = f"{s.get('base_url', '')}|{api_key}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _identity_matches(cached_identity: Any, expected_identity: str) -> bool:
+    if not cached_identity:
+        return False
+    if cached_identity == expected_identity:
+        return True
+    try:
+        s = backend.config()
+    except backend.BackendError:
+        return False
+    return str(cached_identity) in _legacy_backend_identities(s)
 
 
 def _read_json_cache(path: Path, ttl_seconds: float, identity: str) -> Any | None:
@@ -180,7 +221,7 @@ def _read_json_cache(path: Path, ttl_seconds: float, identity: str) -> Any | Non
         if age > ttl_seconds:
             return None
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.get("identity") != identity:
+        if not isinstance(data, dict) or not _identity_matches(data.get("identity"), identity):
             return None
         return data.get("payload")
     except (OSError, ValueError, TypeError):
@@ -2045,7 +2086,7 @@ def _read_gzip_bundle(graph_id: int, max_age_seconds: float, identity: str) -> d
         if not path.is_file():
             return None
         data = json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
-        if data.get("identity") != identity:
+        if not _identity_matches(data.get("identity"), identity):
             return None
         if time.time() - float(data.get("saved_at", 0.0)) > max_age_seconds:
             return None
@@ -2093,11 +2134,22 @@ def _sort_event_graph_index(entries: list[dict[str, Any]]) -> list[dict[str, Any
     return sorted(dedup.values(), key=_rank)
 
 
+_EVENT_GRAPH_WAITERS: list[threading.Event] = []
+
+
+def _signal_event_graph_waiters() -> None:
+    with _MEM_LOCK:
+        waiters = list(_EVENT_GRAPH_WAITERS)
+        _EVENT_GRAPH_WAITERS.clear()
+    for ev in waiters:
+        ev.set()
+
+
 def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | None = None, *, force: bool = False) -> None:
     with _MEM_LOCK:
+        if ready_event is not None:
+            _EVENT_GRAPH_WAITERS.append(ready_event)
         if _EVENT_GRAPH_MEM.get("bg_fetching"):
-            if ready_event is not None:
-                ready_event.set()
             return
         _EVENT_GRAPH_MEM["bg_fetching"] = True
 
@@ -2108,14 +2160,13 @@ def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | Non
             with _file_lock(scan_lock):
                 if not force:
                     fresh = _read_json_cache(index_file, 600.0, ident)
-                    if isinstance(fresh, list) and len(fresh) >= 12:
+                    if isinstance(fresh, list) and len(fresh) >= 14:
                         with _MEM_LOCK:
                             _EVENT_GRAPH_MEM.update(ts=time.monotonic(), identity=ident, items=fresh)
-                        if ready_event is not None:
-                            ready_event.set()
+                        _signal_event_graph_waiters()
                         return
 
-                existing = _read_json_cache(index_file, 7 * 86400.0, ident)
+                existing = _read_json_cache(index_file, 30 * 86400.0, ident)
                 by_key: dict[str, dict[str, Any]] = {}
                 if isinstance(existing, list):
                     for row in existing:
@@ -2152,8 +2203,8 @@ def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | Non
                                 ordered = _sort_event_graph_index(list(by_key.values()))
                                 _EVENT_GRAPH_MEM.update(ts=time.monotonic(), identity=ident, items=ordered)
                             _write_json_cache(index_file, ordered, ident)
-                            if ready_event is not None and len(by_key) >= 6:
-                                ready_event.set()
+                            if len(by_key) >= 14:
+                                _signal_event_graph_waiters()
                         count += 1
                         nxt = res.get("next_cursor") or ""
                         if not nxt:
@@ -2167,7 +2218,7 @@ def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | Non
                         cur = nxt
                     return count
 
-                with ThreadPoolExecutor(max_workers=min(3, max(1, len(_EVENT_GRAPH_SHARD_BOUNDS) - 1))) as pool:
+                with ThreadPoolExecutor(max_workers=min(6, max(1, len(_EVENT_GRAPH_SHARD_BOUNDS) - 1))) as pool:
                     futures = [pool.submit(_scan_one_shard, i) for i in range(len(_EVENT_GRAPH_SHARD_BOUNDS) - 1)]
                     for fut in as_completed(futures):
                         try:
@@ -2177,10 +2228,14 @@ def _start_event_graph_shard_scan(ident: str, ready_event: threading.Event | Non
         finally:
             with _MEM_LOCK:
                 _EVENT_GRAPH_MEM["bg_fetching"] = False
-            if ready_event is not None:
-                ready_event.set()
+            _signal_event_graph_waiters()
 
     threading.Thread(target=_runner, name="event-graph-shard-scanner", daemon=True).start()
+
+
+def is_event_graph_scan_running() -> bool:
+    with _MEM_LOCK:
+        return bool(_EVENT_GRAPH_MEM.get("bg_fetching"))
 
 
 def _ensure_event_graph_index(ttl_seconds: float = 600.0, *, non_blocking: bool = False) -> list[dict[str, Any]]:
@@ -2200,7 +2255,8 @@ def _ensure_event_graph_index(ttl_seconds: float = 600.0, *, non_blocking: bool 
             age_m = now_m - float(_EVENT_GRAPH_MEM.get("ts") or 0.0)
             if len(items_mem) < 14 or age_m >= ttl_seconds:
                 _start_event_graph_shard_scan(ident)
-            return items_mem
+            if len(items_mem) >= 12 or non_blocking:
+                return items_mem
 
     fresh_disk = _read_json_cache(index_file, ttl_seconds, ident)
     if isinstance(fresh_disk, list) and fresh_disk:
@@ -2209,7 +2265,8 @@ def _ensure_event_graph_index(ttl_seconds: float = 600.0, *, non_blocking: bool 
             _EVENT_GRAPH_MEM.update(ts=now_m, identity=ident, items=ordered, mtime=disk_mtime)
         if len(ordered) < 14:
             _start_event_graph_shard_scan(ident)
-        return ordered
+        if len(ordered) >= 12 or non_blocking:
+            return ordered
 
     # Stale-while-revalidate up to 30 days so dropdown never drops back to empty
     stale_disk = _read_json_cache(index_file, 30 * 86400.0, ident)
@@ -2218,16 +2275,17 @@ def _ensure_event_graph_index(ttl_seconds: float = 600.0, *, non_blocking: bool 
         with _MEM_LOCK:
             _EVENT_GRAPH_MEM.update(ts=now_m - ttl_seconds - 1.0, identity=ident, items=ordered, mtime=disk_mtime)
         _start_event_graph_shard_scan(ident)
-        return ordered
+        if len(ordered) >= 12 or non_blocking:
+            return ordered
 
     if non_blocking:
         _start_event_graph_shard_scan(ident)
         return []
 
-    # First-ever cold start: wait up to 4.5s so compact graphs appear immediately, rest stream in background
+    # Cold or partial index: wait up to 14s for parallel 6-worker shard scan to populate full remote catalog
     ready = threading.Event()
     _start_event_graph_shard_scan(ident, ready_event=ready)
-    ready.wait(timeout=4.5)
+    ready.wait(timeout=14.0)
     with _MEM_LOCK:
         if _EVENT_GRAPH_MEM["identity"] == ident and _EVENT_GRAPH_MEM["items"]:
             return list(_EVENT_GRAPH_MEM["items"])
@@ -2650,7 +2708,7 @@ def _read_domain_gzip_bundle(raw_id: int, max_age_seconds: float, identity: str)
         if not path.is_file():
             return None
         data = json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
-        if data.get("identity") != identity:
+        if not _identity_matches(data.get("identity"), identity):
             return None
         if time.time() - float(data.get("saved_at", 0.0)) > max_age_seconds:
             return None

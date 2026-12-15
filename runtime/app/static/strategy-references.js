@@ -1313,14 +1313,24 @@
     }
 
     loading = true;
+    const isEn = Boolean(window.RoofTopI18n?.isEn?.());
+    const loadToken = window.RoofTopUiLoading?.begin?.({
+      view: 'strategyrefs',
+      key: 'strategyrefs-load',
+      label: isEn ? 'Loading Factor & Strategy Market…' : '正在加载因子&策略市场…',
+      sublabel: isEn ? 'Syncing official strategies, factors & watch status' : '正在同步官方策略、选股因子与盯盘状态',
+      maxMs: 26000,
+    }) || 0;
+    const ctrl = window.RoofTopViewAbort?.begin?.('strategyrefs');
     try {
       let apiData = !force && prefetchedRefData ? prefetchedRefData : null;
       if (!apiData) {
         try {
-          const res = await fetch('/api/strategy-references', { cache: 'no-store' });
+          const res = await fetch('/api/strategy-references', ctrl ? { cache: 'no-store', signal: ctrl.signal } : { cache: 'no-store' });
           const json = await res.json();
           if (res.ok) { apiData = json; prefetchedRefData = json; }
-        } catch {
+        } catch (fetchErr) {
+          if (fetchErr?.name === 'AbortError') return;
           apiData = prefetchedRefData;
         }
       }
@@ -1538,9 +1548,11 @@
       host.dataset.srMounted = '1';
       updateView();
     } catch (e) {
+      if (e?.name === 'AbortError') return;
       host.innerHTML = `<section class="panel"><p class="empty-state">策略参考库读取失败：${esc(e.message)}</p></section>`;
     } finally {
       loading = false;
+      window.RoofTopUiLoading?.end?.(loadToken);
     }
   };
 

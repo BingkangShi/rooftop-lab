@@ -585,6 +585,13 @@
 
   async function fetchApiUsageOverview(silent = false) {
     if (uiState.loading && !silent) return;
+    const isEn = Boolean(window.RoofTopI18n?.isEn?.());
+    const tok = !silent ? (window.RoofTopUiLoading?.begin?.({
+      view: 'apiusage',
+      key: 'apiusage-load',
+      label: isEn ? 'Loading API usage & runtime stats…' : '正在加载用量统计与运行态…',
+      maxMs: 22000,
+    }) || 0) : 0;
     if (!silent) {
       uiState.loading = true;
       uiState.error = '';
@@ -606,6 +613,7 @@
       if (!uiState.data) uiState.error = `读取 API 用量失败：${err.message}`;
     } finally {
       if (!silent) uiState.loading = false;
+      window.RoofTopUiLoading?.end?.(tok);
       if (document.getElementById('apiusageView')?.classList.contains('active') || !silent) {
         renderPanel();
       }

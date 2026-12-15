@@ -178,7 +178,14 @@ def register(ctx: PluginContext) -> None:
     def get_event_graphs(req: RequestContext):
         from app import i18n_translate, on_demand_remote, server
         lang = req.q_str("lang", "zh").strip().lower()
-        remote_graphs = _list_remote_graphs_fast(on_demand_remote) if on_demand_remote.is_live_remote_enabled() else []
+        # Run blocking remote sync on event-forecast's dedicated `event_read` pool
+        # so the full catalog of remote event graphs is returned instead of prematurely
+        # falling back to local showcase demos when the cache is cold or partial.
+        remote_graphs = (
+            on_demand_remote.list_remote_event_graphs(non_blocking=False)
+            if on_demand_remote.is_live_remote_enabled()
+            else []
+        )
         if not remote_graphs:
             _ensure_offline_showcase_only()
         with closing(server.connect()) as conn:
@@ -209,7 +216,12 @@ def register(ctx: PluginContext) -> None:
                 break
         if lang == "en":
             graphs = i18n_translate.localize_event_graph_list(graphs, lang="en")
-        return {"graphs": graphs}
+        syncing = (
+            on_demand_remote.is_event_graph_scan_running()
+            if hasattr(on_demand_remote, "is_event_graph_scan_running")
+            else False
+        )
+        return {"graphs": graphs, "remote_count": len(remote_graphs), "syncing": syncing}
 
     def get_event_graph_seed(req: RequestContext):
         from app.event_materials import export

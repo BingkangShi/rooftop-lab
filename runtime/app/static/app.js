@@ -40,6 +40,14 @@ function abortViewRequests(route) {
   } else if (route === 'graphs') {
     abortViewSlot('eventGraph');
     abortViewSlot('eventGraphList');
+  } else if (route === 'strategyrefs') {
+    abortViewSlot('strategyrefs');
+  } else if (route === 'reports') {
+    abortViewSlot('reports');
+  } else if (route === 'models' || route === 'strategy') {
+    abortViewSlot('backtest');
+  } else if (route === 'skills') {
+    abortViewSlot('skills');
   }
 }
 
@@ -142,7 +150,13 @@ const RoofTopUiLoading = (() => {
     if (changed) syncDom();
   }
 
-  return { begin, end, clearView, syncDom, activeCount: () => active.size };
+  function track(view, promise, opts = {}) {
+    if (!promise || typeof promise.finally !== 'function') return promise;
+    const tok = begin({ view, ...opts });
+    return promise.finally(() => end(tok));
+  }
+
+  return { begin, end, track, clearView, syncDom, activeCount: () => active.size };
 })();
 if (typeof window !== 'undefined') {
   window.RoofTopUiLoading = RoofTopUiLoading;
@@ -1467,18 +1481,38 @@ async function renderGraphPage() {
           graphsViewEl.innerHTML = '<section class="panel graph-panel"><div class="panel-head"><div class="eg-brand-head"><p class="eyebrow">EVENT PREDICTION &amp; MULTI-ROLE SIMULATION</p><h2>事件预测 · 因果事件图谱与多角色情景推演</h2></div></div><div id="graphContext" role="status">正在读取事件预测图谱目录…</div><div class="graph-workspace"><div id="graphCanvas" class="graph-canvas"><div class="empty-state">正在同步因果事件图谱…</div></div><aside id="graphInspector" class="graph-inspector">选择节点查看属性</aside></div><div id="graphSimulationBox" class="eg-unified-simulation-box"></div><div id="graphPriceCurveBox"></div></section>';
         }
         const listCtrl = beginViewAbort('eventGraphList');
-        listing = await request(`/api/event-graphs?lang=${encodeURIComponent(lang)}`, listCtrl ? { signal: listCtrl.signal } : undefined, 22000);
-        listingCache[lang] = { ts: Date.now(), listing };
-      } else if (Date.now() - (listingCache[lang].ts || 0) > 15000) {
-        request(`/api/event-graphs?lang=${encodeURIComponent(lang)}`, undefined, 15000).then(fresh => {
-          listingCache[lang] = { ts: Date.now(), listing: fresh };
+        listing = await request(`/api/event-graphs?lang=${encodeURIComponent(lang)}`, listCtrl ? { signal: listCtrl.signal } : undefined, 26000);
+        if ((listing?.remote_count || 0) > 0 || (Array.isArray(listing?.graphs) && listing.graphs.length >= 6)) {
+          listingCache[lang] = { ts: Date.now(), listing };
+        }
+      } else if (Date.now() - (listingCache[lang].ts || 0) > 15000 || listing?.syncing || (Array.isArray(listing?.graphs) && listing.graphs.length < 6)) {
+        request(`/api/event-graphs?lang=${encodeURIComponent(lang)}`, undefined, 22000).then(fresh => {
+          if ((fresh?.remote_count || 0) > 0 || (Array.isArray(fresh?.graphs) && fresh.graphs.length >= (listing?.graphs?.length || 0))) {
+            listingCache[lang] = { ts: Date.now(), listing: fresh };
+          }
           const sel = $('#graphSelect');
-          if (sel && Array.isArray(fresh?.graphs) && fresh.graphs.length !== sel.options.length) {
+          if (sel && Array.isArray(fresh?.graphs) && fresh.graphs.length > sel.options.length) {
             const curVal = sel.value;
             sel.innerHTML = fresh.graphs.map(g => `<option value="${g.id}">${safe(g.title)}</option>`).join('');
             if ([...sel.options].some(o => o.value === curVal)) sel.value = curVal;
           }
         }).catch(() => {});
+      }
+
+      if (listing?.syncing) {
+        window.setTimeout(() => {
+          if (state.currentView !== 'graphs') return;
+          request(`/api/event-graphs?lang=${encodeURIComponent(lang)}`, undefined, 20000).then(fresh => {
+            if (!Array.isArray(fresh?.graphs) || !fresh.graphs.length) return;
+            listingCache[lang] = { ts: Date.now(), listing: fresh };
+            const sel = $('#graphSelect');
+            if (sel && fresh.graphs.length !== sel.options.length) {
+              const curVal = sel.value;
+              sel.innerHTML = fresh.graphs.map(g => `<option value="${g.id}">${safe(g.title)}</option>`).join('');
+              if ([...sel.options].some(o => o.value === curVal)) sel.value = curVal;
+            }
+          }).catch(() => {});
+        }, 2500);
       }
 
       const graphs = Array.isArray(listing?.graphs) ? listing.graphs : [];
@@ -1720,23 +1754,43 @@ function bindNavigation() {
         window.BacktestWorkflow?.mount?.();
       }
     }
-    if (route === 'userinfo') window.loadUserAccountSettings?.(context);
+    const trackFirstLoad = (viewKey, labelZh, labelEn, fn) => {
+      const el = document.getElementById(viewKey + 'View');
+      const res = fn();
+      if (!el || el.dataset.rtPageLoaded === '1') return res;
+      if (res && typeof res.then === 'function') {
+        const isEn = Boolean(window.RoofTopI18n?.isEn?.());
+        return RoofTopUiLoading.track(viewKey, res.then(v => { el.dataset.rtPageLoaded = '1'; return v; }), {
+          key: `page-init:${viewKey}`,
+          label: isEn ? labelEn : labelZh,
+          maxMs: 22000,
+        });
+      }
+      return res;
+    };
+    if (route === 'userinfo') void trackFirstLoad('userinfo', '正在加载用户信息与会员状态…', 'Loading account & membership…', () => window.loadUserAccountSettings?.(context));
     if (route === 'strategyrefs') window.loadStrategyReferences?.();
-    if (route === 'notifications') window.loadNotifications?.();
+    if (route === 'notifications') void trackFirstLoad('notifications', '正在加载盯盘通知配置…', 'Loading alert notification settings…', () => window.loadNotifications?.());
     if (route === 'syncsettings') {
-      window.loadDataSync?.();
-      window.loadBackendSettings?.();
+      void trackFirstLoad('syncsettings', '正在加载数据同步与后端连接配置…', 'Loading sync & backend settings…', () => Promise.all([
+        Promise.resolve(window.loadDataSync?.()),
+        Promise.resolve(window.loadBackendSettings?.()),
+      ]));
     }
     if (route === 'researchpool') {
-      window.loadDataSync?.();
-      window.mountSourceLatency?.();
+      void trackFirstLoad('researchpool', '正在加载研究池与信源延迟诊断…', 'Loading research pool & source diagnostics…', () => Promise.all([
+        Promise.resolve(window.loadDataSync?.()),
+        Promise.resolve(window.mountSourceLatency?.()),
+      ]));
     }
-    if (route === 'softwareupdate') window.loadClientUpdater?.();
-    if (route === 'eventgraphworkflows') window.loadEventGraphWorkflowSettings?.();
+    if (route === 'softwareupdate') void trackFirstLoad('softwareupdate', '正在检查软件版本与更新状态…', 'Checking software updates…', () => window.loadClientUpdater?.());
+    if (route === 'eventgraphworkflows') void trackFirstLoad('eventgraphworkflows', '正在加载模型路由与工作流配置…', 'Loading model routing & workflows…', () => window.loadEventGraphWorkflowSettings?.());
     if (route === 'skills') window.loadRemoteSkills?.(context);
     if (route === 'apiusage') {
-      window.loadApiUsagePanel?.();
-      window.rooftopPluginRuntime?.refresh?.();
+      void trackFirstLoad('apiusage', '正在加载用量统计与插件运行态…', 'Loading API usage & plugin runtime…', () => Promise.all([
+        Promise.resolve(window.loadApiUsagePanel?.()),
+        Promise.resolve(window.rooftopPluginRuntime?.refresh?.()),
+      ]));
     }
     if (route === 'graphs' && !state.chart?.legacy_backend && !$('#graphsView')?.children.length) {
       void renderGraphPage().catch(err => console.warn('graphs retry failed', err));

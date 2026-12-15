@@ -3683,6 +3683,14 @@
       page.dataset.btLoading='1';
       page.innerHTML='<section class="panel wf-panel skill-bt-page"><div class="wf-zone-card is-config"><div class="wf-zone-body" style="padding:18px 20px;color:var(--muted);font-size:13px">正在加载已收藏策略与回测面板…</div></div></section>';
     }
+    const isEn=Boolean(window.RoofTopI18n?.isEn?.());
+    const loadToken=window.RoofTopUiLoading?.begin?.({
+      view:'models',
+      key:'models-backtest-load',
+      label:isEn?'Loading Strategy Backtest workbench…':'正在加载策略回测工作台…',
+      sublabel:isEn?'Syncing collected strategies & market universe':'正在同步已收藏策略目录与可交易标的池',
+      maxMs:26000,
+    })||0;
     try{
       const metaPromise=ensureMetaCatalogue();
       const loadedSkillCat=await ((!skillCat||forceReload)
@@ -4136,6 +4144,7 @@
       }
       await runQuantBt();
     }catch{/* Non-blocking enhancement */}
+    finally{window.RoofTopUiLoading?.end?.(loadToken);}
   }
 
   /* ==================== 因子回测板块：公式或函数型策略挂载 ==================== */
@@ -5373,6 +5382,14 @@
   async function mount(){
     const target=document.getElementById('backtestWorkflow');if(!target||target.dataset.mounted)return;
     host=target;host.dataset.mounted='1';clearTimeout(timer);
+    const isEn=Boolean(window.RoofTopI18n?.isEn?.());
+    const loadToken=window.RoofTopUiLoading?.begin?.({
+      view:'strategy',
+      key:'factor-backtest-load',
+      label:isEn?'Loading Factor Backtest workbench…':'正在加载因子回测工作台…',
+      sublabel:isEn?'Syncing factor catalogue & backtest parameters':'正在同步选股因子目录与回测参数配置',
+      maxMs:26000,
+    })||0;
     try{
       const [m]=await Promise.all([api(),ensureFactorSkillList(false)]);
       meta=m;const saved=localRead();
@@ -5388,6 +5405,7 @@
       pending=saved.pending||null;activeJob=saved.lastJob||null;renderForm();
       if(old.length!==draft.symbols.length&&saved.draft)message('部分草稿标的已被移出研究池或数据不足，已取消选择；历史快照未改变。');
     }catch(e){host.innerHTML=`<p>回测配置读取失败：${esc(e.message)}</p><button data-wf-retry class="secondary-button">重试读取</button>`;host.querySelector('[data-wf-retry]').onclick=()=>{delete host.dataset.mounted;mount();};}
+    finally{window.RoofTopUiLoading?.end?.(loadToken);}
   }
   function preset(method,symbol,options={}){
     if(!meta||!host||!meta.methods[method])return false;

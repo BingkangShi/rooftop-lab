@@ -227,10 +227,26 @@ function RoofTopLabPane() {
   const [frameSrc, setFrameSrc] = useState(() => withAgentApp(`${SIDECAR_BASE}/?view=overview`))
   const [reloadNonce, setReloadNonce] = useState(0)
   const [sidecarOnline, setSidecarOnline] = useState(false)
+  const [sidecarChecked, setSidecarChecked] = useState(false)
+  const [iframeLoaded, setIframeLoaded] = useState(false)
   const [backendConnected, setBackendConnected] = useState(null)
   const [userLabel, setUserLabel] = useState('')
   const [tierLabel, setTierLabel] = useState('')
   const iframeRef = useRef(null)
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || document.getElementById('rt-hermes-spin-style')) return
+    const style = document.createElement('style')
+    style.id = 'rt-hermes-spin-style'
+    style.textContent = '@keyframes rtHermesSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}'
+    document.head.appendChild(style)
+  }, [])
+
+  useEffect(() => {
+    setIframeLoaded(false)
+    const fallback = setTimeout(() => setIframeLoaded(true), 8000)
+    return () => clearTimeout(fallback)
+  }, [frameSrc, reloadNonce])
 
   const refreshStatus = useCallback(() => {
     Promise.all([
@@ -254,6 +270,7 @@ function RoofTopLabPane() {
         .catch(() => null),
     ]).then(([isOnline, dbData, authData, profData]) => {
       setSidecarOnline(isOnline)
+      setSidecarChecked(true)
       const connected = Boolean(
         isOnline &&
           dbData &&
@@ -548,44 +565,100 @@ function RoofTopLabPane() {
           }),
         ],
       }),
-      sidecarOnline
-        ? jsx(
-            'iframe',
-            {
-              ref: iframeRef,
-              src: frameSrc,
-              title: 'RoofTop Lab',
-              className: 'min-h-0 w-full flex-1 border-0',
-            },
-            `frame:${reloadNonce}`,
-          )
-        : jsxs('div', {
-            className: 'flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs',
-            style: { color: 'var(--ui-text-secondary)' },
-            children: [
-              jsx('div', {
-                className: 'text-sm font-medium',
-                children: t('offlineTitle'),
-              }),
-              jsx('div', {
-                style: { color: 'var(--ui-text-tertiary)' },
-                children: t('offlineHint'),
-              }),
-              jsx('button', {
-                type: 'button',
-                onClick: handleReload,
-                className: cn(
-                  'mt-1 rounded px-3 py-1 text-xs font-medium transition-colors',
-                  'hover:bg-(--chrome-action-hover)',
-                ),
-                style: {
-                  color: 'var(--ui-accent)',
-                  border: '1px solid var(--ui-stroke-secondary)',
+      jsxs('div', {
+        className: 'relative flex min-h-0 flex-1 flex-col',
+        children: [
+          sidecarOnline
+            ? jsx(
+                'iframe',
+                {
+                  ref: iframeRef,
+                  src: frameSrc,
+                  title: 'RoofTop Lab',
+                  onLoad: () => setIframeLoaded(true),
+                  className: 'min-h-0 w-full flex-1 border-0',
                 },
-                children: t('retryBtn'),
-              }),
-            ],
-          }),
+                `frame:${reloadNonce}`,
+              )
+            : sidecarChecked
+              ? jsxs('div', {
+                  className: 'flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs',
+                  style: { color: 'var(--ui-text-secondary)' },
+                  children: [
+                    jsx('div', {
+                      className: 'text-sm font-medium',
+                      children: t('offlineTitle'),
+                    }),
+                    jsx('div', {
+                      style: { color: 'var(--ui-text-tertiary)' },
+                      children: t('offlineHint'),
+                    }),
+                    jsx('button', {
+                      type: 'button',
+                      onClick: handleReload,
+                      className: cn(
+                        'mt-1 rounded px-3 py-1 text-xs font-medium transition-colors',
+                        'hover:bg-(--chrome-action-hover)',
+                      ),
+                      style: {
+                        color: 'var(--ui-accent)',
+                        border: '1px solid var(--ui-stroke-secondary)',
+                      },
+                      children: t('retryBtn'),
+                    }),
+                  ],
+                })
+              : null,
+          (!sidecarChecked || (sidecarOnline && !iframeLoaded))
+            ? jsx('div', {
+                role: 'progressbar',
+                'aria-busy': 'true',
+                style: {
+                  position: 'absolute',
+                  inset: 0,
+                  zIndex: 50,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'rgba(4, 9, 20, 0.72)',
+                  backdropFilter: 'blur(2.5px)',
+                },
+                children: jsxs('div', {
+                  style: {
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '12px',
+                    padding: '20px 26px',
+                    borderRadius: '14px',
+                    background: 'rgba(15, 23, 42, 0.94)',
+                    border: '1px solid rgba(148, 163, 184, 0.28)',
+                    color: '#f1f5f9',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                  },
+                  children: [
+                    jsx('div', {
+                      'aria-hidden': 'true',
+                      style: {
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '50%',
+                        border: '3.5px solid rgba(56, 189, 248, 0.22)',
+                        borderTopColor: '#38bdf8',
+                        borderRightColor: '#22d3ee',
+                        animation: 'rtHermesSpin 0.78s linear infinite',
+                      },
+                    }),
+                    jsx('span', {
+                      children: uiLang === 'en' ? 'Loading RoofTop Lab workbench…' : '正在加载 RoofTop Lab 投研工作台…',
+                    }),
+                  ],
+                }),
+              })
+            : null,
+        ],
+      }),
     ],
   })
 }

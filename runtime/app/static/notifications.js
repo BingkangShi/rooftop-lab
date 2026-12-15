@@ -586,9 +586,17 @@
   window.loadNotifications = async () => {
     const host = document.getElementById('notificationsView');
     if (!host) return;
+    const firstLoad = !host.dataset.notifLoaded;
     if (!host.querySelector('.settings-content')) {
       renderNotificationsPanel(host, cachedSettings, cachedOfficial, cachedOutbox, cachedConfirmations, cachedPoller, cachedStrategies);
     }
+    const isEn = Boolean(window.RoofTopI18n?.isEn?.());
+    const tok = firstLoad ? (window.RoofTopUiLoading?.begin?.({
+      view: 'notifications',
+      key: 'notifications-load',
+      label: isEn ? 'Loading alert notification settings…' : '正在加载盯盘通知配置…',
+      maxMs: 22000,
+    }) || 0) : 0;
     try {
       const [notifResp, stratResp] = await Promise.all([
         fetch('/api/notifications'),
@@ -612,11 +620,14 @@
           cachedStrategies = Array.isArray(sr.watch_strategies) ? sr.watch_strategies : (Array.isArray(sr.accounts) ? sr.accounts : []);
         } catch (_) {}
       }
+      host.dataset.notifLoaded = '1';
       renderNotificationsPanel(host, cachedSettings, cachedOfficial, cachedOutbox, cachedConfirmations, cachedPoller, cachedStrategies);
     } catch (_e) {
       if (!host.querySelector('.settings-content')) {
         renderNotificationsPanel(host, cachedSettings, cachedOfficial, cachedOutbox, cachedConfirmations, cachedPoller, cachedStrategies);
       }
+    } finally {
+      window.RoofTopUiLoading?.end?.(tok);
     }
   };
 

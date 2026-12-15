@@ -1675,6 +1675,14 @@
   async function showArticle(id){
     articleId=id;const token=++detailSerial;el('financeLibrary').hidden=true;el('financeArticle').hidden=false;hideTip();
     el('financeArticle').innerHTML='<p>正在打开文章…</p>';
+    const isEn=Boolean(window.RoofTopI18n?.isEn?.());
+    const loadToken=window.RoofTopUiLoading?.begin?.({
+      view:'reports',
+      key:`fl-article:${id}`,
+      label:isEn?'Loading document content…':'正在加载财经资料正文…',
+      sublabel:`#${id}`,
+      maxMs:24000,
+    })||0;
     try{
       const d=await get('/api/finance-library/'+id);if(token!==detailSerial)return;
       const category=d.category_label||kinds[d.document_type]||'资料';
@@ -1692,6 +1700,7 @@
       el('financeBack').onclick=()=>{if(history.state?.financeArticle===id)history.back();else{history.replaceState(null,'',resolveUrl('/?view=reports'));showCloud(true);if(!current)load();}};
       el('financeArticle').scrollIntoView({block:'start'});
     }catch(e){if(token===detailSerial)el('financeArticle').innerHTML=`<a href="${esc(resolveUrl('/?view=reports'))}">返回资料库</a><p>${esc(e.message)}</p>`;}
+    finally{window.RoofTopUiLoading?.end?.(loadToken);}
   }
   function showCloud(restore=false){
     articleId=null;detailSerial++;el('financeArticle').hidden=true;el('financeLibrary').hidden=false;
@@ -1718,6 +1727,15 @@
     }
     showCloud();const token=++serial;
     const syncBtn=el('financeSyncBtn');
+    const shouldShowOverlay=!current||sync===true||Boolean(query)||Boolean(topic);
+    const isEn=Boolean(window.RoofTopI18n?.isEn?.());
+    const loadToken=shouldShowOverlay?(window.RoofTopUiLoading?.begin?.({
+      view:'reports',
+      key:'fl-load',
+      label:sync===true?(isEn?'Syncing Finance Library…':'正在同步财经资料库…'):(isEn?'Loading Finance Library graph…':'正在加载财经资料库图谱…'),
+      sublabel:query?`检索：${query}`:(isEn?'Fetching research reports, filings & scatter map':'正在同步研报、公告与二维关联散点图'),
+      maxMs:26000,
+    })||0):0;
     if(sync===true){
       el('financeCount').textContent='正在与数据后端同步向量并更新 scatter_cache 二维坐标…';
       if(syncBtn){syncBtn.disabled=true;syncBtn.textContent='↻ 同步中…';}
@@ -1785,6 +1803,7 @@
     }catch(e){if(token===serial)el('financeCount').textContent=e.message;}
     finally{
       if(syncBtn){syncBtn.disabled=false;syncBtn.textContent='↻ 同步散点图';}
+      window.RoofTopUiLoading?.end?.(loadToken);
     }
   }
   window.preloadFinanceLibrary=preloadFinanceLibrary;
