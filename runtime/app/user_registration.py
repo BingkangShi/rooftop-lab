@@ -1858,6 +1858,11 @@ def register_or_login(payload: dict, *, mode: str = "register") -> dict:
         except Exception:
             pass
         _trigger_market_cache_warmup_async("post-register-cache-warmup")
+        try:
+            from . import account_cloud_sync
+            account_cloud_sync.trigger_account_sync_async(force=True)
+        except Exception:
+            pass
 
     return get_status(verify_remote=False)
 

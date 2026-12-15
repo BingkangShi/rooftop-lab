@@ -1432,6 +1432,16 @@ def cache_update(payload: dict[str, Any]) -> dict[str, Any]:
 
     res = cache_get(graph_id=gid, run_id=rid, auto_populate=False)
     res["updated_targets"] = updated_targets
+    try:
+        from . import account_cloud_sync
+        gk_val = str(((res.get("graph") or {}).get("graph_key")) or "").strip()
+        if gk_val:
+            account_cloud_sync.clear_tombstone("forecast_override", f"graph:{gk_val}")
+        if rid:
+            account_cloud_sync.clear_tombstone("forecast_override", f"sim:{rid}")
+        account_cloud_sync.trigger_account_sync_async(force=True)
+    except Exception:
+        pass
     return res
 
 
@@ -1488,6 +1498,19 @@ def cache_reset(
                     se["user_overrides"] = {}
                     cleared_simulations.append(rid)
         _save_store_unlocked(store)
+
+    try:
+        from . import account_cloud_sync
+        for cg_id in cleared_graphs:
+            ge = store.get("graphs", {}).get(str(cg_id))
+            gk_val = str((ge or {}).get("graph_key") or cg_id).strip()
+            if gk_val:
+                account_cloud_sync.record_tombstone("forecast_override", f"graph:{gk_val}")
+        for cr_id in cleared_simulations:
+            account_cloud_sync.record_tombstone("forecast_override", f"sim:{cr_id}")
+        account_cloud_sync.trigger_account_sync_async(force=True)
+    except Exception:
+        pass
 
     restored_graph = None
     if gid is not None:

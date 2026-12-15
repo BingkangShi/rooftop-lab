@@ -440,7 +440,7 @@ def market_watch_snapshot(
     live_refresh: dict[str, Any] = {"status": "SKIPPED", "quotes": 0}
     try:
         from . import remote_market
-        live_refresh = remote_market.refresh_live_quotes()
+        live_refresh = remote_market.refresh_live_quotes(overview_only=True, extra_symbols=requested_symbols or None)
     except Exception as exc:
         live_refresh = {"status": "LOCAL_CACHE", "quotes": 0, "note": str(exc)}
 

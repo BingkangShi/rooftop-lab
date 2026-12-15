@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * RoofTop Lab Unified Zero-Dependency CLI & Stdio MCP Entrypoint (v0.6.1)
+ * RoofTop Lab Unified Zero-Dependency CLI & Stdio MCP Entrypoint (v0.6.2)
  *
  * Uses ONLY Node.js built-ins (zero npm dependencies):
  *   - Default (no subcommand or MCP flags): seamlessly runs `./rooftop-lab-mcp.mjs`
@@ -8,12 +8,15 @@
  *   - `rooftop-lab install [--only=dsh,antigravity,codex,workbuddy,hermes] [--all] [--skip-python]`
  *     (alias `setup`): zero-VPN China 1-command installer across all 5 Agent Apps
  *     with Tsinghua -> Aliyun -> PyPI fallback chain and stable `~/.rooftop-lab/runtime` staging.
+ *   - `rooftop-lab update [--only=...] [--all] [--no-restart] [--dry-run] [--json]`
+ *     (alias `upgrade`): zero-VPN lossless 1-line updater for already-configured Agent Apps,
+ *     preserving user skills/config/data_lake with fast `.req_hash` pip skip & graceful sidecar restart.
  *   - `rooftop-lab doctor`: read-only health check across Python, `:18765` sidecar, and all 5 Agent Apps.
  *   - `rooftop-lab --help` / `--version`: bilingual Chinese + English CLI help.
  */
 
 import { spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import {
   chmodSync,
   copyFileSync,
@@ -41,7 +44,7 @@ const IS_WIN = PLATFORM === 'win32'
 const IS_MAC = PLATFORM === 'darwin'
 const HOME = homedir()
 
-const DEFAULT_VERSION = '0.6.1'
+const DEFAULT_VERSION = '0.6.2'
 const DEFAULT_SIDECAR_PORT = 18765
 
 const CANONICAL_SKILLS = [
@@ -99,8 +102,20 @@ const AGENT_APP_META = {
   hermes: { id: 'hermes', name: 'Hermes Agent', zh: 'Hermes Agent' },
 }
 
+const HOST_RESTART_NOTES = {
+  dsh: 'DSH: 重载插件或重启 DSH 使新版前端生效 (Reload plugin or restart DSH)',
+  workbuddy: 'WorkBuddy: 已触发 500ms 热重载，重新打开面板即可 (500ms hot-reload triggered; reopen panel)',
+  antigravity: 'Antigravity: 如工具 Schema 有变更，请重新连接 MCP (Reconnect MCP if tool schema changed)',
+  codex: 'Codex: 如工具 Schema 有变更，请重启会话以重连 MCP (Restart session if MCP schema changed)',
+  hermes: 'Hermes: 如工具 Schema 有变更，请重启 Hermes 以重连 MCP (Restart Hermes if MCP schema changed)',
+}
+
 function readPackageVersion() {
-  for (const candidate of [join(PKG_ROOT, 'package.json'), join(PKG_ROOT, 'dsh-plugin', 'package.json')]) {
+  for (const candidate of [
+    join(PKG_ROOT, 'package.json'),
+    join(PKG_ROOT, 'dsh-plugin', 'package.json'),
+    join(HOME, '.rooftop-lab', 'runtime', 'version.json'),
+  ]) {
     try {
       if (isFile(candidate)) {
         const parsed = JSON.parse(readFileSync(candidate, 'utf8'))
@@ -109,10 +124,43 @@ function readPackageVersion() {
         }
       }
     } catch {
-      // Fallback to default version
+      // Fallback to next candidate
     }
   }
   return DEFAULT_VERSION
+}
+
+function readInstalledRuntimeVersion() {
+  const versionFile = join(HOME, '.rooftop-lab', 'runtime', 'version.json')
+  const parsed = readJsonSafe(versionFile, null)
+  if (parsed && typeof parsed.version === 'string' && parsed.version.trim()) {
+    return parsed.version.trim()
+  }
+  return ''
+}
+
+function writeRuntimeVersionFile(runtimeRoot, installedHosts = []) {
+  if (!runtimeRoot) return null
+  const versionPath = join(runtimeRoot, 'version.json')
+  const prev = readJsonSafe(versionPath, {})
+  const mergedHosts = Array.from(
+    new Set([
+      ...(Array.isArray(prev?.installed_hosts) ? prev.installed_hosts : []),
+      ...(Array.isArray(installedHosts) ? installedHosts : []),
+    ].filter((h) => AGENT_APP_ORDER.includes(h))),
+  )
+  const payload = {
+    version: CLI_VERSION,
+    package_name: 'rooftop-lab',
+    updated_at: new Date().toISOString(),
+    installed_hosts: mergedHosts,
+  }
+  writeJsonAtomic(versionPath, payload)
+  return payload
+}
+
+function computeCoreReqHash() {
+  return createHash('sha256').update(CORE_PY_REQUIREMENTS.join('\n')).digest('hex')
 }
 
 const CLI_VERSION = readPackageVersion()
@@ -215,7 +263,15 @@ const PRESERVE_USER_CONFIG_NAMES = new Set([
   '.env',
 ])
 
-function copyCleanTree(srcDir, dstDir, { preserveExistingConfig = false } = {}) {
+function copyCleanTree(
+  srcDir,
+  dstDir,
+  {
+    preserveExistingConfig = false,
+    preserveAllExistingFiles = false,
+    skipChildDirNames = null,
+  } = {},
+) {
   if (!isDir(srcDir)) return 0
   ensureDir(dstDir)
   let count = 0
@@ -227,8 +283,16 @@ function copyCleanTree(srcDir, dstDir, { preserveExistingConfig = false } = {}) 
     const dstPath = join(dstDir, entry.name)
     if (entry.isDirectory()) {
       if (preserveExistingConfig && entry.name === 'data_lake') continue
-      count += copyCleanTree(srcPath, dstPath, { preserveExistingConfig })
+      if (skipChildDirNames && skipChildDirNames.has(entry.name)) continue
+      count += copyCleanTree(srcPath, dstPath, {
+        preserveExistingConfig,
+        preserveAllExistingFiles,
+        skipChildDirNames: null,
+      })
     } else if (entry.isFile()) {
+      if (preserveAllExistingFiles && isFile(dstPath)) {
+        continue
+      }
       if (preserveExistingConfig && PRESERVE_USER_CONFIG_NAMES.has(entry.name) && isFile(dstPath)) {
         continue
       }
@@ -240,11 +304,23 @@ function copyCleanTree(srcDir, dstDir, { preserveExistingConfig = false } = {}) 
   return count
 }
 
+function safeRmDir(dir) {
+  if (!existsSync(dir)) return
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 })
+  } catch (err) {
+    const code = err && typeof err === 'object' ? String(err.code || '') : ''
+    if (code === 'EPERM' || code === 'EBUSY' || code === 'ENOTEMPTY' || code === 'EACCES') {
+      // Running Agent App on Windows may hold a handle/watcher on the directory; fall back to in-place overwrite.
+      return
+    }
+    throw err
+  }
+}
+
 function replaceDirClean(srcDir, dstDir) {
   if (!isDir(srcDir)) return 0
-  if (existsSync(dstDir)) {
-    rmSync(dstDir, { recursive: true, force: true })
-  }
+  safeRmDir(dstDir)
   return copyCleanTree(srcDir, dstDir)
 }
 
@@ -320,8 +396,11 @@ function findCanonicalSkillSource(layout, skillName, preferredAdapter = '') {
   return candidates.find((dir) => isDir(dir) && isFile(join(dir, 'SKILL.md'))) || null
 }
 
-function stageStableRuntime(layout) {
-  if (!layout.shouldStageRuntime) {
+function stageStableRuntime(layout, { forceStage = false, dryRun = false } = {}) {
+  const stableRoot = join(HOME, '.rooftop-lab', 'runtime')
+  const shouldStage = layout.shouldStageRuntime || forceStage || isDir(stableRoot)
+
+  if (!shouldStage) {
     return {
       staged: false,
       runtimeRoot: layout.runtimeSourceRoot,
@@ -330,17 +409,31 @@ function stageStableRuntime(layout) {
     }
   }
 
-  const stableRoot = join(HOME, '.rooftop-lab', 'runtime')
-  ensureDir(stableRoot)
-
-  for (const sub of ['app', 'plugins', 'skills', 'CLI', 'dependencies', 'config']) {
-    const srcSub = join(layout.runtimeSourceRoot, sub)
-    if (isDir(srcSub)) {
-      copyCleanTree(srcSub, join(stableRoot, sub), { preserveExistingConfig: true })
+  const stableMcpDir = join(stableRoot, 'mcp')
+  if (dryRun) {
+    return {
+      staged: true,
+      dryRun: true,
+      runtimeRoot: stableRoot,
+      mcpScript: join(stableMcpDir, 'rooftop-lab-mcp.mjs'),
+      panelHtml: join(stableMcpDir, 'panel.html'),
     }
   }
 
-  const stableMcpDir = join(stableRoot, 'mcp')
+  ensureDir(stableRoot)
+
+  // Lossless sync: NEVER overwrite ~/.rooftop-lab/runtime/skills/user/, config/* existing files, or data_lake/
+  for (const sub of ['app', 'plugins', 'skills', 'CLI', 'dependencies', 'config']) {
+    const srcSub = join(layout.runtimeSourceRoot, sub)
+    if (isDir(srcSub)) {
+      copyCleanTree(srcSub, join(stableRoot, sub), {
+        preserveExistingConfig: true,
+        preserveAllExistingFiles: sub === 'config',
+        skipChildDirNames: sub === 'skills' ? new Set(['user']) : null,
+      })
+    }
+  }
+
   ensureDir(stableMcpDir)
   for (const fn of ['rooftop-lab-mcp.mjs', 'rooftop-lab-cli.mjs', 'panel.html']) {
     const srcFile = join(layout.mcpDir, fn)
@@ -536,10 +629,48 @@ function discoverPython(runtimeRoot, explicitPython = '') {
   return null
 }
 
-function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython = '' } = {}) {
+function canImportCorePythonModules(pyExe) {
+  try {
+    const res = spawnSync(pyExe, ['-c', 'import requests, yaml, numpy, pandas'], {
+      encoding: 'utf8',
+      timeout: 10000,
+      windowsHide: true,
+    })
+    return res.status === 0
+  } catch {
+    return false
+  }
+}
+
+function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython = '', quiet = false } = {}) {
+  const log = (msg) => {
+    if (!quiet) console.log(msg)
+  }
   const existingRepoVenvPy = getVenvPythonPath(join(runtimeRoot, '.venv'))
   const userVenvDir = join(HOME, '.rooftop-lab', 'venv')
   const userVenvPy = getVenvPythonPath(userVenvDir)
+  const reqHash = computeCoreReqHash()
+  const userReqHashPath = join(userVenvDir, '.req_hash')
+
+  // Fast Pip Skip (<3s updates): if ~/.rooftop-lab/venv Python exists, imports succeed, and .req_hash matches
+  if (!skipPython && !explicitPython && isFile(userVenvPy) && isFile(userReqHashPath)) {
+    try {
+      const savedHash = readFileSync(userReqHashPath, 'utf8').trim()
+      if (savedHash === reqHash && canImportCorePythonModules(userVenvPy)) {
+        const probedFast = probePythonCandidate(userVenvPy)
+        return {
+          ok: true,
+          pythonPath: probedFast?.executable || userVenvPy,
+          version: probedFast?.version || '3.x',
+          mirrorUsed: 'fast-skip-req-hash',
+          skippedPip: true,
+          message: `Python ${probedFast?.version || '3.x'} 依赖哈希命中，已极速跳过 pip 安装 (${userVenvPy})`,
+        }
+      }
+    } catch {
+      // Fall through to normal setup
+    }
+  }
 
   const found = discoverPython(runtimeRoot, explicitPython)
   if (!found) {
@@ -548,6 +679,7 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
       pythonPath: '',
       version: '',
       mirrorUsed: '',
+      skippedPip: false,
       message: '未检测到 Python 3.10+ (Python 3.10+ not found). 请先安装 Python 3.11/3.12 后重试。',
     }
   }
@@ -558,21 +690,25 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
       pythonPath: found.executable,
       version: found.version,
       mirrorUsed: 'skipped',
+      skippedPip: true,
       message: `跳过 pip 安装 (--skip-python)，复用 Python ${found.version}`,
     }
   }
 
   // Decide target venv python: reuse repo .venv if present and healthy, otherwise ~/.rooftop-lab/venv
   let targetPy = ''
+  let targetVenvDir = ''
   const repoVenvProbed = isFile(existingRepoVenvPy) ? probePythonCandidate(existingRepoVenvPy) : null
   if (repoVenvProbed) {
     targetPy = repoVenvProbed.executable
+    targetVenvDir = join(runtimeRoot, '.venv')
   } else {
     const userVenvProbed = isFile(userVenvPy) ? probePythonCandidate(userVenvPy) : null
     if (userVenvProbed) {
       targetPy = userVenvProbed.executable
+      targetVenvDir = userVenvDir
     } else {
-      console.log(`  [Python] 正在创建独立虚拟环境 ~/.rooftop-lab/venv (Python ${found.version})...`)
+      log(`  [Python] 正在创建独立虚拟环境 ~/.rooftop-lab/venv (Python ${found.version})...`)
       ensureDir(dirname(userVenvDir))
       const mk = spawnSync(found.executable, ['-m', 'venv', userVenvDir], {
         encoding: 'utf8',
@@ -582,6 +718,7 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
       })
       if (mk.status === 0 && isFile(userVenvPy)) {
         targetPy = userVenvPy
+        targetVenvDir = userVenvDir
       } else {
         // Fallback to found interpreter if venv module is unavailable
         targetPy = found.executable
@@ -589,18 +726,30 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
     }
   }
 
-  const missingCore = checkPythonModules(targetPy, ['requests', 'numpy', 'pandas', 'yaml'])
-  if (missingCore.length === 0) {
+  const writeReqHashBestEffort = () => {
+    const hashTarget = targetVenvDir || (isDir(userVenvDir) ? userVenvDir : '')
+    if (!hashTarget) return
+    try {
+      writeTextAtomic(join(hashTarget, '.req_hash'), `${reqHash}\n`)
+    } catch {
+      // Ignore write error
+    }
+  }
+
+  if (canImportCorePythonModules(targetPy)) {
+    writeReqHashBestEffort()
     return {
       ok: true,
       pythonPath: targetPy,
       version: found.version,
       mirrorUsed: 'already-installed',
+      skippedPip: true,
       message: `Python ${found.version} 核心依赖已就绪 (${targetPy})`,
     }
   }
 
-  console.log(`  [Python] 缺少依赖 [${missingCore.join(', ')}]，启用国内免翻墙镜像链安装 (清华 -> 阿里云 -> PyPI)...`)
+  const missingCore = checkPythonModules(targetPy, ['requests', 'numpy', 'pandas', 'yaml'])
+  log(`  [Python] 缺少依赖 [${missingCore.join(', ')}]，启用国内免翻墙镜像链安装 (清华 -> 阿里云 -> PyPI)...`)
   const runPipWithMirror = (mirror, pkgs) => spawnSync(
     targetPy,
     [
@@ -623,20 +772,23 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
   )
 
   for (const mirror of PYPI_MIRRORS) {
-    console.log(`  [Python] 尝试镜像: ${mirror.name} (${mirror.url})`)
+    log(`  [Python] 尝试镜像: ${mirror.name} (${mirror.url})`)
     const res = runPipWithMirror(mirror, LIGHTWEIGHT_PY_REQUIREMENTS)
     if (res.status === 0) {
+      writeReqHashBestEffort()
       return {
         ok: true,
         pythonPath: targetPy,
         version: found.version,
         mirrorUsed: mirror.name,
+        skippedPip: false,
         message: `已通过 ${mirror.name} 安装依赖 (${targetPy})`,
       }
     }
     // Fallback: install core sidecar requirements first, then optional market-data packages best-effort
     const coreRes = runPipWithMirror(mirror, CORE_PY_REQUIREMENTS)
     if (coreRes.status === 0) {
+      writeReqHashBestEffort()
       const optOk = []
       for (const optPkg of OPTIONAL_PY_REQUIREMENTS) {
         if (runPipWithMirror(mirror, [optPkg]).status === 0) optOk.push(optPkg.split('>=')[0])
@@ -646,6 +798,7 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
         pythonPath: targetPy,
         version: found.version,
         mirrorUsed: mirror.name,
+        skippedPip: false,
         message: `已通过 ${mirror.name} 安装核心依赖${optOk.length ? ` (+${optOk.join(', ')})` : ''} (${targetPy})`,
       }
     }
@@ -656,6 +809,7 @@ function setupChinaPythonEnv(runtimeRoot, { skipPython = false, explicitPython =
     pythonPath: targetPy,
     version: found.version,
     mirrorUsed: 'failed',
+    skippedPip: false,
     message: `Python ${found.version} 镜像安装失败，请检查网络后执行: "${targetPy}" -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple requests numpy pandas pyyaml akshare baostock`,
   }
 }
@@ -743,6 +897,56 @@ function resolveAgentPaths() {
       configPath: join(hermesHome, 'config.yaml'),
     },
   }
+}
+
+function fileContainsPattern(filePath, patterns) {
+  if (!isFile(filePath)) return false
+  try {
+    const txt = readFileSync(filePath, 'utf8')
+    return patterns.some((p) => (typeof p === 'string' ? txt.includes(p) : p.test(txt)))
+  } catch {
+    return false
+  }
+}
+
+function detectConfiguredHosts(paths) {
+  const configured = []
+  // DSH: ~/.dsh/plugins/rooftop-lab or ~/.dsh/rooftop-lab or ~/.dsh/package.json (or profile package.json) mentioning rooftop-lab
+  if (
+    isDir(join(paths.dsh.home, 'plugins', 'rooftop-lab'))
+    || isDir(paths.dsh.stagedDir)
+    || fileContainsPattern(join(paths.dsh.home, 'package.json'), ['rooftop-lab'])
+    || fileContainsPattern(join(paths.dsh.profileDir, 'package.json'), ['rooftop-lab'])
+  ) {
+    configured.push('dsh')
+  }
+  // Antigravity: ~/.gemini/config/plugins/rooftop-lab
+  if (isDir(paths.antigravity.targetDir)) {
+    configured.push('antigravity')
+  }
+  // Codex: ~/.codex/rooftop-lab-marketplace or ~/.codex/plugins/cache/.../rooftop-lab or config.toml mentioning rooftop-lab
+  if (
+    isDir(paths.codex.marketDir)
+    || isDir(join(paths.codex.home, 'plugins', 'cache', 'rooftop-lab', 'rooftop-lab'))
+    || fileContainsPattern(paths.codex.configPath, ['rooftop-lab', 'rooftop_lab'])
+  ) {
+    configured.push('codex')
+  }
+  // WorkBuddy: ~/.workbuddy/plugins/installed_plugins.json mentioning rooftop-lab or workbuddy-plugins-local/rooftop-lab
+  if (
+    fileContainsPattern(join(paths.workbuddy.pluginsRoot, 'installed_plugins.json'), ['rooftop-lab'])
+    || isDir(paths.workbuddy.targetDir)
+  ) {
+    configured.push('workbuddy')
+  }
+  // Hermes: $HERMES_HOME/desktop-plugins/rooftop-lab or config.yaml mentioning rooftop-lab
+  if (
+    isDir(paths.hermes.desktopPluginDir)
+    || fileContainsPattern(paths.hermes.configPath, ['rooftop-lab', 'rooftop_lab'])
+  ) {
+    configured.push('hermes')
+  }
+  return configured
 }
 
 // ============================================================================
@@ -879,9 +1083,7 @@ function installForDsh(layout, paths, stable, pythonPath) {
   }
 
   const stagedDir = paths.dsh.stagedDir
-  if (existsSync(stagedDir)) {
-    rmSync(stagedDir, { recursive: true, force: true })
-  }
+  safeRmDir(stagedDir)
   ensureDir(join(stagedDir, 'lib'))
   ensureDir(join(stagedDir, 'locale'))
 
@@ -970,9 +1172,7 @@ function installForDsh(layout, paths, stable, pythonPath) {
 function installForAntigravity(layout, paths, stable, pythonPath) {
   const agAdapter = join(layout.adaptersDir, 'antigravity')
   const target = paths.antigravity.targetDir
-  if (existsSync(target)) {
-    rmSync(target, { recursive: true, force: true })
-  }
+  safeRmDir(target)
   ensureDir(join(target, 'assets'))
   ensureDir(join(target, 'mcp'))
   ensureDir(join(target, 'rules'))
@@ -1042,9 +1242,7 @@ function installForCodex(layout, paths, stable, pythonPath) {
   ensureDir(home)
   ensureDir(skillsDir)
 
-  if (existsSync(marketDir)) {
-    rmSync(marketDir, { recursive: true, force: true })
-  }
+  safeRmDir(marketDir)
   const mktPluginRoot = join(marketDir, 'plugins', 'rooftop-lab')
   ensureDir(join(marketDir, '.agents', 'plugins'))
   ensureDir(join(mktPluginRoot, '.codex-plugin'))
@@ -1111,9 +1309,7 @@ function installForCodex(layout, paths, stable, pythonPath) {
 
   // Populate versioned Codex cache: ~/.codex/plugins/cache/rooftop-lab/rooftop-lab/0.6.1
   const cacheParent = dirname(cacheDir)
-  if (existsSync(cacheParent)) {
-    rmSync(cacheParent, { recursive: true, force: true })
-  }
+  safeRmDir(cacheParent)
   ensureDir(cacheDir)
   copyCleanTree(mktPluginRoot, cacheDir)
 
@@ -1194,9 +1390,7 @@ function installForWorkBuddy(layout, paths, stable, pythonPath) {
   writeJsonAtomic(seenPath, cleanedSeen, { compact: true })
 
   // 2. Populate workbuddy-plugins-local/rooftop-lab
-  if (existsSync(targetDir)) {
-    rmSync(targetDir, { recursive: true, force: true })
-  }
+  safeRmDir(targetDir)
   ensureDir(targetDir)
   ensureDir(join(targetDir, '.codebuddy-plugin'))
   ensureDir(join(targetDir, 'ai.workbuddy', 'assets'))
@@ -1297,9 +1491,7 @@ function installForWorkBuddy(layout, paths, stable, pythonPath) {
   // 3. Populate versioned daemon cache: plugins/cache/workbuddy-plugins-local/rooftop-lab/<ver>
   const ver = String(pluginMeta.version || CLI_VERSION)
   const cacheVerDir = join(cacheParent, ver)
-  if (existsSync(cacheParent)) {
-    rmSync(cacheParent, { recursive: true, force: true })
-  }
+  safeRmDir(cacheParent)
   ensureDir(cacheParent)
   copyCleanTree(targetDir, cacheVerDir)
 
@@ -1340,12 +1532,18 @@ function installForWorkBuddy(layout, paths, stable, pythonPath) {
     instObj = { version: 2, plugins: {} }
   }
   instObj.version = instObj.version || 2
+  const prevWbEntry = Array.isArray(instObj.plugins['rooftop-lab@workbuddy-plugins-local'])
+    ? instObj.plugins['rooftop-lab@workbuddy-plugins-local'][0]
+    : null
+  const preservedInstalledAt = prevWbEntry && typeof prevWbEntry.installedAt === 'string' && prevWbEntry.installedAt.trim()
+    ? prevWbEntry.installedAt.trim()
+    : nowIso
   instObj.plugins['rooftop-lab@workbuddy-plugins-local'] = [
     {
       scope: 'user',
       installPath: cacheVerDir,
       version: ver,
-      installedAt: nowIso,
+      installedAt: preservedInstalledAt,
       lastUpdated: nowIso,
     },
   ]
@@ -1461,6 +1659,91 @@ function probeSidecar(port = DEFAULT_SIDECAR_PORT, timeoutMs = 1500) {
   })
 }
 
+function triggerGracefulSidecarRestart(port = DEFAULT_SIDECAR_PORT, timeoutMs = 2000) {
+  const payload = Buffer.from(
+    JSON.stringify({ reason: 'plugin_update', target_version: CLI_VERSION }),
+    'utf8',
+  )
+  return new Promise((resolvePromise) => {
+    let settled = false
+    const done = (val) => {
+      if (settled) return
+      settled = true
+      resolvePromise(val)
+    }
+    const req = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: '/api/system/graceful-restart',
+        method: 'POST',
+        agent: false,
+        headers: {
+          host: `127.0.0.1:${port}`,
+          origin: `http://127.0.0.1:${port}`,
+          'content-type': 'application/json; charset=utf-8',
+          'content-length': String(payload.byteLength),
+          accept: 'application/json',
+        },
+      },
+      (res) => {
+        const chunks = []
+        res.on('data', (c) => chunks.push(c))
+        res.on('end', () => {
+          const ok = res.statusCode >= 200 && res.statusCode < 300
+          done({
+            attempted: true,
+            was_running: true,
+            restart_requested: ok,
+            status: res.statusCode || 0,
+            back_online: false,
+          })
+        })
+      },
+    )
+    req.setTimeout(timeoutMs, () => {
+      req.destroy()
+      done({
+        attempted: true,
+        was_running: false,
+        restart_requested: false,
+        status: 0,
+        back_online: false,
+        note: 'sidecar timeout or not running',
+      })
+    })
+    req.on('error', () => done({
+      attempted: true,
+      was_running: false,
+      restart_requested: false,
+      status: 0,
+      back_online: false,
+      note: 'sidecar not running',
+    }))
+    req.write(payload)
+    req.end()
+  })
+}
+
+function sleepMs(ms) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+async function restartSidecarAndProbe(port = DEFAULT_SIDECAR_PORT) {
+  const res = await triggerGracefulSidecarRestart(port, 2000)
+  if (!res.restart_requested) return res
+  // Wait briefly (up to ~2.5s) to check if an external supervisor respawned the sidecar
+  await sleepMs(750)
+  for (let i = 0; i < 4; i += 1) {
+    const probe = await probeSidecar(port, 600)
+    if (probe.online) {
+      return { ...res, back_online: true }
+    }
+    await sleepMs(450)
+  }
+  return { ...res, back_online: false }
+}
+
 // ============================================================================
 // Argument Parsing & Bilingual Display Helpers
 // ============================================================================
@@ -1481,6 +1764,9 @@ function parseInstallFlags(args) {
   let all = false
   let skipPython = false
   let explicitPython = ''
+  let noRestart = false
+  let dryRun = false
+  let jsonOutput = false
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = String(args[i] || '')
@@ -1488,6 +1774,12 @@ function parseInstallFlags(args) {
       all = true
     } else if (arg === '--skip-python' || arg === '--skip-python-deps') {
       skipPython = true
+    } else if (arg === '--no-restart') {
+      noRestart = true
+    } else if (arg === '--dry-run') {
+      dryRun = true
+    } else if (arg === '--json') {
+      jsonOutput = true
     } else if (arg.startsWith('--only=')) {
       for (const tok of arg.slice('--only='.length).split(',')) {
         const mapped = normalizeAppAlias(tok)
@@ -1506,7 +1798,7 @@ function parseInstallFlags(args) {
       i += 1
     }
   }
-  return { only, all, skipPython, explicitPython }
+  return { only, all, skipPython, explicitPython, noRestart, dryRun, jsonOutput }
 }
 
 function padRight(str, width) {
@@ -1518,23 +1810,29 @@ function printHelp() {
   console.log(`
 RoofTop Lab v${CLI_VERSION} — 跨平台量化投研 & 因果推演五视图工作台 (Zero-VPN China 1-Command CLI & MCP)
 
-中国大陆免翻墙一键安装 (Zero-VPN China 1-Line Install):
+中国大陆免翻墙一键安装 / 无损更新 (Zero-VPN China 1-Line Install & Update):
   npx -y --registry=https://registry.npmmirror.com rooftop-lab install
+  npx -y --registry=https://registry.npmmirror.com rooftop-lab@latest update
 
 Commands / 命令:
   rooftop-lab install [options]   自动检测并一键安装到全部 5 大 Agent 客户端 + 国内镜像配置 Python 环境
                                   Auto-detect & install into all 5 Agent Apps + China PyPI mirror Python setup
                                   (alias: setup)
+  rooftop-lab update [options]    免翻墙无损更新已配置的 Agent 客户端（保留用户 Skill/配置/数据湖，极速跳过 pip）
+                                  Zero-VPN lossless update for configured Agent Apps (alias: upgrade)
   rooftop-lab doctor              只读诊断 Python 环境、:18765 本地投研服务与 5 大 Agent 安装状态
                                   Read-only health check across Python, :18765 sidecar, and all 5 Agent Apps
   rooftop-lab                     默认以标准 stdio MCP Server 模式启动（兼容所有 MCP 客户端）
                                   Default: run universal stdio MCP Server (100% compatible with npx -y rooftop-lab)
   rooftop-lab --help | --version  显示本帮助信息或版本号
 
-Install Options / 安装选项:
+Install / Update Options / 选项:
   --only=dsh,antigravity,codex,workbuddy,hermes
-                                  仅安装到指定的 Agent 客户端（逗号分隔）
+                                  仅安装或更新指定的 Agent 客户端（逗号分隔）
   --all                           无论本地是否已检测到，强制为全部 5 个 Agent 写入配置
+  --no-restart                    (update) 更新完成后不向 :18765 本地服务发送优雅重启指令
+  --dry-run                       (update) 仅预览将要更新的客户端与路径，不写入任何文件
+  --json                          (update) 仅输出机器可读 JSON 结果
   --skip-python                   跳过 Python 虚拟环境创建与 pip 依赖安装
   --python=<path>                 手动指定 Python 3.10+ 可执行文件路径
 
@@ -1595,6 +1893,7 @@ async function runInstall(args) {
   }
 
   const rows = []
+  const installedHosts = []
   for (const id of AGENT_APP_ORDER) {
     const meta = AGENT_APP_META[id]
     const detected = paths[id].detected
@@ -1609,6 +1908,7 @@ async function runInstall(args) {
     }
     try {
       const res = installers[id](layout, paths, stable, pyRes.pythonPath)
+      installedHosts.push(id)
       rows.push({
         app: meta.name,
         detected: detected ? 'Yes' : 'Forced',
@@ -1625,6 +1925,10 @@ async function runInstall(args) {
     }
   }
 
+  if (stable.staged) {
+    writeRuntimeVersionFile(stable.runtimeRoot, installedHosts)
+  }
+
   console.log('')
   console.log(`  ${padRight('Agent App / 客户端', 26)} | ${padRight('Detected', 8)} | ${padRight('Status', 12)} | Details / 说明`)
   console.log(`  ${'-'.repeat(26)}-+-${'-'.repeat(8)}-+-${'-'.repeat(12)}-+-${'-'.repeat(42)}`)
@@ -1638,6 +1942,209 @@ async function runInstall(args) {
   } else {
     console.log(`\n[DONE] 安装完成！请重启已配置的 Agent 客户端（WorkBuddy 支持 500ms 实时热重载）。`)
     console.log(`       运行 \`rooftop-lab doctor\` 可随时检查运行状态。`)
+  }
+  console.log('')
+}
+
+// ============================================================================
+// Subcommand: `update` / `upgrade` (Zero-VPN Lossless 1-Line Update)
+// ============================================================================
+
+async function runUpdate(args) {
+  const opts = parseInstallFlags(args)
+  const layout = resolveSourceLayout()
+  const paths = resolveAgentPaths()
+  const prevVersion = readInstalledRuntimeVersion() || ''
+  const configuredHosts = detectConfiguredHosts(paths)
+  const detectedApps = AGENT_APP_ORDER.filter((id) => paths[id].detected)
+
+  const selected = new Set()
+  let selectionMode = 'configured'
+  if (opts.only.size > 0) {
+    selectionMode = 'only'
+    for (const id of opts.only) selected.add(id)
+  } else if (opts.all) {
+    selectionMode = 'all'
+    for (const id of AGENT_APP_ORDER) selected.add(id)
+  } else if (configuredHosts.length > 0) {
+    selectionMode = 'configured'
+    for (const id of configuredHosts) selected.add(id)
+  } else {
+    selectionMode = 'fallback_detected'
+    for (const id of detectedApps) selected.add(id)
+  }
+
+  const selectedList = AGENT_APP_ORDER.filter((id) => selected.has(id))
+  const stable = stageStableRuntime(layout, { dryRun: opts.dryRun })
+  const sidecarPort = Number.parseInt(process.env.ROOFTOP_SIDECAR_PORT || String(DEFAULT_SIDECAR_PORT), 10) || DEFAULT_SIDECAR_PORT
+
+  if (opts.dryRun) {
+    const plan = {
+      ok: true,
+      dry_run: true,
+      package_name: 'rooftop-lab',
+      previous_version: prevVersion || null,
+      target_version: CLI_VERSION,
+      source_root: layout.pkgRoot,
+      runtime_root: stable.runtimeRoot,
+      would_stage_runtime: stable.staged,
+      selection_mode: selectionMode,
+      configured_hosts: configuredHosts,
+      detected_apps: detectedApps,
+      selected_hosts: selectedList,
+      preserved_paths: ['skills/user/', 'config/', 'data_lake/'],
+      would_restart_sidecar: !opts.noRestart,
+      sidecar_port: sidecarPort,
+      host_restart_notes: Object.fromEntries(selectedList.map((id) => [id, HOST_RESTART_NOTES[id]])),
+    }
+    if (opts.jsonOutput) {
+      console.log(JSON.stringify(plan, null, 2))
+    } else {
+      console.log(`\n========================================================================`)
+      console.log(`  RoofTop Lab v${CLI_VERSION} · 免翻墙无损更新预览 (--dry-run)`)
+      console.log(`========================================================================`)
+      console.log(`  Current -> Target : ${prevVersion || 'unknown'} -> v${CLI_VERSION}`)
+      console.log(`  Runtime Dir       : ${stable.runtimeRoot}${stable.staged ? ' (will sync losslessly)' : ' (checkout mode)'}`)
+      console.log(`  Preserved         : skills/user/, config/, data_lake/`)
+      console.log(`  Configured Hosts  : ${configuredHosts.length ? configuredHosts.join(', ') : '(none)'}`)
+      console.log(`  Selected Hosts    : ${selectedList.length ? selectedList.join(', ') : '(none)'} [${selectionMode}]`)
+      console.log(`  Sidecar Restart   : ${opts.noRestart ? 'skipped (--no-restart)' : `POST http://127.0.0.1:${sidecarPort}/api/system/graceful-restart`}`)
+      console.log('')
+    }
+    return
+  }
+
+  const log = (msg) => {
+    if (!opts.jsonOutput) console.log(msg)
+  }
+
+  log(`\n========================================================================`)
+  log(`  RoofTop Lab v${CLI_VERSION} · 免翻墙无损一键更新 (Zero-VPN Lossless Updater)`)
+  log(`========================================================================`)
+  log(`  Version     : ${prevVersion ? `v${prevVersion} -> ` : ''}v${CLI_VERSION}`)
+  log(`  Runtime Dir : ${stable.runtimeRoot}${stable.staged ? ' (lossless sync; skills/user, config, data_lake preserved)' : ''}`)
+
+  if (selectionMode === 'fallback_detected') {
+    log(`  [INFO] 未检测到已配置 RoofTop Lab 的客户端，将自动回退至本地已检测到的 Agent 客户端 (${selectedList.join(', ') || '无'})。`)
+  }
+
+  log(`\n[1/3] Python 依赖检查 (极速 .req_hash 校验)...`)
+  const pyRes = setupChinaPythonEnv(stable.runtimeRoot, {
+    skipPython: opts.skipPython,
+    explicitPython: opts.explicitPython,
+    quiet: opts.jsonOutput,
+  })
+  log(`  ${pyRes.ok ? '[OK]' : '[WARN]'} ${pyRes.message}`)
+
+  log(`\n[2/3] 无损更新目标 Agent 客户端...`)
+  const installers = {
+    dsh: installForDsh,
+    antigravity: installForAntigravity,
+    codex: installForCodex,
+    workbuddy: installForWorkBuddy,
+    hermes: installForHermes,
+  }
+
+  const rows = []
+  const updatedHosts = []
+  const failedHosts = []
+  for (const id of AGENT_APP_ORDER) {
+    const meta = AGENT_APP_META[id]
+    if (!selected.has(id)) {
+      rows.push({
+        id,
+        app: meta.name,
+        status: 'SKIPPED',
+        detail: configuredHosts.includes(id) ? 'excluded by --only' : 'not configured',
+      })
+      continue
+    }
+    try {
+      const res = installers[id](layout, paths, stable, pyRes.pythonPath)
+      updatedHosts.push(id)
+      rows.push({
+        id,
+        app: meta.name,
+        status: 'UPDATED',
+        detail: res.detail,
+      })
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err)
+      failedHosts.push({ id, error: errMsg })
+      rows.push({
+        id,
+        app: meta.name,
+        status: 'FAILED',
+        detail: errMsg,
+      })
+    }
+  }
+
+  if (stable.staged) {
+    writeRuntimeVersionFile(stable.runtimeRoot, updatedHosts)
+  }
+
+  let sidecarRestart = { attempted: false, skipped: true }
+  if (!opts.noRestart) {
+    log(`\n[3/3] 通知本地投研服务优雅重启 (http://127.0.0.1:${sidecarPort})...`)
+    sidecarRestart = await restartSidecarAndProbe(sidecarPort)
+    if (sidecarRestart.restart_requested) {
+      log(
+        sidecarRestart.back_online
+          ? `  [OK] 本地服务已重启并恢复在线。`
+          : `  [OK] 已发送优雅重启指令（下次工具调用或面板打开时将自动加载 v${CLI_VERSION}）。`,
+      )
+    } else {
+      log(`  [INFO] 本地服务当前未运行（将在下次启动时自动使用 v${CLI_VERSION}）。`)
+    }
+  } else {
+    log(`\n[3/3] 已跳过本地服务重启 (--no-restart)。`)
+  }
+
+  const restartNotes = Object.fromEntries(updatedHosts.map((id) => [id, HOST_RESTART_NOTES[id]]))
+  const summary = {
+    ok: failedHosts.length === 0,
+    dry_run: false,
+    package_name: 'rooftop-lab',
+    previous_version: prevVersion || null,
+    target_version: CLI_VERSION,
+    runtime_root: stable.runtimeRoot,
+    staged_runtime: stable.staged,
+    selection_mode: selectionMode,
+    configured_hosts: configuredHosts,
+    updated_hosts: updatedHosts,
+    failed_hosts: failedHosts,
+    python: {
+      ok: pyRes.ok,
+      version: pyRes.version,
+      skipped_pip: Boolean(pyRes.skippedPip),
+      mirror_used: pyRes.mirrorUsed,
+    },
+    sidecar_restart: sidecarRestart,
+    host_restart_notes: restartNotes,
+    rows,
+  }
+
+  if (opts.jsonOutput) {
+    console.log(JSON.stringify(summary, null, 2))
+    return
+  }
+
+  console.log('')
+  console.log(`  ${padRight('Agent App / 客户端', 26)} | ${padRight('Status', 10)} | Details / 说明`)
+  console.log(`  ${'-'.repeat(26)}-+-${'-'.repeat(10)}-+-${'-'.repeat(46)}`)
+  for (const r of rows) {
+    console.log(`  ${padRight(r.app, 26)} | ${padRight(r.status, 10)} | ${r.detail}`)
+  }
+
+  if (updatedHosts.length > 0) {
+    console.log(`\n[DONE] RoofTop Lab 已更新至 v${CLI_VERSION}！各客户端生效提示:`)
+    for (const id of updatedHosts) {
+      console.log(`  - ${HOST_RESTART_NOTES[id]}`)
+    }
+  } else {
+    console.log(`\n[TIP] 未找到可更新的 Agent 客户端。如需初始化全部 5 大客户端，请运行:`)
+    console.log(`      npx -y --registry=https://registry.npmmirror.com rooftop-lab@latest install --all`)
   }
   console.log('')
 }
@@ -1785,6 +2292,10 @@ async function main() {
   }
   if (first === 'install' || first === 'setup') {
     await runInstall(argv.slice(1))
+    return
+  }
+  if (first === 'update' || first === 'upgrade') {
+    await runUpdate(argv.slice(1))
     return
   }
   if (first === 'doctor' || first === 'status' || first === 'check') {

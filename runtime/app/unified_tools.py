@@ -38,6 +38,8 @@ QUANT_LAB_OPERATIONS = (
     "portfolio_list",
     "portfolio_upsert",
     "portfolio_delete",
+    "plugin_update_check",
+    "plugin_update_apply",
 )
 
 EVENT_FORECAST_OPERATIONS = (
@@ -322,6 +324,10 @@ def dispatch_quant_lab(payload: Dict[str, Any]) -> Dict[str, Any]:
         "portfolio": "portfolio_list",
         "portfolio_valuation": "portfolio_list",
         "positions": "portfolio_list",
+        "check_update": "plugin_update_check",
+        "update_check": "plugin_update_check",
+        "update_plugin": "plugin_update_apply",
+        "apply_update": "plugin_update_apply",
     }.get(op, op)
     if op not in QUANT_LAB_OPERATIONS:
         raise ValueError(f"不支持的 quant-lab operation：{op!r}。可选值：{', '.join(QUANT_LAB_OPERATIONS)}")
@@ -649,6 +655,31 @@ def dispatch_quant_lab(payload: Dict[str, Any]) -> Dict[str, Any]:
         with closing(server.connect()) as conn:
             res = portfolio_valuation.delete_manual_position(conn, payload)
         return _wrap_tool_response("quant-lab", op, res)
+
+    if op == "plugin_update_check":
+        from . import client_updater
+        force = bool(payload.get("force", True))
+        res = client_updater.check_plugin_update(force=force)
+        return _wrap_tool_response("quant-lab", op, res)
+
+    if op == "plugin_update_apply":
+        from . import client_updater
+        client_updater.register_graceful_restart_hook(server.trigger_graceful_restart)
+        restart_sidecar = bool(payload.get("restart_sidecar", True))
+        only_hosts = str(payload.get("only_hosts") or payload.get("only") or "").strip()
+        res = client_updater.start_plugin_upgrade(
+            restart_sidecar=restart_sidecar,
+            only_hosts=only_hosts,
+        )
+        return _wrap_tool_response(
+            "quant-lab",
+            op,
+            {
+                **res,
+                "status_endpoint": "/api/system/plugin-update/status",
+                "cli_fallback": client_updater.PLUGIN_UPDATE_COMMAND,
+            },
+        )
 
     raise ValueError(f"未处理的 quant-lab operation：{op}")
 

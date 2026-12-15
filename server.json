@@ -3,7 +3,7 @@
   "name": "io.github.BingkangShi/rooftop-lab",
   "title": "RoofTop Lab",
   "description": "Quant factor & strategy backtesting, causal event forecasting, and financial evidence library.",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "websiteUrl": "https://github.com/BingkangShi/rooftop-lab",
   "repository": {
     "url": "https://github.com/BingkangShi/rooftop-lab",
@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "identifier": "rooftop-lab",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "transport": {
         "type": "stdio"
       },

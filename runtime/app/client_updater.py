@@ -14,15 +14,19 @@ Mirrors the macOS / Windows 11 System Update experience:
 """
 from __future__ import annotations
 
+import base64
 from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import time
 from typing import Any
@@ -41,6 +45,36 @@ GITHUB_REPO = "BingkangShi/RoofTop-Investment-Harness"
 CLIENT_VERSION = os.environ.get("ROOFTOP_CLIENT_VERSION", "v0.5.0-beta").strip() or "v0.5.0-beta"
 BACKEND_VERSION = "v0.5.0-beta"
 _OBSOLETE_OTA_REL_PATHS: tuple[str, ...] = ("app/skill_backtest_real_curves.json",)
+
+PLUGIN_PACKAGE_NAME = "rooftop-lab"
+NPMMIRROR_REGISTRY = "https://registry.npmmirror.com"
+PLUGIN_UPDATE_COMMAND = f"npx -y --registry={NPMMIRROR_REGISTRY} {PLUGIN_PACKAGE_NAME}@latest update"
+_DEFAULT_PLUGIN_VERSION = "0.6.2"
+_AGENT_HOST_ORDER: tuple[str, ...] = ("dsh", "antigravity", "codex", "workbuddy", "hermes")
+
+
+def get_plugin_version() -> str:
+    """Dynamically read installed RoofTop Lab plugin version from version.json or package.json."""
+    candidates = [
+        REPO_ROOT / "version.json",
+        REPO_ROOT / "package.json",
+        REPO_ROOT / "dsh-plugin" / "package.json",
+        Path.home() / ".rooftop-lab" / "runtime" / "version.json",
+    ]
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                data = json.loads(cand.read_text(encoding="utf-8-sig"))
+                if isinstance(data, dict):
+                    ver = str(data.get("version") or "").strip().lstrip("vV")
+                    if ver:
+                        return ver
+        except Exception:
+            continue
+    return _DEFAULT_PLUGIN_VERSION
+
+
+PLUGIN_VERSION = get_plugin_version()
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "auto_update_enabled": True,
@@ -620,6 +654,8 @@ def get_status() -> dict[str, Any]:
             "release_notes": list(_runtime_state["release_notes"]),
             "settings": settings,
             "next_schedule_label": _compute_next_schedule_label(settings),
+            "plugin_version": get_plugin_version(),
+            "installed_agents": detect_installed_agent_apps(),
         }
 
 
@@ -1241,3 +1277,636 @@ def ensure_scheduler_started() -> None:
         _scheduler_started = True
         t = threading.Thread(target=_scheduler_loop, name="client-auto-update-scheduler", daemon=True)
         t.start()
+
+
+# ============================================================================
+# Zero-VPN, Zero-Manual-File One-Step Plugin Auto-Update Engine (All 5 Hosts)
+# ============================================================================
+
+_plugin_lock = threading.RLock()
+_GRACEFUL_RESTART_HOOK: Any = None
+_PLUGIN_CHECK_CACHE_TTL_SECONDS = 300.0
+
+_plugin_update_state: dict[str, Any] = {
+    "state": "IDLE",  # IDLE | CHECKING | DOWNLOADING | INSTALLING | RESTARTING | UPDATED | ERROR
+    "progress_pct": 0,
+    "progress_step": "准备就绪",
+    "current_version": PLUGIN_VERSION,
+    "latest_version": PLUGIN_VERSION,
+    "update_available": False,
+    "installed_agents": [],
+    "update_command": PLUGIN_UPDATE_COMMAND,
+    "npm_registry": NPMMIRROR_REGISTRY,
+    "bundle_available": False,
+    "release_notes": [],
+    "last_checked_at": "",
+    "last_checked_ts": 0.0,
+    "last_updated_at": "",
+    "source": "",
+    "log_lines": [],
+    "updated_hosts": [],
+    "error": "",
+    "restarting_sidecar": False,
+}
+
+
+def register_graceful_restart_hook(hook: Any) -> None:
+    global _GRACEFUL_RESTART_HOOK
+    _GRACEFUL_RESTART_HOOK = hook
+
+
+def _parse_semver(raw: Any) -> tuple[int, int, int, int, str]:
+    """Parse semver string into comparable tuple: (major, minor, patch, is_stable, prerelease)."""
+    s = str(raw or "").strip().lstrip("vV")
+    m = re.match(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?", s)
+    if not m:
+        return (0, 0, 0, 0, "")
+    major = int(m.group(1) or 0)
+    minor = int(m.group(2) or 0)
+    patch = int(m.group(3) or 0)
+    pre = str(m.group(4) or "")
+    is_stable = 0 if pre else 1
+    return (major, minor, patch, is_stable, pre)
+
+
+def _plugin_channel_slug() -> str:
+    if sys.platform == "win32":
+        return "win"
+    if sys.platform == "darwin":
+        return "mac"
+    return "linux"
+
+
+def _file_mentions_any(path: Path, needles: tuple[str, ...]) -> bool:
+    try:
+        if not path.is_file():
+            return False
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        return any(n in text for n in needles)
+    except Exception:
+        return False
+
+
+def detect_installed_agent_apps() -> list[str]:
+    """Detect which of the 5 Agent Apps already have RoofTop Lab configured on this machine."""
+    home = Path.home()
+    detected: list[str] = []
+
+    dsh_home = Path(os.environ.get("DSH_HOME", "").strip() or (home / ".dsh"))
+    if (
+        (dsh_home / "plugins" / "rooftop-lab").is_dir()
+        or (dsh_home / "rooftop-lab").is_dir()
+        or _file_mentions_any(dsh_home / "package.json", ("rooftop-lab",))
+        or _file_mentions_any(dsh_home / "profiles" / "desktop" / "package.json", ("rooftop-lab",))
+    ):
+        detected.append("dsh")
+
+    if (home / ".gemini" / "config" / "plugins" / "rooftop-lab").is_dir():
+        detected.append("antigravity")
+
+    codex_home = Path(os.environ.get("CODEX_HOME", "").strip() or (home / ".codex"))
+    if (
+        (codex_home / "rooftop-lab-marketplace").is_dir()
+        or (codex_home / "plugins" / "cache" / "rooftop-lab" / "rooftop-lab").is_dir()
+        or _file_mentions_any(codex_home / "config.toml", ("rooftop-lab", "rooftop_lab"))
+    ):
+        detected.append("codex")
+
+    wb_home = Path(
+        os.environ.get("WORKBUDDY_HOME", "").strip()
+        or os.environ.get("WORKBUDDY_CONFIG_DIR", "").strip()
+        or (home / ".workbuddy")
+    )
+    if (
+        _file_mentions_any(wb_home / "plugins" / "installed_plugins.json", ("rooftop-lab",))
+        or (wb_home / "plugins" / "marketplaces" / "workbuddy-plugins-local" / "rooftop-lab").is_dir()
+    ):
+        detected.append("workbuddy")
+
+    hermes_env = os.environ.get("HERMES_HOME", "").strip()
+    if hermes_env:
+        hermes_home = Path(hermes_env)
+    elif sys.platform == "win32":
+        local_app = os.environ.get("LOCALAPPDATA", "").strip()
+        cand_win = Path(local_app) / "hermes" if local_app else None
+        hermes_home = cand_win if (cand_win is not None and cand_win.is_dir()) else (home / ".hermes")
+    else:
+        hermes_home = home / ".hermes"
+    if (
+        (hermes_home / "desktop-plugins" / "rooftop-lab").is_dir()
+        or _file_mentions_any(hermes_home / "config.yaml", ("rooftop-lab", "rooftop_lab"))
+    ):
+        detected.append("hermes")
+
+    return detected
+
+
+def _query_npmmirror_latest(*, timeout: float = 5.0) -> dict[str, Any] | None:
+    """Query China npmmirror registry directly (proxy-free first) for latest rooftop-lab metadata."""
+    url = f"{NPMMIRROR_REGISTRY}/{PLUGIN_PACKAGE_NAME}/latest"
+    openers = (
+        urllib.request.build_opener(urllib.request.ProxyHandler({})),
+        urllib.request.build_opener(),
+    )
+    for opener in openers:
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"Accept": "application/json", "User-Agent": "RoofTop-Plugin-Updater/0.6.2"},
+            )
+            with opener.open(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if isinstance(data, dict) and data.get("version"):
+                    return data
+        except Exception:
+            continue
+    return None
+
+
+def _normalize_release_notes(raw: Any) -> list[str]:
+    if isinstance(raw, list):
+        return [str(x).strip() for x in raw if str(x or "").strip()]
+    if isinstance(raw, str) and raw.strip():
+        return [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    return []
+
+
+def _append_plugin_log(line: str) -> None:
+    clean = str(line or "").strip()
+    if not clean:
+        return
+    with _plugin_lock:
+        logs = list(_plugin_update_state.get("log_lines") or [])
+        logs.append(clean)
+        if len(logs) > 80:
+            logs = logs[-80:]
+        _plugin_update_state["log_lines"] = logs
+
+
+def get_plugin_update_status() -> dict[str, Any]:
+    disk_ver = get_plugin_version()
+    agents = detect_installed_agent_apps()
+    pinfo = detect_platform_info()
+    with _plugin_lock:
+        state_val = str(_plugin_update_state.get("state") or "IDLE")
+        prev_cur = str(_plugin_update_state.get("current_version") or "").strip().lstrip("vV")
+        if state_val in ("UPDATED", "RESTARTING") and prev_cur and _parse_semver(prev_cur) > _parse_semver(disk_ver):
+            cur_ver = prev_cur
+        else:
+            cur_ver = disk_ver
+        _plugin_update_state["current_version"] = cur_ver
+        _plugin_update_state["installed_agents"] = agents
+        latest = str(_plugin_update_state.get("latest_version") or cur_ver).strip().lstrip("vV") or cur_ver
+        update_avail = _parse_semver(latest) > _parse_semver(cur_ver)
+        if state_val not in ("CHECKING", "DOWNLOADING", "INSTALLING", "RESTARTING"):
+            _plugin_update_state["update_available"] = update_avail
+        return {
+            "ok": True,
+            "package_name": PLUGIN_PACKAGE_NAME,
+            "product_name": PRODUCT_NAME,
+            "platform": pinfo["platform_label"],
+            "channel": _plugin_channel_slug(),
+            "current_version": cur_ver,
+            "latest_version": latest,
+            "update_available": bool(_plugin_update_state["update_available"]),
+            "installed_agents": list(agents),
+            "update_command": PLUGIN_UPDATE_COMMAND,
+            "npm_registry": str(_plugin_update_state.get("npm_registry") or NPMMIRROR_REGISTRY),
+            "bundle_available": bool(_plugin_update_state.get("bundle_available", False)),
+            "release_notes": list(_plugin_update_state.get("release_notes") or []),
+            "last_checked_at": str(_plugin_update_state.get("last_checked_at") or ""),
+            "last_updated_at": str(_plugin_update_state.get("last_updated_at") or ""),
+            "source": str(_plugin_update_state.get("source") or ""),
+            "state": str(_plugin_update_state.get("state") or "IDLE"),
+            "progress_pct": int(_plugin_update_state.get("progress_pct") or 0),
+            "progress_step": str(_plugin_update_state.get("progress_step") or ""),
+            "log_lines": list(_plugin_update_state.get("log_lines") or []),
+            "updated_hosts": list(_plugin_update_state.get("updated_hosts") or []),
+            "error": str(_plugin_update_state.get("error") or ""),
+            "restarting_sidecar": bool(_plugin_update_state.get("restarting_sidecar", False)),
+        }
+
+
+def check_plugin_update(force: bool = False) -> dict[str, Any]:
+    """Check latest RoofTop Lab plugin version via Data Backend P2P first, then China npmmirror fallback."""
+    now_ts = time.time()
+    cur_ver = get_plugin_version()
+    agents = detect_installed_agent_apps()
+
+    with _plugin_lock:
+        if (
+            not force
+            and _plugin_update_state.get("source")
+            and (now_ts - float(_plugin_update_state.get("last_checked_ts") or 0.0)) < _PLUGIN_CHECK_CACHE_TTL_SECONDS
+            and _plugin_update_state.get("state") not in ("CHECKING", "DOWNLOADING", "INSTALLING", "RESTARTING")
+        ):
+            return get_plugin_update_status()
+
+        in_progress = _plugin_update_state.get("state") in ("DOWNLOADING", "INSTALLING", "RESTARTING")
+        if not in_progress:
+            _plugin_update_state["state"] = "CHECKING"
+            _plugin_update_state["progress_pct"] = 20
+            _plugin_update_state["progress_step"] = "正在检查最新版本…"
+            _plugin_update_state["error"] = ""
+
+    channel = _plugin_channel_slug()
+    latest_ver = cur_ver
+    release_notes: list[str] = []
+    bundle_available = False
+    npm_registry = NPMMIRROR_REGISTRY
+    source = "local"
+
+    # 1. Primary (Zero-VPN P2P): Data Backend /v1/plugin-release/latest
+    backend_info = _request_backend_release(f"/v1/plugin-release/latest?channel={channel}", timeout=5.0)
+    if isinstance(backend_info, dict) and (backend_info.get("latest_version") or backend_info.get("version")):
+        latest_ver = str(backend_info.get("latest_version") or backend_info.get("version") or cur_ver).strip().lstrip("vV")
+        release_notes = _normalize_release_notes(backend_info.get("release_notes"))
+        bundle_available = bool(backend_info.get("bundle_available", False))
+        if backend_info.get("npm_registry"):
+            npm_registry = str(backend_info["npm_registry"]).strip()
+        source = "data_backend"
+    else:
+        # 2. Fallback (Direct China HTTPS): registry.npmmirror.com/rooftop-lab/latest
+        npm_info = _query_npmmirror_latest(timeout=5.0)
+        if isinstance(npm_info, dict) and npm_info.get("version"):
+            latest_ver = str(npm_info.get("version") or cur_ver).strip().lstrip("vV")
+            release_notes = _normalize_release_notes(
+                npm_info.get("release_notes") or npm_info.get("releaseNotes")
+            )
+            source = "npmmirror"
+
+    update_available = _parse_semver(latest_ver) > _parse_semver(cur_ver)
+    stamp = _format_cn()
+
+    with _plugin_lock:
+        _plugin_update_state["current_version"] = cur_ver
+        _plugin_update_state["latest_version"] = latest_ver
+        _plugin_update_state["update_available"] = update_available
+        _plugin_update_state["installed_agents"] = agents
+        _plugin_update_state["bundle_available"] = bundle_available
+        _plugin_update_state["npm_registry"] = npm_registry
+        _plugin_update_state["release_notes"] = release_notes
+        _plugin_update_state["last_checked_at"] = stamp
+        _plugin_update_state["last_checked_ts"] = time.time()
+        _plugin_update_state["source"] = source
+        if _plugin_update_state.get("state") not in ("DOWNLOADING", "INSTALLING", "RESTARTING"):
+            _plugin_update_state["state"] = "IDLE"
+            _plugin_update_state["progress_pct"] = 100 if not update_available else 0
+            _plugin_update_state["progress_step"] = (
+                f"发现新版本 v{latest_ver}（当前 v{cur_ver}）"
+                if update_available
+                else f"当前已是最新版本 v{cur_ver}"
+            )
+
+    return get_plugin_update_status()
+
+
+def _find_npx_command() -> str | None:
+    if sys.platform == "win32":
+        for name in ("npx.cmd", "npx"):
+            found = shutil.which(name)
+            if found:
+                return found
+        for cand in (
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs" / "npx.cmd",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs" / "npx.cmd",
+            Path.home() / "AppData" / "Roaming" / "npm" / "npx.cmd",
+        ):
+            if cand.is_file():
+                return str(cand)
+        return None
+    found = shutil.which("npx")
+    if found:
+        return found
+    for cand in (Path("/opt/homebrew/bin/npx"), Path("/usr/local/bin/npx"), Path("/usr/bin/npx")):
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
+def _find_node_command() -> str | None:
+    found = shutil.which("node")
+    if found:
+        return found
+    candidates = (
+        [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs" / "node.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs" / "node.exe",
+        ]
+        if sys.platform == "win32"
+        else [Path("/opt/homebrew/bin/node"), Path("/usr/local/bin/node"), Path("/usr/bin/node")]
+    )
+    for cand in candidates:
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
+def _parse_cli_json_output(raw_stdout: str) -> dict[str, Any] | None:
+    txt = str(raw_stdout or "").strip()
+    if not txt:
+        return None
+    try:
+        parsed = json.loads(txt)
+        if isinstance(parsed, dict):
+            return parsed
+    except Exception:
+        pass
+    idx = txt.find("{")
+    ridx = txt.rfind("}")
+    if idx != -1 and ridx > idx:
+        try:
+            parsed = json.loads(txt[idx : ridx + 1])
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+    return None
+
+
+def _copy_runtime_lossless_python(src_runtime: Path, dst_runtime: Path) -> int:
+    """Copy packaged runtime/ directly via Python, NEVER overwriting skills/user/, config/*, or data_lake/."""
+    copied = 0
+    dst_runtime.mkdir(parents=True, exist_ok=True)
+    for sub in ("app", "plugins", "skills", "CLI", "dependencies", "config"):
+        src_sub = src_runtime / sub
+        if not src_sub.is_dir():
+            continue
+        dst_sub = dst_runtime / sub
+        for src_file in src_sub.rglob("*"):
+            if not src_file.is_file():
+                continue
+            if "__pycache__" in src_file.parts or src_file.suffix in (".pyc", ".pyo"):
+                continue
+            rel = src_file.relative_to(src_sub)
+            rel_parts = rel.parts
+            if sub == "skills" and rel_parts and rel_parts[0] == "user":
+                continue
+            if "data_lake" in rel_parts:
+                continue
+            dst_file = dst_sub / rel
+            if sub == "config" and dst_file.exists():
+                continue
+            dst_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_file, dst_file)
+            copied += 1
+    return copied
+
+
+def _extract_tgz_safely(raw_tgz: bytes, target_dir: Path) -> Path:
+    resolved_target = target_dir.resolve()
+    with tarfile.open(fileobj=io.BytesIO(raw_tgz), mode="r:gz") as tf:
+        for member in tf.getmembers():
+            if not member.isfile():
+                continue
+            rel = Path(member.name.replace("\\", "/").lstrip("/"))
+            if ".." in rel.parts:
+                continue
+            dest = (resolved_target / rel).resolve()
+            if resolved_target not in dest.parents:
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            fobj = tf.extractfile(member)
+            if fobj is not None:
+                dest.write_bytes(fobj.read())
+    pkg_dir = resolved_target / "package"
+    return pkg_dir if pkg_dir.is_dir() else resolved_target
+
+
+def _execute_plugin_upgrade_worker(*, restart_sidecar: bool = True, only_hosts: str = "") -> None:
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    clean_only = ",".join(
+        h.strip().lower() for h in str(only_hosts or "").split(",") if h.strip()
+    )
+    updated_hosts: list[str] = []
+    final_version = get_plugin_version()
+    succeeded = False
+    strategy_errors: list[str] = []
+
+    try:
+        with _plugin_lock:
+            _plugin_update_state["state"] = "CHECKING"
+            _plugin_update_state["progress_pct"] = 10
+            _plugin_update_state["progress_step"] = "正在校验最新版本与已安装客户端…"
+            _plugin_update_state["error"] = ""
+            _plugin_update_state["log_lines"] = []
+            _plugin_update_state["updated_hosts"] = []
+            _plugin_update_state["restarting_sidecar"] = False
+
+        _append_plugin_log("开始执行 RoofTop Lab 插件免翻墙一键更新…")
+
+        # Strategy 1 (Primary, Zero-VPN China): npx --registry=https://registry.npmmirror.com rooftop-lab@latest update
+        npx_cmd = _find_npx_command()
+        if npx_cmd:
+            with _plugin_lock:
+                _plugin_update_state["state"] = "DOWNLOADING"
+                _plugin_update_state["progress_pct"] = 30
+                _plugin_update_state["progress_step"] = "正在通过国内 npmmirror 镜像拉取最新版本…"
+            _append_plugin_log(f"[策略 1] 使用 npmmirror 镜像执行更新 ({npx_cmd})…")
+            cmd = [
+                npx_cmd,
+                "-y",
+                f"--registry={NPMMIRROR_REGISTRY}",
+                f"{PLUGIN_PACKAGE_NAME}@latest",
+                "update",
+                "--json",
+                "--no-restart",
+            ]
+            if clean_only:
+                cmd.append(f"--only={clean_only}")
+            try:
+                with _plugin_lock:
+                    _plugin_update_state["state"] = "INSTALLING"
+                    _plugin_update_state["progress_pct"] = 58
+                    _plugin_update_state["progress_step"] = "正在无损同步运行环境与各 Agent 插件配置…"
+                proc = subprocess.run(
+                    cmd,
+                    env=_clean_direct_env(),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=180.0,
+                    creationflags=flags,
+                )
+                parsed = _parse_cli_json_output(proc.stdout or "")
+                if proc.returncode == 0 and isinstance(parsed, dict) and parsed.get("ok", True):
+                    updated_hosts = list(parsed.get("updated_hosts") or detect_installed_agent_apps())
+                    final_version = str(parsed.get("target_version") or get_plugin_version()).strip().lstrip("vV")
+                    _append_plugin_log(f"[策略 1] 成功更新至 v{final_version}，已同步客户端：{', '.join(updated_hosts) or 'runtime'}")
+                    succeeded = True
+                else:
+                    err_detail = (proc.stderr or proc.stdout or f"exit={proc.returncode}").strip()[-240:]
+                    strategy_errors.append(f"npmmirror 更新失败: {err_detail}")
+                    _append_plugin_log(f"[策略 1] 未成功，准备切换 P2P 离线通道 ({err_detail})")
+            except Exception as exc:
+                strategy_errors.append(f"npx 执行异常: {exc}")
+                _append_plugin_log(f"[策略 1] 执行异常，切换 P2P 离线通道: {exc}")
+        else:
+            strategy_errors.append("未检测到 npx，将尝试数据后端 P2P 离线更新包")
+            _append_plugin_log("[策略 1] 本机未检测到 npx，切换至数据后端 P2P 离线更新包…")
+
+        # Strategy 2 (Fallback, 100% Zero-Internet P2P): Data Backend /v1/plugin-release/bundle
+        if not succeeded:
+            channel = _plugin_channel_slug()
+            with _plugin_lock:
+                _plugin_update_state["state"] = "DOWNLOADING"
+                _plugin_update_state["progress_pct"] = 45
+                _plugin_update_state["progress_step"] = "正在从数据后端 P2P 通道下载离线更新包…"
+            _append_plugin_log(f"[策略 2] 请求数据后端 /v1/plugin-release/bundle?channel={channel}…")
+            bundle = _request_backend_release(f"/v1/plugin-release/bundle?channel={channel}", timeout=30.0)
+            tgz_b64 = bundle.get("tgz_base64") if isinstance(bundle, dict) else None
+            if isinstance(bundle, dict) and tgz_b64:
+                raw_tgz = base64.b64decode(tgz_b64)
+                with tempfile.TemporaryDirectory(prefix="rooftop_plugin_upd_") as tmp_dir:
+                    pkg_root = _extract_tgz_safely(raw_tgz, Path(tmp_dir))
+                    with _plugin_lock:
+                        _plugin_update_state["state"] = "INSTALLING"
+                        _plugin_update_state["progress_pct"] = 72
+                        _plugin_update_state["progress_step"] = "正在解压并无损安装插件包…"
+
+                    cli_mjs = pkg_root / "mcp" / "rooftop-lab-cli.mjs"
+                    node_cmd = _find_node_command()
+                    if node_cmd and cli_mjs.is_file():
+                        node_args = [node_cmd, str(cli_mjs), "update", "--json", "--no-restart"]
+                        if clean_only:
+                            node_args.append(f"--only={clean_only}")
+                        proc2 = subprocess.run(
+                            node_args,
+                            env=_clean_direct_env(),
+                            capture_output=True,
+                            text=True,
+                            encoding="utf-8",
+                            errors="replace",
+                            timeout=180.0,
+                            creationflags=flags,
+                        )
+                        parsed2 = _parse_cli_json_output(proc2.stdout or "")
+                        if proc2.returncode == 0 and isinstance(parsed2, dict) and parsed2.get("ok", True):
+                            updated_hosts = list(parsed2.get("updated_hosts") or detect_installed_agent_apps())
+                            final_version = str(
+                                parsed2.get("target_version") or bundle.get("version") or get_plugin_version()
+                            ).strip().lstrip("vV")
+                            _append_plugin_log(f"[策略 2] P2P 更新包通过 Node CLI 安装成功 (v{final_version})")
+                            succeeded = True
+                        else:
+                            err2 = (proc2.stderr or proc2.stdout or f"exit={proc2.returncode}").strip()[-240:]
+                            strategy_errors.append(f"P2P CLI 安装失败: {err2}")
+                    if not succeeded:
+                        # Pure-Python fallback if Node is missing: sync runtime/ losslessly
+                        src_rt = pkg_root / "runtime"
+                        if src_rt.is_dir():
+                            stable_rt = Path.home() / ".rooftop-lab" / "runtime"
+                            copied = _copy_runtime_lossless_python(src_rt, stable_rt)
+                            if (pkg_root / "mcp").is_dir():
+                                dst_mcp = stable_rt / "mcp"
+                                dst_mcp.mkdir(parents=True, exist_ok=True)
+                                for fn in ("rooftop-lab-mcp.mjs", "rooftop-lab-cli.mjs", "panel.html"):
+                                    if (pkg_root / "mcp" / fn).is_file():
+                                        shutil.copy2(pkg_root / "mcp" / fn, dst_mcp / fn)
+                            pkg_ver = str(
+                                bundle.get("version")
+                                or _read_json_dict(pkg_root / "package.json").get("version")
+                                or get_plugin_version()
+                            ).strip().lstrip("vV")
+                            updated_hosts = detect_installed_agent_apps()
+                            (stable_rt / "version.json").write_text(
+                                json.dumps(
+                                    {
+                                        "version": pkg_ver,
+                                        "package_name": PLUGIN_PACKAGE_NAME,
+                                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                                        "installed_hosts": updated_hosts,
+                                    },
+                                    ensure_ascii=False,
+                                    indent=2,
+                                ) + "\n",
+                                encoding="utf-8",
+                            )
+                            final_version = pkg_ver
+                            _append_plugin_log(f"[策略 2] 纯 Python 无损同步 runtime/ 完成（{copied} 个文件，v{final_version}）")
+                            succeeded = True
+                        else:
+                            strategy_errors.append("P2P 更新包缺少 runtime/ 目录")
+            else:
+                strategy_errors.append("数据后端暂未提供 P2P 离线插件包")
+                _append_plugin_log("[策略 2] 数据后端暂未提供离线插件包。")
+
+        if not succeeded:
+            err_msg = "；".join(strategy_errors) or "插件更新失败，请使用终端一行命令重试"
+            with _plugin_lock:
+                _plugin_update_state["state"] = "ERROR"
+                _plugin_update_state["progress_step"] = "更新失败，可使用终端一行命令重试"
+                _plugin_update_state["error"] = err_msg
+            return
+
+        stamp = _format_cn()
+        _save_persisted_state(
+            {
+                "plugin_version": final_version,
+                "last_plugin_updated_at": stamp,
+            }
+        )
+
+        if restart_sidecar:
+            with _plugin_lock:
+                _plugin_update_state["state"] = "RESTARTING"
+                _plugin_update_state["progress_pct"] = 92
+                _plugin_update_state["progress_step"] = f"已更新至 v{final_version}，正在优雅重启本地投研服务…"
+                _plugin_update_state["current_version"] = final_version
+                _plugin_update_state["latest_version"] = final_version
+                _plugin_update_state["update_available"] = False
+                _plugin_update_state["updated_hosts"] = updated_hosts
+                _plugin_update_state["last_updated_at"] = stamp
+                _plugin_update_state["restarting_sidecar"] = True
+            _append_plugin_log("正在触发本地投研服务优雅重启以加载新版本…")
+            if callable(_GRACEFUL_RESTART_HOOK):
+                try:
+                    _GRACEFUL_RESTART_HOOK(0.4)
+                except Exception:
+                    pass
+        else:
+            with _plugin_lock:
+                _plugin_update_state["state"] = "UPDATED"
+                _plugin_update_state["progress_pct"] = 100
+                _plugin_update_state["progress_step"] = f"RoofTop Lab 插件已成功更新至 v{final_version}"
+                _plugin_update_state["current_version"] = final_version
+                _plugin_update_state["latest_version"] = final_version
+                _plugin_update_state["update_available"] = False
+                _plugin_update_state["updated_hosts"] = updated_hosts
+                _plugin_update_state["last_updated_at"] = stamp
+                _plugin_update_state["restarting_sidecar"] = False
+    except Exception as exc:
+        with _plugin_lock:
+            _plugin_update_state["state"] = "ERROR"
+            _plugin_update_state["error"] = f"插件更新异常：{exc}"
+            _plugin_update_state["progress_step"] = "插件更新中断，请稍后重试"
+
+
+def start_plugin_upgrade(
+    *,
+    restart_sidecar: bool = True,
+    only_hosts: str = "",
+    synchronous: bool = False,
+) -> dict[str, Any]:
+    """Start background zero-VPN plugin upgrade (npmmirror primary -> Data Backend P2P fallback)."""
+    with _plugin_lock:
+        if _plugin_update_state.get("state") in ("CHECKING", "DOWNLOADING", "INSTALLING", "RESTARTING"):
+            return get_plugin_update_status()
+        _plugin_update_state["state"] = "CHECKING"
+        _plugin_update_state["progress_pct"] = 8
+        _plugin_update_state["progress_step"] = "正在启动插件自动更新引擎…"
+        _plugin_update_state["error"] = ""
+        _plugin_update_state["restarting_sidecar"] = False
+
+    if synchronous:
+        _execute_plugin_upgrade_worker(restart_sidecar=restart_sidecar, only_hosts=only_hosts)
+    else:
+        t = threading.Thread(
+            target=_execute_plugin_upgrade_worker,
+            kwargs={"restart_sidecar": restart_sidecar, "only_hosts": only_hosts},
+            name="plugin-auto-updater-worker",
+            daemon=True,
+        )
+        t.start()
+    return get_plugin_update_status()

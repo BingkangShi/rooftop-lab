@@ -1443,7 +1443,15 @@ def collect_market_item(req: dict) -> dict:
     if not isinstance(req, dict):
         raise ValueError('请求格式无效')
     item = _find_market_item(req)
-    return _materialize_market_item_to_user_dir(item, overwrite=False)
+    res = _materialize_market_item_to_user_dir(item, overwrite=False)
+    if not req.get('_skip_cloud_sync'):
+        try:
+            from . import account_cloud_sync
+            account_cloud_sync.clear_tombstone('collected_market_item', str(res.get('market_id') or ''))
+            account_cloud_sync.trigger_account_sync_async(force=True)
+        except Exception:
+            pass
+    return res
 
 
 def sync_market_item_to_user(req: dict) -> dict:
@@ -1453,4 +1461,12 @@ def sync_market_item_to_user(req: dict) -> dict:
     if not isinstance(req, dict):
         raise ValueError('请求格式无效')
     item = _find_market_item(req)
-    return _materialize_market_item_to_user_dir(item, overwrite=True)
+    res = _materialize_market_item_to_user_dir(item, overwrite=True)
+    if not req.get('_skip_cloud_sync'):
+        try:
+            from . import account_cloud_sync
+            account_cloud_sync.clear_tombstone('collected_market_item', str(res.get('market_id') or ''))
+            account_cloud_sync.trigger_account_sync_async(force=True)
+        except Exception:
+            pass
+    return res

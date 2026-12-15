@@ -1,10 +1,10 @@
 @echo off
 setlocal EnableDelayedExpansion
 chcp 65001 >nul
-title RoofTop Lab v0.6.1 - 一键免翻墙跨端安装器
+title RoofTop Lab v0.6.2 - 一键免翻墙跨端安装器
 echo.
 echo ========================================================================
-echo   RoofTop Lab v0.6.1 · 中国大陆免翻墙一键安装 (5 大 Agent 客户端)
+echo   RoofTop Lab v0.6.2 · 中国大陆免翻墙一键安装 (5 大 Agent 客户端)
 echo   支持: DSH / Google Antigravity / OpenAI Codex / 腾讯 WorkBuddy / Hermes
 echo ========================================================================
 echo.

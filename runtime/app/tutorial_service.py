@@ -24,112 +24,100 @@ TUTORIAL_SLUG = "rooftop-lab-tutorial"
 
 _FALLBACK_OVERVIEW_MD = """---
 name: rooftop-lab-tutorial
-title: RoofTop Lab 交互式异构分章教程
-description: 面向 Coding Agent (DSH) 与跨平台 CLI 的 RoofTop Lab 官方分章实战指南
+title: RoofTop Lab 章节化交互教程
+description: 面向五大 Coding Agent（DSH / Antigravity / Codex / WorkBuddy / Hermes）与跨平台 CLI 的 RoofTop Lab 官方 6 章实战指南
+domain: infra
 category: infra_skill
 paradigm: heterogeneous_skill
 ---
 
-# RoofTop Lab 官方交互式教程
+# RoofTop Lab 章节化交互教程（L0 路由入口）
 
-欢迎使用 **RoofTop Lab**（支持 Windows 与 macOS 的 Coding Agent 量化投研、事件预测与财经资料库插件及 CLI）。
-本教程采用**异构分章 Skill（L0 `SKILL.md` + `manifest.json` → L1 `chapters/*.md`）**架构，支持按章节渐进阅读与全文检索。
+本教程是 **RoofTop Lab**（支持 Windows 与 macOS 的五大 Coding Agent 投研插件及 CLI）的官方分章知识库，采用 **L0 (`SKILL.md` + `manifest.json`) → L1 (`chapters/01..06`) → L2 (`operators/tutorial_helper.py`)** 异构架构。
 
 ## 快速命令
 
-- 列出全部章节：`rooftop-lab tutorial list`
-- 阅读指定章节：`rooftop-lab tutorial show 01`
-- 检索教程问答：`rooftop-lab tutorial search --query "异构 Skill 可视化"`
+- 列出全部 6 章：`python -m app.cli --json tutorial list`
+- 阅读指定章节：`python -m app.cli --json tutorial show 01`
+- 检索教程问答：`python -m app.cli --json tutorial search --query "一键更新"`
 """
 
 _FALLBACK_CHAPTERS: Tuple[Dict[str, Any], ...] = (
     {
         "number": 1,
-        "id": "01_architecture_and_dsh_setup",
-        "title": "架构总览与 DSH 插件安装配置",
-        "summary": "了解 RoofTop Lab 的双平台 Sidecar 架构（Windows + macOS）、4 大主视图、插件设置与 DSH 3 大工具协同方式。",
-        "rel_path": "chapters/01_architecture_and_dsh_setup.md",
+        "id": "01_quickstart_and_architecture",
+        "title": "五大 Agent 客户端入口、顶部五大视图、K线筹码看板与一键更新",
+        "summary": "DSH / Antigravity / Codex / WorkBuddy / Hermes 五大客户端界面入口、顶部五大视图、动态筹码 K 线看板、免翻墙一键更新与状态自检。",
+        "rel_path": "chapters/01_quickstart_and_architecture.md",
         "content": (
-            "# 第 01 章：架构总览与 DSH 插件安装配置\n\n"
-            "## 1. RoofTop Lab 核心定位\n"
-            "RoofTop Lab 是专为 Coding Agent（首发支持 DSH）打造的跨平台（Windows + macOS）本地投研 Sidecar 服务与 CLI 工具集。\n\n"
-            "## 2. 四大主界面与三大 Agent 工具\n"
-            "- **主视图**：总览（`overview`）、回测（`backtest`）、事件预测（`event-forecast`）、财经资料库（`finance-library`）。\n"
-            "- **插件设置（Plugin Settings）**：因子&策略市场、Skills 目录、数据与模型管理、通知与系统设置。\n"
-            "- **三大统一工具**：`quant-lab`（因子/策略挖掘与回测）、`event-forecast`（事件图谱与情景推演）、`finance-library`（财经资料检索与证据核验）。\n\n"
-            "## 3. 启动本地 Sidecar 服务\n"
-            "```bash\n"
-            "python -m app.server --host 127.0.0.1 --port 18765\n"
-            "```\n"
+            "# 第 1 章：五大客户端入口、顶部五大视图、K线筹码看板与一键更新\n\n"
+            "- **五大宿主 UI 入口**：DSH（侧边栏插件）、Antigravity（右侧 MCP App 面板）、Codex（先选本地工作区，调用 `rooftop_open_panel` 在右侧 In-App Browser 侧边栏打开）、WorkBuddy（右侧产物/MCP 面板；隐藏插件页 Win `Start-Process \"workbuddy://plugins\"` / macOS `open \"workbuddy://plugins\"`）、Hermes（底部状态栏 `RoofTop Lab :18765` 芯片）。\n"
+            "- **顶部五大视图**：`总览`、`因子&策略市场`、`回测`、`事件预测`、`财经资料库`；四大原生工具：`rooftop_quant_lab`、`rooftop_event_forecast`、`rooftop_finance_library`、`rooftop_open_panel(view=...)`。\n"
+            "- **免翻墙一键更新**：面板顶栏/插件设置点击「立即更新插件」，或对话说「检查并更新 RoofTop Lab 插件」，或终端执行 `npx -y --registry=https://registry.npmmirror.com rooftop-lab@latest update`。\n"
         ),
     },
     {
         "number": 2,
-        "id": "02_quant_factor_strategy_backtest",
-        "title": "因子、策略挖掘、沙箱回测与盯盘组合",
-        "summary": "通过 quant-lab 工具完成市场目录浏览、收藏到本地 user 域、编写/修改策略或因子 Skill、因果回测与实时盯盘。",
-        "rel_path": "chapters/02_quant_factor_strategy_backtest.md",
+        "id": "02_factor_strategy_and_backtest",
+        "title": "因子&策略市场 → 回测 → 一键盯盘标准三步曲",
+        "summary": "在顶栏“因子&策略市场”点击“⭐ 收藏并使用”复制到本机 user 域、在“回测”面板执行策略与因子回测（默认风控 100%/15%/5%）及一键转入盯盘。",
+        "rel_path": "chapters/02_factor_strategy_and_backtest.md",
         "content": (
-            "# 第 02 章：因子、策略挖掘、沙箱回测与盯盘组合\n\n"
-            "## 1. 本地隔离与先收藏后回测原则\n"
-            "所有官方推荐因子与策略均保存在只读 `official` 域；调用 `catalog_collect` 收藏后会在 `skills/user/<slug>-user/` 生成本地独立副本，永不被远端推送覆盖。\n\n"
-            "## 2. 常用 CLI 与 API 操作\n"
-            "- 查看市场目录：`rooftop-lab quant catalog_list`\n"
-            "- 查看行情与 K 线：`rooftop-lab quant quotes --symbols 510300,600036`\n"
-            "- 预检与运行回测：`rooftop-lab backtest check <config.json>` / `rooftop-lab backtest run <config.json> --wait`\n"
-            "- 实时盯盘快照：`rooftop-lab watch snapshot --symbols 510300,CNGB.10Y`\n"
+            "# 第 2 章：因子&策略市场 → 回测 → 一键盯盘标准三步曲\n\n"
+            "1. 在顶栏 **`因子&策略市场`** 点击 **`⭐ 收藏并使用`**（`catalog_collect`）复制到本机 `skills/user/<slug>-user/`。\n"
+            "2. 在顶栏 **`回测`** 执行 **`策略回测`** 或 **`因子回测`**（默认风控：总仓位上限 `100%`、账户回撤红线 `15%`、单日损失红线 `5%`；数据分析 Skill 测试由 `rooftop-data-skill-tester` 提供）。\n"
+            "3. 点击 **`⚡ 使用这个策略进行盯盘`** 或调用 `rooftop_quant_lab(action=\"watch_start\")` 开启交易时段监控。\n"
         ),
     },
     {
         "number": 3,
-        "id": "03_heterogeneous_skills_and_visualizer",
-        "title": "异构 Skill 编写规范与纯 SVG 结构图可视化",
-        "summary": "掌握 L0 入口清单、L1 子技能/章节、L2 Python 算子的异构 Skill 目录结构，以及自动触发纯 SVG 1.1 DAG 可视化的规则。",
-        "rel_path": "chapters/03_heterogeneous_skills_and_visualizer.md",
+        "id": "03_event_forecast",
+        "title": "因果事件预测与多角色情景博弈",
+        "summary": "通过 rooftop_event_forecast 与“事件预测”面板查看或构建因果事件图谱、执行先 preview 后 run 的多角色情景博弈推演与严格截止日历史案例评测。",
+        "rel_path": "chapters/03_event_forecast.md",
         "content": (
-            "# 第 03 章：异构 Skill 编写规范与纯 SVG 结构图可视化\n\n"
-            "## 1. 什么是异构 Skill（Heterogeneous Skill）\n"
-            "- **单节点扁平 Skill**：目录中仅包含单个 `SKILL.md`，`is_heterogeneous == False`，**不会**生成冗余结构图。\n"
-            "- **多节点异构 Skill**：包含 `manifest.json`、`subskills/*.md`、`chapters/*.md` 或 `operators/*.py` 等多层组件，`is_heterogeneous == True`。\n\n"
-            "## 2. 生成并内嵌纯 SVG 1.1 拓扑图\n"
-            "无论查看已注册 Skill 还是任意本地目录下的 `SKILL.md` / 算子文件，均可一键渲染纯 SVG 结构图（无 `<foreignObject>`，原生支持 DSH Chat 图片内嵌与点击放大）：\n"
-            "```bash\n"
-            "rooftop-lab --json skill-graph inspect <skill_id_or_path>\n"
-            "```\n"
+            "# 第 3 章：因果事件预测与多角色情景博弈\n\n"
+            "- 通过 `rooftop_event_forecast` 与顶栏 **`事件预测`** 查看/构建因果图谱（`graphs_list`、`graph_detail`、`graph_build`），支持 `核心推演 / 聚类总览 / 全图`。\n"
+            "- 多角色情景博弈必须先执行免费预览 `simulation_preview` 并获确认后再运行 `simulation_run`。\n"
+            "- 历史案例（`ai_2026`、`iran_2026`）严格锁定 `published_at <= cutoff_date` 杜绝事后信息泄漏。\n"
         ),
     },
     {
         "number": 4,
-        "id": "04_event_forecast_and_simulation",
-        "title": "因果事件图谱、多角色推演与历史案例回放",
-        "summary": "使用 event-forecast 工具查询或构建事件因果图谱、运行多角色博弈推演，并在严格信息截止日下评测历史案例。",
-        "rel_path": "chapters/04_event_forecast_and_simulation.md",
+        "id": "04_finance_library",
+        "title": "财经资料库检索与原文核验",
+        "summary": "通过 rooftop_finance_library 与“财经资料库”面板对券商研报、财报公告、宏观快讯与创作者投研证据执行精确/语义检索及全文时间戳核验。",
+        "rel_path": "chapters/04_finance_library.md",
         "content": (
-            "# 第 04 章：因果事件图谱、多角色推演与历史案例回放\n\n"
-            "## 1. 因果事件图谱（Event Graphs）\n"
-            "- 列出事件图谱：`rooftop-lab event-forecast graphs_list`\n"
-            "- 查看图谱节点与证据边：`rooftop-lab event-forecast graph_detail --graph-id <ID>`\n\n"
-            "## 2. 多角色情景推演与固定截止日历史案例\n"
-            "- 历史回放案例（`ai_2026`、`iran_2026`）严格锁定 cutoff 日期之前的公开一手信源，杜绝事后视角偏差：\n"
-            "```bash\n"
-            "rooftop-lab cases list\n"
-            "rooftop-lab cases summary ai_2026\n"
-            "```\n"
+            "# 第 4 章：财经资料库检索与原文核验\n\n"
+            "- 支持 `Graph` 二维语义图谱与 `List` 列表双视图，覆盖券商研报、财报公告（`notice_date` 门控）、宏观快讯与创作者投研证据。\n"
+            "- 涉及具体数字与披露日期时必须调用 `read_document` 阅读完整正文核验，严禁凭摘要编造。\n"
         ),
     },
     {
         "number": 5,
-        "id": "05_finance_library_and_evidence",
-        "title": "财经资料库、语义检索与视频图文证据",
-        "summary": "使用 finance-library 工具进行精确/向量语义检索、调阅研报公告与视频图文证据，区分事实、观点与假设。",
-        "rel_path": "chapters/05_finance_library_and_evidence.md",
+        "id": "05_live_watch_and_alerts",
+        "title": "一键盯盘与交易时段双向确认通知",
+        "summary": "从回测面板按钮或 watch_start 开启盯盘、仅交易时段发信、A 股 T+1 卖出锁定、30 分钟重发、收盘过期、回复“收到/yes”确认或“不接受/No”跳过及云端同步规则。",
+        "rel_path": "chapters/05_live_watch_and_alerts.md",
         "content": (
-            "# 第 05 章：财经资料库、语义检索与视频图文证据\n\n"
-            "## 1. 多源资料检索与阅读\n"
-            "财经资料库整合券商研报、基金公告、宏观日历与深度视频图文解读：\n"
-            "- 精确或语义检索：`rooftop-lab finance-library search --query \"半导体库存周期\" --mode exact`\n"
-            "- 读取单篇资料全文与实体标签：`rooftop-lab finance-library read_document --id <DOC_ID>`\n"
-            "- 聚合投研上下文：`rooftop-lab research context --query \"国债收益率利差\"`\n"
+            "# 第 5 章：一键盯盘与交易时段双向确认通知\n\n"
+            "- 严格遵守只做纪律提醒、绝不自动代客实盘下单；同时最多运行 10 个盯盘策略。\n"
+            "- 仅标的交易时段发信，A 股严格执行 T+1 卖出锁定；交易时段内满 30 分钟未确认自动重发，收盘自动置为 `EXPIRED`。\n"
+            "- 双向回复关键词：确认执行回复 **`收到`** / **`yes`** / **`Yes`** / **`YES`**；拒绝/跳过今日调仓回复 **`不接受`** / **`No`** / **`NO`** / **`no`**（兼容 **`不接受调仓内容`**）。\n"
+        ),
+    },
+    {
+        "number": 6,
+        "id": "06_plugin_settings_skills_and_cli",
+        "title": "插件设置、隐私边界、异构 Skill 规范与 CLI 速查",
+        "summary": "插件设置全景、云端同步 vs 本机私有边界、免翻墙一键更新、三域隔离与异构 SVG 规范、Windows vs macOS 差异及跨平台 CLI 速查表。",
+        "rel_path": "chapters/06_plugin_settings_skills_and_cli.md",
+        "content": (
+            "# 第 6 章：插件设置、隐私边界、异构 Skill 规范与 CLI 速查\n\n"
+            "- **随账号跨设备 / 跨 5 款 Agent App 自动云端同步（3 类）**：正在盯盘的策略配置与调仓日志；官方市场收藏的策略与因子（`origin == market_collected`）；用户自建事件预测图谱与预测曲线微调。\n"
+            "- **100% 仅存本机，绝不上传**：用户自创策略、用户自创因子、手动录入账户持仓明细、本地加密 SMTP 授权码（Windows DPAPI / macOS Keychain）。\n"
+            "- **双平台路径**：Windows `%USERPROFILE%\\.rooftop-lab\\venv\\Scripts\\python.exe`；macOS `~/.rooftop-lab/venv/bin/python3`。\n"
         ),
     },
 )
@@ -222,8 +210,8 @@ def _load_live_tutorial() -> Dict[str, Any]:
         return {
             "source": "fallback",
             "skill_dir": None,
-            "title": "RoofTop Lab 交互式异构分章教程",
-            "description": "面向 Coding Agent (DSH) 与跨平台 CLI 的 RoofTop Lab 官方分章实战指南",
+            "title": "RoofTop Lab 章节化交互教程",
+            "description": "面向五大 Coding Agent（DSH / Antigravity / Codex / WorkBuddy / Hermes）与跨平台 CLI 的 RoofTop Lab 官方 6 章实战指南",
             "overview_markdown": _FALLBACK_OVERVIEW_MD,
             "manifest": {
                 "skill_id": TUTORIAL_SLUG,

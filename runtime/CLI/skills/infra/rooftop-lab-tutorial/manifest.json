@@ -7,64 +7,64 @@
   "paradigm": "heterogeneous_skill",
   "skill_type": "heterogeneous_tutorial",
   "skill_category": "infra_skill",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "entry": "SKILL.md",
-  "description": "按章节组织的 RoofTop Lab 异构交互教程知识库，涵盖架构连接、因子与策略回测、事件预测、财经资料库、交易时段盯盘调仓通知、插件设置与跨平台 CLI。",
+  "description": "按章节组织的 RoofTop Lab 异构交互教程知识库，涵盖五大 Agent 客户端入口、因子与策略回测、事件预测、财经资料库、交易时段盯盘双向确认、免翻墙一键更新、插件设置、隐私边界与跨平台 CLI。",
   "architecture": "L0 教程路由入口 (SKILL.md + manifest.json) -> L1 六大异构教学章节 (chapters/01..06) -> L2 零依赖章节检索算子 (operators/tutorial_helper.py)",
   "chapters": [
     {
       "id": "01_quickstart_and_architecture",
       "number": 1,
       "layer": 1,
-      "title": "架构总览与跨平台快速连接",
+      "title": "五大 Agent 客户端入口、顶部五大视图、K线筹码看板与一键更新",
       "file": "chapters/01_quickstart_and_architecture.md",
-      "summary": "RoofTop Lab 插件三合一原生工具、五视图扩展界面（总览/因子&策略市场/回测/事件预测/财经资料库）与云端数据服务在 Windows 与 macOS 上的启动与连接机制。",
-      "keywords": ["架构", "安装", "快速开始", "Windows", "macOS", "MCP", "DSH", "三大工具", "五视图"]
+      "summary": "DSH / Antigravity / Codex / WorkBuddy / Hermes 五大客户端打开方式、顶部五大视图、动态筹码 K 线看板、免翻墙一键更新与连接状态自检。",
+      "keywords": ["架构", "安装", "更新", "快速开始", "Windows", "macOS", "MCP", "DSH", "Antigravity", "Codex", "WorkBuddy", "Hermes", "四大工具", "五视图", "K线", "筹码"]
     },
     {
       "id": "02_factor_strategy_and_backtest",
       "number": 2,
       "layer": 1,
-      "title": "工具一：因子、策略挖掘与回测",
+      "title": "因子&策略市场 → 回测 → 一键盯盘标准三步曲",
       "file": "chapters/02_factor_strategy_and_backtest.md",
-      "summary": "在顶栏“因子&策略市场”点击“收藏并使用”复制到用户域、使用 60日均线突破等异构因子与策略 Skill，以及在 rooftop_quant_lab 与“回测”面板联动验证与一键启动盯盘。",
-      "keywords": ["因子", "策略", "回测", "rooftop_quant_lab", "因子&策略市场", "收藏并使用", "60日均线突破", "数据处理", "样本外"]
+      "summary": "在顶栏“因子&策略市场”点击“⭐ 收藏并使用”复制到本机 user 域、在“回测”面板执行策略与因子回测（默认风控 100%/15%/5%）及一键转入盯盘。",
+      "keywords": ["因子", "策略", "回测", "rooftop_quant_lab", "因子&策略市场", "收藏并使用", "60日均线突破", "rooftop-data-skill-tester", "样本外"]
     },
     {
       "id": "03_event_forecast",
       "number": 3,
       "layer": 1,
-      "title": "工具二：事件预测与多角色推演",
+      "title": "因果事件预测与多角色情景博弈",
       "file": "chapters/03_event_forecast.md",
-      "summary": "通过 rooftop_event_forecast 与“事件预测”面板构建因果事件图谱、运行多角色情景博弈推演、解读价格影响曲线并执行历史信息截止日回溯评测。",
+      "summary": "通过 rooftop_event_forecast 与“事件预测”面板查看或构建因果事件图谱、执行先 preview 后 run 的多角色情景博弈推演与严格截止日历史案例评测。",
       "keywords": ["事件预测", "rooftop_event_forecast", "因果图谱", "多角色推演", "价格影响曲线", "信息截止日", "历史回溯"]
     },
     {
       "id": "04_finance_library",
       "number": 4,
       "layer": 1,
-      "title": "工具三：财经资料库与原文核验",
+      "title": "财经资料库检索与原文核验",
       "file": "chapters/04_finance_library.md",
-      "summary": "通过 rooftop_finance_library 与“财经资料库”面板对券商研报、财报公告、宏观日历与创作者视频/图文证据库进行向量语义检索与原文时间戳核验。",
+      "summary": "通过 rooftop_finance_library 与“财经资料库”面板对券商研报、财报公告、宏观快讯与创作者投研证据执行精确/语义检索及全文时间戳核验。",
       "keywords": ["财经资料库", "rooftop_finance_library", "研报", "财报公告", "宏观日历", "视频证据", "向量检索", "原文核验"]
     },
     {
       "id": "05_live_watch_and_alerts",
       "number": 5,
       "layer": 1,
-      "title": "实盘交易时段盯盘与调仓通知",
+      "title": "一键盯盘与交易时段双向确认通知",
       "file": "chapters/05_live_watch_and_alerts.md",
-      "summary": "在 DSH 插件设置绑定邮箱/SMTP/微信/飞书、仅标的交易时段发信、30 分钟未确认重发、收盘过期、回复“确认调仓 / 不接受调仓内容”闭环机制及“总览”面板实时 K 线与持仓纪律线。",
-      "keywords": ["盯盘", "调仓通知", "邮箱", "SMTP", "微信", "飞书", "交易时段", "30分钟", "确认调仓", "不接受调仓内容", "总览", "纪律线"]
+      "summary": "从回测面板按钮或 watch_start 开启盯盘、仅交易时段发信、A 股 T+1 卖出锁定、30 分钟重发、收盘过期、回复“收到/yes”确认或“不接受/No”跳过及云端同步规则。",
+      "keywords": ["盯盘", "调仓通知", "邮箱", "SMTP", "微信", "飞书", "交易时段", "30分钟", "T+1", "收到", "yes", "不接受", "No", "总览", "纪律线"]
     },
     {
       "id": "06_plugin_settings_skills_and_cli",
       "number": 6,
       "layer": 1,
-      "title": "插件设置、异构 Skill 开发规范与 CLI 速查",
+      "title": "插件设置、隐私边界、异构 Skill 规范与 CLI 速查",
       "file": "chapters/06_plugin_settings_skills_and_cli.md",
-      "summary": "统一 DSH 插件设置面板详解、三域隔离与 L0/L1/L2 异构 Skill 开发及可视化契约，以及 Windows PowerShell 与 macOS zsh 下的 rooftop-lab CLI 速查手册。",
-      "keywords": ["插件设置", "异构Skill", "manifest.json", "可视化", "CLI", "rooftop-lab", "PowerShell", "zsh"]
+      "summary": "插件设置全景、云端同步 vs 本机私有边界、免翻墙一键更新、三域隔离与异构 SVG 规范、Windows vs macOS 差异及跨平台 CLI 速查表。",
+      "keywords": ["插件设置", "隐私", "云端同步", "更新", "异构Skill", "manifest.json", "可视化", "CLI", "rooftop-lab", "PowerShell", "zsh", "Windows", "macOS"]
     }
   ],
   "operators": [

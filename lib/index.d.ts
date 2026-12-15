@@ -67,7 +67,8 @@ interface ResolvePythonOptionsWithExec extends ResolvePythonOptions {
  * Auto-detect the best Python 3 interpreter across Windows (`win32`) and macOS/POSIX (`darwin`, `linux`).
  * Priority:
  * - Explicit configured path (`py -3` splits cleanly into `py` + `['-3']`)
- * - Local `.venv` inside `<repoRoot>`
+ * - `pythonPath` recorded in `<packageRoot>/bundle-origin.json` (if existing)
+ * - Local `.venv` inside `<repoRoot>` or shared `~/.rooftop-lab/venv`
  * - DSH Desktop's own bundled Python 3.12 (`resources/runtime/primary-runtime/dependencies/python/...`),
  *   giving npm / marketplace users zero-prerequisite out-of-the-box execution!
  * - System Python (`py -3` / Homebrew / `python3`)

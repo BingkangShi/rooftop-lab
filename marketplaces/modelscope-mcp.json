@@ -14,7 +14,7 @@
     "zh": "RoofTop Lab 支持中国大陆免翻墙一行命令一键部署（`npx -y --registry=https://registry.npmmirror.com rooftop-lab install`），自动识别并配置 DeepSeek Harness (DSH)、Google Antigravity、OpenAI Codex、腾讯 WorkBuddy 与 Hermes Agent 五大智能体客户端，同时通过标准 stdio MCP 协议（`npx -y rooftop-lab`）原生接入魔搭 MCP 广场、阿里云百炼、腾讯云/WorkBuddy、Claude Code、Cursor 与 Cherry Studio。内置跨平台 Python 投研 Sidecar 与国内镜像自动配置，提供 4 大核心 MCP 工具（`rooftop_quant_lab`、`rooftop_event_forecast`、`rooftop_finance_library`、`rooftop_open_panel`）、7 项专业投研 Skill 与五视图交互式工作台（总览 / 因子&策略市场 / 回测 / 事件预测 / 财经资料库）。",
     "en": "RoofTop Lab provides zero-VPN 1-command installation in mainland China (`npx -y --registry=https://registry.npmmirror.com rooftop-lab install`) across all 5 Agent Apps (DeepSeek Harness DSH, Google Antigravity, OpenAI Codex, Tencent WorkBuddy, and Hermes Agent) plus universal stdio MCP (`npx -y rooftop-lab`) for ModelScope, Alibaba Cloud Bailian, Claude Code, Cursor, and Cherry Studio. Ships 4 MCP tools (`rooftop_quant_lab`, `rooftop_event_forecast`, `rooftop_finance_library`, `rooftop_open_panel`), 7 curated research Skills, and a 5-view visual workbench."
   },
-  "version": "0.6.1",
+  "version": "0.6.2",
   "author": "RoofTop Lab Team (@BingkangShi)",
   "license": "MIT",
   "homepage": "https://github.com/BingkangShi/rooftop-lab",

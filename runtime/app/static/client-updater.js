@@ -1,17 +1,53 @@
-/* RoofTop Lab Plugin Runtime & Version Status Manager */
+/* RoofTop Lab Zero-VPN Plugin Auto-Update & Scheduled Update Manager */
 (() => {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const STORAGE_KEY = 'rooftop_client_update_prefs_v050';
+  const STORAGE_KEY = 'rooftop_client_update_prefs_v062';
+  const DEFAULT_UPDATE_CMD = 'npx -y --registry=https://registry.npmmirror.com rooftop-lab@latest update';
+  const AGENT_HOSTS = [
+    { id: 'dsh', label: 'DSH', full: 'DeepSeek Harness (DSH)' },
+    { id: 'antigravity', label: 'Antigravity', full: 'Google Antigravity' },
+    { id: 'codex', label: 'Codex', full: 'OpenAI Codex' },
+    { id: 'workbuddy', label: 'WorkBuddy', full: 'Tencent WorkBuddy' },
+    { id: 'hermes', label: 'Hermes', full: 'Hermes Agent' },
+  ];
   const PRESETS = [
-    { id: 'night_idle', label: '02:00 – 05:00 凌晨', start: '02:00', end: '05:00' },
-    { id: 'after_close', label: '22:00 – 01:00 夜间', start: '22:00', end: '01:00' },
-    { id: 'midday_break', label: '11:45 – 12:45 午间', start: '11:45', end: '12:45' },
-    { id: 'custom', label: '自定义时段', start: null, end: null },
+    { id: 'night_idle', zh: '02:00 – 05:00 凌晨', en: '02:00 – 05:00 Night', start: '02:00', end: '05:00' },
+    { id: 'after_close', zh: '22:00 – 01:00 夜间', en: '22:00 – 01:00 Late', start: '22:00', end: '01:00' },
+    { id: 'midday_break', zh: '11:45 – 12:45 午间', en: '11:45 – 12:45 Midday', start: '11:45', end: '12:45' },
+    { id: 'custom', zh: '自定义时段', en: 'Custom', start: null, end: null },
   ];
 
-  function detectLocalProductName() {
-    return 'RoofTop Lab';
+  function isEn() {
+    return Boolean(window.RoofTopI18n?.isEn?.());
+  }
+
+  function t(zh, en) {
+    return isEn() ? en : zh;
+  }
+
+  function injectScopedStyles() {
+    if (typeof document === 'undefined' || document.getElementById('rt-plugin-updater-extra-css')) return;
+    const style = document.createElement('style');
+    style.id = 'rt-plugin-updater-extra-css';
+    style.textContent = `
+      #softwareupdateView .cu-agent-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line, rgba(148,163,184,0.14)); }
+      #softwareupdateView .cu-agent-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line, rgba(148,163,184,0.22)); background: rgba(148,163,184,0.08); color: var(--muted, #94a3b8); }
+      #softwareupdateView .cu-agent-chip.is-detected { border-color: rgba(37,99,235,0.38); background: rgba(37,99,235,0.12); color: var(--accent, #60a5fa); }
+      #softwareupdateView .cu-agent-chip.is-updated { border-color: rgba(52,199,89,0.45); background: rgba(52,199,89,0.14); color: #22c55e; }
+      #softwareupdateView .cu-agent-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      #softwareupdateView .cu-notes-box { padding: 14px 20px; border-top: 1px solid var(--line, rgba(148,163,184,0.14)); }
+      #softwareupdateView .cu-notes-title { font-size: 12px; font-weight: 600; color: var(--muted, #94a3b8); margin-bottom: 8px; }
+      #softwareupdateView .cu-notes-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--text, #e2e8f0); }
+      #softwareupdateView .cu-log-box { padding: 10px 14px; margin: 0 20px 14px; border-radius: 8px; background: rgba(15,23,42,0.45); border: 1px solid var(--line, rgba(148,163,184,0.18)); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.5; max-height: 120px; overflow-y: auto; color: var(--muted, #cbd5e1); }
+      #softwareupdateView .cu-reconnect-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-radius: 12px; background: rgba(37,99,235,0.14); border: 1px solid rgba(59,130,246,0.38); color: var(--text, #e2e8f0); font-size: 13px; font-weight: 600; }
+      #softwareupdateView .cu-cli-details { border-radius: 12px; background: var(--panel, #ffffff); border: 1px solid var(--line, rgba(148,163,184,0.16)); padding: 12px 18px; }
+      #softwareupdateView .cu-cli-details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text, #e2e8f0); user-select: none; }
+      #softwareupdateView .cu-cli-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+      #softwareupdateView .cu-cli-code { flex: 1; min-width: 240px; padding: 9px 12px; border-radius: 8px; background: rgba(15,23,42,0.55); border: 1px solid var(--line, rgba(148,163,184,0.22)); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #93c5fd; word-break: break-all; }
+      html[data-theme="light"] #softwareupdateView .cu-cli-code, html[data-theme="light"] #softwareupdateView .cu-log-box { background: rgba(15,23,42,0.06); color: #1e3a8a; }
+    `;
+    document.head.appendChild(style);
   }
 
   function detectLocalPlatform() {
@@ -36,8 +72,6 @@
       schedule_preset: 'night_idle',
       schedule_start_time: '02:00',
       schedule_end_time: '05:00',
-      last_checked_at: formatNowCn(),
-      last_updated_at: '已同步至最新发行版',
     };
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -58,105 +92,116 @@
   }
 
   function computeScheduleLabel(cfg) {
-    if (!cfg.auto_update_enabled) return '自动更新已停用（仅通过手动触发执行版本更新）';
-    if (!cfg.schedule_enabled) return '检测到新版本后立即在后台执行静默更新';
+    if (!cfg.auto_update_enabled) {
+      return t('自动更新已停用（仅通过手动触发执行版本更新）', 'Auto-update disabled (manual updates only)');
+    }
+    if (!cfg.schedule_enabled) {
+      return t('检测到新版本后立即在后台执行静默更新', 'Silently update in the background as soon as a new version is found');
+    }
     const startT = cfg.schedule_start_time || '02:00';
     const endT = cfg.schedule_end_time || '05:00';
-    return `计划执行时段：每日 ${startT} – ${endT}（北京时间）`;
+    return t(
+      `计划执行时段：每日 ${startT} – ${endT}（北京时间）`,
+      `Scheduled Window: Daily ${startT} – ${endT} (UTC+8)`
+    );
   }
 
-  function buildFallbackStatus(overrides = {}) {
-    const prefs = loadLocalPrefs();
+  function buildFallbackPluginStatus(overrides = {}) {
     return {
       ok: true,
-      product_name: detectLocalProductName(),
+      package_name: 'rooftop-lab',
+      product_name: 'RoofTop Lab',
       platform: detectLocalPlatform(),
-      channel: /macOS/i.test(detectLocalPlatform()) ? 'macos' : 'windows',
-      current_version: 'v0.5.0',
-      latest_version: 'v0.5.0',
-      backend_version: 'v0.5.0',
-      release_stage: 'DSH Plugin',
-      current_commit: 'rooftop-lab',
-      latest_commit: 'rooftop-lab',
+      current_version: '0.6.2',
+      latest_version: '0.6.2',
       update_available: false,
-      update_state: 'UP_TO_DATE',
-      progress_pct: 100,
-      progress_step: '当前 RoofTop Lab 插件已是最新版本',
-      last_checked_at: prefs.last_checked_at || formatNowCn(),
-      last_updated_at: prefs.last_updated_at || '已同步至最新发行版',
+      installed_agents: [],
+      update_command: DEFAULT_UPDATE_CMD,
+      npm_registry: 'https://registry.npmmirror.com',
+      bundle_available: false,
+      release_notes: [],
+      last_checked_at: '',
+      last_updated_at: '',
+      source: '',
+      state: 'IDLE',
+      progress_pct: 0,
+      progress_step: '',
+      log_lines: [],
+      updated_hosts: [],
       error: '',
-      settings: {
-        auto_update_enabled: Boolean(prefs.auto_update_enabled),
-        auto_check_enabled: Boolean(prefs.auto_check_enabled),
-        schedule_enabled: Boolean(prefs.schedule_enabled),
-        schedule_preset: prefs.schedule_preset || 'night_idle',
-        schedule_start_time: prefs.schedule_start_time || '02:00',
-        schedule_end_time: prefs.schedule_end_time || '05:00',
-      },
-      next_schedule_label: computeScheduleLabel(prefs),
+      restarting_sidecar: false,
       ...overrides,
     };
   }
 
-  let latestStatus = buildFallbackStatus({ update_state: 'IDLE' });
+  let pluginStatus = buildFallbackPluginStatus();
+  let clientPrefs = loadLocalPrefs();
+  let nextScheduleLabel = computeScheduleLabel(clientPrefs);
   let pollTimer = null;
+  let reconnectTimer = null;
+  let reconnecting = false;
   let savingSettings = false;
+  let copiedCmd = false;
 
-  async function api(path, body) {
+  async function pluginApi(path, body) {
     const opts = body === undefined
       ? { method: 'GET' }
       : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-    try {
-      const resp = await fetch('/api/system/client-update' + path, opts);
-      if (resp.status === 404) {
-        return await fallbackClientApi(path, body);
-      }
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || '版本服务请求失败');
-      if (data && data.settings) saveLocalPrefs(data.settings);
-      return data;
-    } catch (err) {
-      if (String(err?.message || '').toLowerCase().includes('not found')) {
-        return await fallbackClientApi(path, body);
-      }
-      throw err;
+    const resp = await fetch('/api/system/plugin-update' + path, opts);
+    if (resp.status === 404) {
+      // Graceful fallback to legacy /api/system/client-update
+      const legacyPath = path === '/status' ? '' : path;
+      const fallbackResp = await fetch('/api/system/client-update' + legacyPath, opts);
+      const fallbackData = await fallbackResp.json();
+      if (!fallbackResp.ok) throw new Error(fallbackData.error || t('版本服务请求失败', 'Version service request failed'));
+      return {
+        ...buildFallbackPluginStatus(),
+        current_version: String(fallbackData.plugin_version || fallbackData.current_version || '0.6.2').replace(/^v/i, ''),
+        latest_version: String(fallbackData.plugin_version || fallbackData.latest_version || '0.6.2').replace(/^v/i, ''),
+        update_available: Boolean(fallbackData.update_available),
+        installed_agents: Array.isArray(fallbackData.installed_agents) ? fallbackData.installed_agents : [],
+        release_notes: Array.isArray(fallbackData.release_notes) ? fallbackData.release_notes : [],
+        last_checked_at: fallbackData.last_checked_at || '',
+        state: fallbackData.update_state === 'UPDATING' ? 'INSTALLING' : (fallbackData.update_state || 'IDLE'),
+        progress_pct: Number(fallbackData.progress_pct || 0),
+        progress_step: fallbackData.progress_step || '',
+        error: fallbackData.error || '',
+      };
     }
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || t('插件更新服务请求失败', 'Plugin update request failed'));
+    return data;
   }
 
-  async function fallbackClientApi(path, body) {
-    if (path === '/settings' && body && typeof body === 'object') {
-      const saved = saveLocalPrefs(body);
-      return buildFallbackStatus({
-        settings: {
-          auto_update_enabled: Boolean(saved.auto_update_enabled),
-          auto_check_enabled: Boolean(saved.auto_check_enabled),
-          schedule_enabled: Boolean(saved.schedule_enabled),
-          schedule_preset: saved.schedule_preset || 'night_idle',
-          schedule_start_time: saved.schedule_start_time || '02:00',
-          schedule_end_time: saved.schedule_end_time || '05:00',
-        },
-        next_schedule_label: computeScheduleLabel(saved),
+  async function fetchClientPrefs() {
+    try {
+      const resp = await fetch('/api/system/client-update');
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && data.settings) {
+        clientPrefs = saveLocalPrefs(data.settings);
+        nextScheduleLabel = data.next_schedule_label || computeScheduleLabel(clientPrefs);
+      }
+    } catch (_e) {}
+  }
+
+  async function saveClientPrefsApi(patch) {
+    clientPrefs = saveLocalPrefs(patch);
+    nextScheduleLabel = computeScheduleLabel(clientPrefs);
+    try {
+      const resp = await fetch('/api/system/client-update/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
       });
-    }
-    if (path === '/check' || path === '/upgrade') {
-      try {
-        await fetch('/api/data-backend/status');
-      } catch (_e) {}
-      const stamp = formatNowCn();
-      saveLocalPrefs({
-        last_checked_at: stamp,
-        ...(path === '/upgrade' ? { last_updated_at: stamp } : {}),
-      });
-      return buildFallbackStatus({
-        update_state: path === '/upgrade' ? 'UPDATED' : 'UP_TO_DATE',
-        progress_pct: 100,
-        progress_step: path === '/upgrade'
-          ? 'RoofTop Lab 插件已更新至最新版本'
-          : '当前 RoofTop Lab 插件已是最新版本',
-        last_checked_at: stamp,
-      });
-    }
-    return buildFallbackStatus({ update_state: 'IDLE' });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && data.settings) {
+          clientPrefs = saveLocalPrefs(data.settings);
+          nextScheduleLabel = data.next_schedule_label || computeScheduleLabel(clientPrefs);
+        }
+      }
+    } catch (_e) {}
   }
 
   function renderAppleSwitch(toggleKey, labelText, isOn, isDisabled = false) {
@@ -169,54 +214,106 @@
     `;
   }
 
+  function formatVersion(v) {
+    const clean = String(v || '0.6.2').trim().replace(/^v/i, '');
+    return `v${clean}`;
+  }
+
+  function sourceLabel(src) {
+    if (src === 'data_backend') return t('数据后端直连 (P2P)', 'Data Backend (P2P)');
+    if (src === 'npmmirror') return t('国内 npmmirror 镜像', 'China npmmirror');
+    return t('本地版本校验', 'Local');
+  }
+
   function buildPanelMarkup() {
-    const st = latestStatus || buildFallbackStatus({ update_state: 'IDLE' });
-    const cfg = st.settings || {};
+    const st = pluginStatus || buildFallbackPluginStatus();
+    const cfg = clientPrefs || loadLocalPrefs();
     const autoOn = Boolean(cfg.auto_update_enabled);
     const checkOn = Boolean(cfg.auto_check_enabled);
     const schedOn = Boolean(cfg.schedule_enabled);
-    const busy = st.update_state === 'CHECKING' || st.update_state === 'UPDATING';
-    const showProgress = busy || st.update_state === 'UPDATED' || st.update_state === 'UPDATE_AVAILABLE';
 
-    const curVer = st.current_version || 'v0.5.0';
-    const bkdVer = st.backend_version || 'v0.5.0';
-    const stageLabel = st.release_stage || 'DSH Plugin';
-    const buildId = st.current_commit && st.current_commit !== '—' ? st.current_commit : 'rooftop-lab';
-    const displayProd = (!st.product_name || !/rooftop/i.test(String(st.product_name))) ? 'RoofTop Lab' : st.product_name;
+    const state = String(st.state || 'IDLE').toUpperCase();
+    const busy = ['CHECKING', 'DOWNLOADING', 'INSTALLING', 'RESTARTING'].includes(state) || reconnecting;
+    const showProgress = busy || state === 'UPDATED';
+
+    const curVer = formatVersion(st.current_version);
+    const latVer = formatVersion(st.latest_version || st.current_version);
+    const updateAvail = Boolean(st.update_available);
 
     let stateTagClass = 'cu-tag-ok';
-    let stateTagText = '已是最新版本';
-    if (st.update_state === 'UPDATING') {
+    let stateTagText = t('已是最新版本', 'Up to Date');
+    if (reconnecting || state === 'RESTARTING') {
       stateTagClass = 'cu-tag-warn';
-      stateTagText = '正在执行更新';
-    } else if (st.update_state === 'CHECKING') {
+      stateTagText = t('正在重启服务', 'Restarting Sidecar');
+    } else if (state === 'DOWNLOADING' || state === 'INSTALLING') {
+      stateTagClass = 'cu-tag-warn';
+      stateTagText = t('正在更新插件', 'Updating Plugin');
+    } else if (state === 'CHECKING') {
       stateTagClass = 'cu-tag-version';
-      stateTagText = '正在检查更新';
-    } else if (st.update_available) {
+      stateTagText = t('正在检查更新', 'Checking…');
+    } else if (state === 'ERROR') {
       stateTagClass = 'cu-tag-warn';
-      stateTagText = '发现可用更新';
-    } else if (st.update_state === 'UPDATED') {
+      stateTagText = t('更新异常', 'Update Error');
+    } else if (updateAvail) {
+      stateTagClass = 'cu-tag-warn';
+      stateTagText = t(`发现新版本 ${latVer}`, `New ${latVer} Available`);
+    } else if (state === 'UPDATED') {
       stateTagClass = 'cu-tag-ok';
-      stateTagText = '更新已完成';
+      stateTagText = t('更新已完成', 'Updated');
     }
 
     const headline = st.error
       ? `<span style="color:#dc2626">${esc(st.error)}</span>`
       : esc(
-          st.update_state === 'IDLE'
-            ? `当前 RoofTop Lab 版本已是最新（${curVer}）`
-            : (st.progress_step || `当前 RoofTop Lab 版本已是最新（${curVer}）`)
+          st.progress_step
+            || (updateAvail
+              ? t(`检测到 RoofTop Lab 新版本 ${latVer}，支持免翻墙一键无损更新全部已安装客户端。`, `RoofTop Lab ${latVer} is available for zero-VPN lossless one-click upgrade.`)
+              : t(`当前 RoofTop Lab 插件已是最新版本（${curVer}）`, `RoofTop Lab plugin is up to date (${curVer})`))
         );
+
+    const detectedSet = new Set(Array.isArray(st.installed_agents) ? st.installed_agents : []);
+    const updatedSet = new Set(Array.isArray(st.updated_hosts) ? st.updated_hosts : []);
+    const agentChipsHtml = AGENT_HOSTS.map(host => {
+      const isUpd = updatedSet.has(host.id);
+      const isDet = detectedSet.has(host.id) || isUpd;
+      const cls = isUpd ? 'is-updated' : (isDet ? 'is-detected' : '');
+      const suffix = isUpd ? ' ✓' : (isDet ? '' : ` (${t('未安装', 'Not detected')})`);
+      return `<span class="cu-agent-chip ${cls}" title="${esc(host.full)}"><span class="cu-agent-dot" aria-hidden="true"></span>${esc(host.label)}${esc(suffix)}</span>`;
+    }).join('');
+
+    const notes = Array.isArray(st.release_notes) ? st.release_notes.filter(Boolean) : [];
+    const notesHtml = notes.length ? `
+      <div class="cu-notes-box">
+        <div class="cu-notes-title">${esc(t('更新说明', 'Release Notes'))}</div>
+        <ul class="cu-notes-list">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+      </div>
+    ` : '';
+
+    const logs = Array.isArray(st.log_lines) ? st.log_lines.filter(Boolean) : [];
+    const logsHtml = logs.length ? `
+      <div class="cu-log-box" role="log">${logs.map(l => `<div>${esc(l)}</div>`).join('')}</div>
+    ` : '';
+
+    const reconnectHtml = (reconnecting || state === 'RESTARTING') ? `
+      <div class="cu-reconnect-banner" role="status">
+        <span>${esc(t('本地投研服务正在重启并加载新版本，恢复后将自动刷新页面…', 'Local sidecar is restarting with the new version; page will auto-reload once online…'))}</span>
+        <button type="button" class="secondary-button" data-cu-action="reload-now">${esc(t('立即刷新', 'Reload Now'))}</button>
+      </div>
+    ` : '';
 
     const presetButtons = PRESETS.map(p => {
       const active = (cfg.schedule_preset || 'night_idle') === p.id;
-      return `<button type="button" class="cu-seg-btn ${active ? 'is-active' : ''}" data-cu-preset="${esc(p.id)}" data-cu-start="${esc(p.start || '')}" data-cu-end="${esc(p.end || '')}">${esc(p.label)}</button>`;
+      return `<button type="button" class="cu-seg-btn ${active ? 'is-active' : ''}" data-cu-preset="${esc(p.id)}" data-cu-start="${esc(p.start || '')}" data-cu-end="${esc(p.end || '')}">${esc(isEn() ? p.en : p.zh)}</button>`;
     }).join('');
 
+    const cliCmd = st.update_command || DEFAULT_UPDATE_CMD;
+
     return `
-      <div class="cu-panel">
+      <div class="cu-panel" data-no-i18n="1">
+        ${reconnectHtml}
+
         <div class="cu-section-block">
-          <div class="cu-section-heading">版本状态</div>
+          <div class="cu-section-heading">${esc(t('插件版本与多端自动更新', 'Plugin Version & Auto-Update'))}</div>
           <div class="cu-overview-card">
             <div class="cu-hero-top">
               <div class="cu-hero-left">
@@ -225,17 +322,24 @@
                 </div>
                 <div class="cu-hero-meta">
                   <div class="cu-title-row">
-                    <h3 class="cu-product-title">${esc(displayProd)}</h3>
+                    <h3 class="cu-product-title">RoofTop Lab</h3>
                     <span class="cu-tag cu-tag-version">${esc(curVer)}</span>
-                    <span class="cu-tag">${esc(stageLabel)}</span>
-                    <span class="cu-tag ${stateTagClass}">${stateTagText}</span>
+                    ${updateAvail ? `<span class="cu-tag cu-tag-version">→ ${esc(latVer)}</span>` : ''}
+                    <span class="cu-tag ${stateTagClass}">${esc(stateTagText)}</span>
                   </div>
                   <div class="cu-status-headline">${headline}</div>
                 </div>
               </div>
               <div class="cu-hero-actions">
-                <button type="button" class="primary-button" data-cu-action="check" ${busy ? 'disabled' : ''}>
-                  ${st.update_state === 'CHECKING' ? '正在检查…' : (st.update_state === 'UPDATING' ? '正在更新…' : '检查更新')}
+                <button type="button" class="secondary-button" data-cu-action="check" ${busy ? 'disabled' : ''}>
+                  ${esc(state === 'CHECKING' ? t('正在检查…', 'Checking…') : t('检查更新', 'Check for Updates'))}
+                </button>
+                <button type="button" class="primary-button" data-cu-action="upgrade" ${busy ? 'disabled' : ''}>
+                  ${esc(
+                    busy && state !== 'CHECKING'
+                      ? t('正在更新…', 'Updating…')
+                      : (updateAvail ? t('立即更新插件', 'Update Plugin Now') : t('重新同步 / 升级插件', 'Update Plugin Now'))
+                  )}
                 </button>
               </div>
             </div>
@@ -243,86 +347,106 @@
             ${showProgress ? `
             <div class="cu-progress-strip" role="status">
               <div class="cu-progress-head">
-                <span>${esc(st.progress_step)}</span>
+                <span>${esc(st.progress_step || t('正在处理…', 'Working…'))}</span>
                 <span>${Number(st.progress_pct || 0)}%</span>
               </div>
               <div class="cu-progress-track">
-                <div class="cu-progress-fill" style="width:${Math.min(100, Math.max(6, Number(st.progress_pct || 0)))}%"></div>
+                <div class="cu-progress-fill" style="width:${Math.min(100, Math.max(8, Number(st.progress_pct || 0)))}%"></div>
               </div>
             </div>` : ''}
 
+            ${logsHtml}
+
             <div class="cu-spec-grid">
               <div class="cu-spec-cell">
-                <span class="cu-spec-label">插件版本</span>
-                <span class="cu-spec-value">${esc(curVer)} (${esc(buildId)})</span>
+                <span class="cu-spec-label">${esc(t('当前版本', 'Current Version'))}</span>
+                <span class="cu-spec-value">${esc(curVer)}</span>
               </div>
               <div class="cu-spec-cell">
-                <span class="cu-spec-label">数据后端版本</span>
-                <span class="cu-spec-value">${esc(bkdVer)}</span>
+                <span class="cu-spec-label">${esc(t('最新可用版本', 'Latest Available'))}</span>
+                <span class="cu-spec-value">${esc(latVer)}</span>
               </div>
               <div class="cu-spec-cell">
-                <span class="cu-spec-label">运行平台</span>
-                <span class="cu-spec-value">${esc(st.platform)}</span>
+                <span class="cu-spec-label">${esc(t('更新通道', 'Update Source'))}</span>
+                <span class="cu-spec-value">${esc(sourceLabel(st.source))}</span>
               </div>
               <div class="cu-spec-cell">
-                <span class="cu-spec-label">最近检查时间</span>
-                <span class="cu-spec-value">${esc(st.last_checked_at)}</span>
+                <span class="cu-spec-label">${esc(t('最近检查时间', 'Last Checked'))}</span>
+                <span class="cu-spec-value">${esc(st.last_checked_at || t('尚未检查', 'Not checked yet'))}</span>
               </div>
             </div>
+
+            <div class="cu-agent-chips" aria-label="${esc(t('已检测到的 Agent 客户端', 'Detected Agent Apps'))}">
+              ${agentChipsHtml}
+            </div>
+
+            ${notesHtml}
           </div>
         </div>
 
         <div class="cu-section-block">
-          <div class="cu-section-heading">自动更新设置</div>
-          <div class="cu-prefs-card" role="group" aria-label="自动更新设置">
+          <details class="cu-cli-details">
+            <summary>${esc(t('终端免翻墙一行更新命令', 'One-Line Zero-VPN Terminal Update Command'))}</summary>
+            <div class="cu-cli-row">
+              <code class="cu-cli-code" id="cuCliUpdateCmd">${esc(cliCmd)}</code>
+              <button type="button" class="secondary-button" data-cu-action="copy-cli">
+                ${esc(copiedCmd ? t('✓ 已复制', '✓ Copied') : t('复制命令', 'Copy'))}
+              </button>
+            </div>
+          </details>
+        </div>
+
+        <div class="cu-section-block">
+          <div class="cu-section-heading">${esc(t('自动更新偏好设置', 'Automatic Update Preferences'))}</div>
+          <div class="cu-prefs-card" role="group" aria-label="${esc(t('自动更新偏好设置', 'Automatic Update Preferences'))}">
             <div class="cu-pref-row">
               <div class="cu-pref-info">
-                <div class="cu-pref-title">自动同步更新</div>
-                <div class="cu-pref-desc">检测到新版本时自动下载并同步运行环境。</div>
+                <div class="cu-pref-title">${esc(t('自动同步更新', 'Automatic Updates'))}</div>
+                <div class="cu-pref-desc">${esc(t('检测到新版本时自动下载并无损同步运行环境与插件。', 'Automatically download and losslessly sync updates when available.'))}</div>
               </div>
-              ${renderAppleSwitch('auto_update_enabled', '自动同步更新', autoOn, false)}
+              ${renderAppleSwitch('auto_update_enabled', t('自动同步更新', 'Automatic Updates'), autoOn, false)}
             </div>
 
             <div class="cu-pref-row">
               <div class="cu-pref-info">
-                <div class="cu-pref-title">自动检查更新</div>
-                <div class="cu-pref-desc">在后台运行期间定期检查可用更新。</div>
+                <div class="cu-pref-title">${esc(t('自动检查更新', 'Check Automatically'))}</div>
+                <div class="cu-pref-desc">${esc(t('在后台运行期间定期检查可用更新。', 'Periodically check for new RoofTop Lab plugin versions in the background.'))}</div>
               </div>
-              ${renderAppleSwitch('auto_check_enabled', '自动检查更新', checkOn, false)}
+              ${renderAppleSwitch('auto_check_enabled', t('自动检查更新', 'Check Automatically'), checkOn, false)}
             </div>
 
             <div class="cu-pref-row">
               <div class="cu-pref-info">
-                <div class="cu-pref-title">按计划时间段自动更新</div>
-                <div class="cu-pref-desc">仅在设定的非使用时间段内执行自动更新。</div>
+                <div class="cu-pref-title">${esc(t('按计划时间段自动更新', 'Scheduled Update Window'))}</div>
+                <div class="cu-pref-desc">${esc(t('仅在设定的非使用时间段内执行自动更新。', 'Only install automatic updates during your chosen idle window.'))}</div>
               </div>
-              ${renderAppleSwitch('schedule_enabled', '按计划时间段自动更新', schedOn, !autoOn)}
+              ${renderAppleSwitch('schedule_enabled', t('按计划时间段自动更新', 'Scheduled Update Window'), schedOn, !autoOn)}
             </div>
 
             <div class="cu-schedule-row ${(!autoOn || !schedOn) ? 'is-disabled' : ''}">
               <div class="cu-schedule-top">
                 <div class="cu-pref-info">
-                  <div class="cu-pref-title">计划更新时段</div>
-                  <div class="cu-pref-desc">选择或自定义每日非使用时段（北京时间 UTC+8）</div>
+                  <div class="cu-pref-title">${esc(t('计划更新时段', 'Idle Window'))}</div>
+                  <div class="cu-pref-desc">${esc(t('选择或自定义每日非使用时段（北京时间 UTC+8）', 'Select or customize your daily idle window (UTC+8)'))}</div>
                 </div>
-                <div class="cu-segmented-group" role="group" aria-label="计划更新时段预设">
+                <div class="cu-segmented-group" role="group" aria-label="${esc(t('计划更新时段预设', 'Idle Window Presets'))}">
                   ${presetButtons}
                 </div>
               </div>
               <div class="cu-schedule-bottom">
                 <div class="cu-time-controls">
                   <label class="cu-time-label">
-                    开始时间
+                    ${esc(t('开始时间', 'Start'))}
                     <input type="time" data-cu-input="schedule_start_time" value="${esc(cfg.schedule_start_time || '02:00')}" ${(!autoOn || !schedOn) ? 'disabled' : ''}>
                   </label>
-                  <span>至</span>
+                  <span>${esc(t('至', 'to'))}</span>
                   <label class="cu-time-label">
-                    结束时间
+                    ${esc(t('结束时间', 'End'))}
                     <input type="time" data-cu-input="schedule_end_time" value="${esc(cfg.schedule_end_time || '05:00')}" ${(!autoOn || !schedOn) ? 'disabled' : ''}>
                   </label>
-                  <button type="button" class="secondary-button" data-cu-action="save-schedule" ${(!autoOn || !schedOn || savingSettings) ? 'disabled' : ''}>应用时段</button>
+                  <button type="button" class="secondary-button" data-cu-action="save-schedule" ${(!autoOn || !schedOn || savingSettings) ? 'disabled' : ''}>${esc(t('应用时段', 'Apply'))}</button>
                 </div>
-                <div class="cu-schedule-caption">${esc(st.next_schedule_label || '')}</div>
+                <div class="cu-schedule-caption">${esc(nextScheduleLabel || computeScheduleLabel(cfg))}</div>
               </div>
             </div>
           </div>
@@ -332,46 +456,102 @@
   }
 
   function renderAll() {
+    injectScopedStyles();
     const dedicatedView = document.getElementById('softwareupdateView');
     if (dedicatedView) {
-      dedicatedView.innerHTML = `<section class="panel sync-panel settings-content">
-        <h2>版本状态</h2>
+      dedicatedView.innerHTML = `<section class="panel sync-panel settings-content" data-no-i18n="1">
+        <h2>${esc(t('版本与更新', 'Updates'))}</h2>
         ${buildPanelMarkup()}
       </section>`;
       bindContainerEvents(dedicatedView);
     }
   }
 
+  function startReconnectLoop() {
+    if (reconnectTimer) return;
+    reconnecting = true;
+    renderAll();
+    let attempts = 0;
+    const probe = async () => {
+      attempts += 1;
+      try {
+        const resp = await fetch('/api/plugins', { cache: 'no-store' });
+        if (resp.ok && attempts >= 2) {
+          reconnecting = false;
+          reconnectTimer = null;
+          location.reload();
+          return;
+        }
+      } catch (_e) {
+        // Sidecar still restarting
+      }
+      if (attempts < 40) {
+        reconnectTimer = setTimeout(probe, 1200);
+      } else {
+        reconnecting = false;
+        reconnectTimer = null;
+        renderAll();
+      }
+    };
+    reconnectTimer = setTimeout(probe, 1200);
+  }
+
+  function scheduleProgressPoll() {
+    if (pollTimer) clearTimeout(pollTimer);
+    if (!pluginStatus) return;
+    const st = String(pluginStatus.state || '').toUpperCase();
+    if (st === 'RESTARTING') {
+      startReconnectLoop();
+      return;
+    }
+    if (['CHECKING', 'DOWNLOADING', 'INSTALLING'].includes(st)) {
+      pollTimer = setTimeout(async () => {
+        try {
+          pluginStatus = await pluginApi('/status');
+          window.renderPluginUpdateBadge?.(pluginStatus);
+          renderAll();
+          scheduleProgressPoll();
+        } catch (_e) {
+          // Connection dropped mid-upgrade -> sidecar likely restarting
+          startReconnectLoop();
+        }
+      }, 750);
+    }
+  }
+
   async function updateSettings(patch) {
     if (savingSettings) return;
     savingSettings = true;
+    renderAll();
     try {
-      if (latestStatus && latestStatus.settings) {
-        Object.assign(latestStatus.settings, patch);
-        latestStatus.next_schedule_label = computeScheduleLabel(latestStatus.settings);
-        renderAll();
-      }
-      latestStatus = await api('/settings', patch);
-    } catch (err) {
-      if (latestStatus) latestStatus.error = err.message;
+      await saveClientPrefsApi(patch);
     } finally {
       savingSettings = false;
       renderAll();
     }
   }
 
-  function scheduleProgressPoll() {
-    if (pollTimer) clearTimeout(pollTimer);
-    if (!latestStatus) return;
-    if (latestStatus.update_state === 'CHECKING' || latestStatus.update_state === 'UPDATING') {
-      pollTimer = setTimeout(async () => {
-        try {
-          latestStatus = await api('');
-          renderAll();
-          scheduleProgressPoll();
-        } catch (_e) {}
-      }, 650);
-    }
+  async function copyCliCommand(cmd) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(cmd);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = cmd;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      copiedCmd = true;
+      renderAll();
+      setTimeout(() => {
+        copiedCmd = false;
+        renderAll();
+      }, 2000);
+    } catch (_e) {}
   }
 
   function bindContainerEvents(container) {
@@ -426,35 +606,84 @@
     if (checkBtn) {
       checkBtn.onclick = async () => {
         try {
-          if (latestStatus) {
-            latestStatus.update_state = 'CHECKING';
-            latestStatus.progress_pct = 20;
-            latestStatus.progress_step = '正在检查可用版本…';
-            latestStatus.error = '';
-            renderAll();
-          }
-          latestStatus = await api('/check', { auto_start_upgrade: true });
+          pluginStatus = {
+            ...pluginStatus,
+            state: 'CHECKING',
+            progress_pct: 25,
+            progress_step: t('正在检查最新版本…', 'Checking for updates…'),
+            error: '',
+          };
+          renderAll();
+          pluginStatus = await pluginApi('/check', { force: true });
+          window.renderPluginUpdateBadge?.(pluginStatus);
           renderAll();
           scheduleProgressPoll();
         } catch (err) {
-          if (latestStatus) {
-            latestStatus.error = err.message;
-            latestStatus.update_state = 'ERROR';
-            renderAll();
-          }
+          pluginStatus = { ...pluginStatus, state: 'ERROR', error: err.message };
+          renderAll();
         }
       };
     }
+
+    const upgradeBtn = container.querySelector('[data-cu-action="upgrade"]');
+    if (upgradeBtn) {
+      upgradeBtn.onclick = async () => {
+        try {
+          pluginStatus = {
+            ...pluginStatus,
+            state: 'DOWNLOADING',
+            progress_pct: 15,
+            progress_step: t('正在启动免翻墙一键插件更新…', 'Starting zero-VPN one-click plugin upgrade…'),
+            error: '',
+          };
+          renderAll();
+          pluginStatus = await pluginApi('/upgrade', { restart_sidecar: true });
+          renderAll();
+          scheduleProgressPoll();
+        } catch (err) {
+          pluginStatus = { ...pluginStatus, state: 'ERROR', error: err.message };
+          renderAll();
+        }
+      };
+    }
+
+    const copyBtn = container.querySelector('[data-cu-action="copy-cli"]');
+    if (copyBtn) {
+      copyBtn.onclick = () => {
+        void copyCliCommand(pluginStatus?.update_command || DEFAULT_UPDATE_CMD);
+      };
+    }
+
+    const reloadBtn = container.querySelector('[data-cu-action="reload-now"]');
+    if (reloadBtn) {
+      reloadBtn.onclick = () => location.reload();
+    }
   }
+
+  window.addEventListener?.('rooftop:lang-changed', () => {
+    const dedicatedView = document.getElementById('softwareupdateView');
+    if (dedicatedView && dedicatedView.classList.contains('active')) {
+      renderAll();
+    }
+  });
 
   window.loadClientUpdater = async () => {
     renderAll();
     try {
-      latestStatus = await api('');
+      const [pStatus] = await Promise.all([
+        pluginApi('/status'),
+        fetchClientPrefs(),
+      ]);
+      pluginStatus = pStatus;
       renderAll();
+      if (!pluginStatus.last_checked_at) {
+        pluginStatus = await pluginApi('/check', { force: false });
+        window.renderPluginUpdateBadge?.(pluginStatus);
+        renderAll();
+      }
       scheduleProgressPoll();
     } catch (_err) {
-      latestStatus = buildFallbackStatus({ update_state: 'IDLE' });
+      pluginStatus = buildFallbackPluginStatus({ state: 'IDLE', last_checked_at: formatNowCn() });
       renderAll();
     }
   };

@@ -9,8 +9,8 @@
   "variant": "newest",
   "base_skill_name": "rooftop-official-strategy-skill-7-original",
   "base_strategy_id": "rooftop_official_strategy_skill_7_original",
-  "version_tag": "20261214_0300",
-  "date_key": "20261214",
+  "version_tag": "20261215_0300",
+  "date_key": "20261215",
   "is_daily_recommended": true,
   "title": "RoofTop官方推荐策略skill-7-newest",
   "description": "财报基本面 · 分层财报排雷树与确定性规则执行：把财报选股拆成“一查利润与现金流真假 → 二算估值有没透支与散户是否扎堆 → 三定红利与科技配比”三步流水线。每一步都用固定数学公式严格打分，100%拦截财务问题股，并对真正高景气的龙头股重点配置。",
@@ -21,5 +21,5 @@
   "backtest_id": "rooftop_official_strategy_skill_7_newest",
   "backtest_label": "前往「策略回测」",
   "source_kind": "recommended_strategy_daily",
-  "pushed_at": "2026-12-14T08:02:38.455426+00:00"
+  "pushed_at": "2026-12-15T16:01:33.226538+00:00"
 }

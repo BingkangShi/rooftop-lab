@@ -5,14 +5,18 @@
 
 ---
 
-## 1. 职责边界与本机隐私保护
+## 1. 职责边界、账号云端同步与本机隐私保护
 
 1. **宿主 Coding Agent 原生大模型驱动**：
-   - RoofTop Lab 所有对话问答、投研推理与因子/策略编写均直接复用宿主 Coding Agent 自身配置的大模型，插件不接管也不替换宿主对话模型。
+   - RoofTop Lab 全面适配 **DSH / Google Antigravity / OpenAI Codex App / 腾讯 WorkBuddy / Hermes Agent**（Windows 与 macOS），所有对话问答、投研推理与因子/策略编写均直接复用宿主自身配置的大模型。
 2. **RoofTop 云端行情与投研数据服务**：
-   - 插件通过内置安全连接通道按需访问 **RoofTop 云端行情与投研数据服务**（标准化行情与财务数据库、官方推荐因子与策略目录、回测验证服务、因果事件图谱、财经资料库及双向盯盘通知服务）。
-3. **100% 本机私有资产隔离**：
-   - 用户的个人手工持仓、运行中盯盘账本、本地用户域 Skill（`skills/user/<slug>-user/`）以及系统级加密的通知凭据均 100% 保存在用户本机，永不上传至云端。
+   - 插件通过内置安全通道按需访问 **RoofTop 云端行情与投研数据服务**（标准化行情与财务数据库、官方推荐因子与策略目录、回测验证服务、因果事件图谱、财经资料库及双向盯盘通知服务）。
+3. **随账号跨设备 / 跨 5 款 Agent App 自动云端同步（3 类）**：
+   - 正在盯盘的策略配置与调仓日志；
+   - 从官方市场收藏的策略与因子（`origin == market_collected`）；
+   - 用户自建的事件预测图谱与预测曲线微调。
+4. **100% 仅存本机，绝不上传（4 类）**：
+   - 用户自创策略（用户域策略）、用户自创因子（用户域因子）、手动录入的账户持仓明细、本地加密存储的邮箱 SMTP 授权码（Windows DPAPI / macOS Keychain）。
    - 严禁执行任何自动代客实盘交易委托。
 
 ---
@@ -37,7 +41,7 @@
 
 ## 3. 核心业务本地 CLI 调用速查
 
-宿主 Coding Agent 统一通过 MCP 工具（`rooftop_quant_lab`、`rooftop_event_forecast`、`rooftop_finance_library`）或以下本地 CLI 子命令完成全部投研操作：
+宿主 Coding Agent 统一通过四大 MCP 工具（`rooftop_quant_lab`、`rooftop_event_forecast`、`rooftop_finance_library`、`rooftop_open_panel`）或以下本地 CLI 子命令完成全部投研操作：
 
 ### 3.1 总览行情与 K 线动态筹码看板（`quant` / `kline-board`）
 ```powershell

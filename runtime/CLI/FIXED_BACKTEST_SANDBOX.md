@@ -3,7 +3,7 @@
 - **返回总目录**：[RoofTop Lab 插件总目录手册 (CLI/README.md)](./README.md)
 - **配套 `infra` 域 Skill**：[`rooftop-backtest-infra`](../skills/infra/rooftop-backtest-infra/SKILL.md) · [`rooftop-data-skill-tester-infra`](../skills/infra/rooftop-data-skill-tester-infra/SKILL.md)
 - **相关三域 Skill 手册**：[三域 Skill 架构、开发与可视化总手册 (CLI/SKILLS.md)](./SKILLS.md)
-- **对应可视化面板**：顶栏 **`因子&策略市场`**（`rooftop_open_panel(panel="market")`）与 **`回测`**（`rooftop_open_panel(panel="strategy")`）
+- **对应可视化面板**：顶栏 **`因子&策略市场`**（`rooftop_open_panel(view="market")`，自动规范化至 `strategyrefs`）与 **`回测`**（`rooftop_open_panel(view="strategy")`）
 
 ---
 

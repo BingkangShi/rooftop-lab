@@ -1,6 +1,6 @@
 {
   "name": "rooftop-lab",
-  "version": "0.6.0",
+  "version": "0.6.2",
   "description": "RoofTop Lab quantitative factor & strategy backtesting, causal event graph forecasting, financial evidence library, and heterogeneous Skill SVG visualization for Codex.",
   "author": {
     "name": "RoofTop Lab Team",
@@ -19,6 +19,7 @@
     "skill-visualizer"
   ],
   "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "RoofTop Lab",
     "shortDescription": "量化回测、事件预测与财经资料库",

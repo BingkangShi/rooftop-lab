@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 
 const SERVER_NAME = 'rooftop-lab'
-const SERVER_VERSION = '0.6.0'
+const DEFAULT_SERVER_VERSION = '0.6.2'
 const APP_URI = 'ui://rooftop-lab/panel.html'
 const DEFAULT_PORT = 18765
 
@@ -40,6 +40,30 @@ function isFile(candidate) {
     return false
   }
 }
+
+function readServerVersion() {
+  const candidates = [
+    resolve(__dirname, '..', 'package.json'),
+    resolve(__dirname, '..', 'dsh-plugin', 'package.json'),
+    resolve(__dirname, '..', 'version.json'),
+    resolve(homedir(), '.rooftop-lab', 'runtime', 'version.json'),
+  ]
+  for (const candidate of candidates) {
+    try {
+      if (isFile(candidate)) {
+        const parsed = JSON.parse(readFileSync(candidate, 'utf8').replace(/^\uFEFF/, ''))
+        if (parsed && typeof parsed.version === 'string' && parsed.version.trim()) {
+          return parsed.version.trim()
+        }
+      }
+    } catch {
+      // Try next version source
+    }
+  }
+  return DEFAULT_SERVER_VERSION
+}
+
+const SERVER_VERSION = readServerVersion()
 
 function parseCliFlags(argv = process.argv.slice(2)) {
   let repoRootFlag = ''
@@ -724,6 +748,8 @@ export const QUANT_LAB_OPERATIONS = [
   'portfolio_list',
   'portfolio_upsert',
   'portfolio_delete',
+  'plugin_update_check',
+  'plugin_update_apply',
 ]
 
 export const EVENT_FORECAST_OPERATIONS = [
@@ -764,7 +790,7 @@ const TOOLS = [
   {
     name: 'rooftop_quant_lab',
     description:
-      '因子、策略挖掘与回测（含行情K线、因子&策略市场收藏、用户域/基础域 Skill 查看与编辑及异构 Skill SVG 拓扑结构自动渲染、回测沙箱、实盘交易时段盯盘与持仓管理）。Quantitative factor & strategy mining, market quotes/K-lines, Factor & Strategy Market collection, skill inspection/authoring (with automatic heterogeneous SVG DAG visualization), sandbox backtesting, and live watch / portfolio management.',
+      '因子、策略挖掘与回测（含行情K线、因子&策略市场收藏、用户域/基础域 Skill 查看与编辑及异构 Skill SVG 拓扑结构自动渲染、回测沙箱、实盘交易时段盯盘、持仓管理与免翻墙插件版本检查/一键自动更新）。Quantitative factor & strategy mining, market quotes/K-lines, Factor & Strategy Market collection, skill inspection/authoring (with automatic heterogeneous SVG DAG visualization), sandbox backtesting, live watch / portfolio management, and zero-VPN plugin update check/apply.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -896,6 +922,18 @@ const TOOLS = [
           type: 'object',
           additionalProperties: true,
           description: 'Structured backtest configuration object for backtest_preflight / backtest_run.',
+        },
+        force: {
+          type: 'boolean',
+          description: 'Force fresh plugin update check bypassing cache (for plugin_update_check).',
+        },
+        restart_sidecar: {
+          type: 'boolean',
+          description: 'Gracefully restart local sidecar after applying plugin update (for plugin_update_apply, default: true).',
+        },
+        only_hosts: {
+          type: 'string',
+          description: 'Optional comma-separated Agent App IDs to update (e.g. dsh,antigravity,codex,workbuddy,hermes) for plugin_update_apply.',
         },
         params: {
           type: 'object',

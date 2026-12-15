@@ -783,7 +783,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/system/client-update":
             from . import client_updater
-            self._json(client_updater.get_status())
+            st = client_updater.get_status()
+            if os.environ.get("ROOFTOP_ENDPOINT_KIND") == "agent_plugin":
+                st["plugin_update"] = client_updater.get_plugin_update_status()
+            self._json(st)
+            return
+        if parsed.path == "/api/system/plugin-update/status":
+            from . import client_updater
+            self._json(client_updater.get_plugin_update_status())
             return
         if parsed.path == "/api/ui-preferences":
             self._json({"ok": True, "lang": current_ui_lang()})
@@ -842,6 +849,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(csv_body)
+            return
+        if parsed.path == "/api/account-sync":
+            from . import account_cloud_sync
+            self._json({"ok": True, **account_cloud_sync.status()})
             return
         if parsed.path == "/api/event-forecast/cache":
             from urllib.parse import parse_qs
@@ -971,6 +982,39 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._json({"ok": False, "error": str(exc), "message": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
+        if req_path == "/api/system/graceful-restart":
+            try:
+                _ = read_http_json_dict(self.headers, self.rfile, max_len=64_000)
+            except Exception:
+                pass
+            res = trigger_graceful_restart(delay_seconds=0.4)
+            self._json(res)
+            return
+        if req_path in (
+            "/api/system/plugin-update/check",
+            "/api/system/plugin-update/upgrade",
+        ):
+            try:
+                payload = read_http_json_dict(self.headers, self.rfile, max_len=128_000)
+                if not isinstance(payload, dict):
+                    payload = {}
+                from . import client_updater
+                client_updater.register_graceful_restart_hook(trigger_graceful_restart)
+                if req_path == "/api/system/plugin-update/check":
+                    force = bool(payload.get("force", True))
+                    self._json(client_updater.check_plugin_update(force=force))
+                else:
+                    restart_sidecar = bool(payload.get("restart_sidecar", True))
+                    only_hosts = str(payload.get("only_hosts") or payload.get("only") or "").strip()
+                    self._json(
+                        client_updater.start_plugin_upgrade(
+                            restart_sidecar=restart_sidecar,
+                            only_hosts=only_hosts,
+                        )
+                    )
+            except Exception as exc:
+                self._json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
         if req_path in (
             "/api/system/client-update/check",
             "/api/system/client-update/upgrade",
@@ -981,13 +1025,27 @@ class Handler(BaseHTTPRequestHandler):
                 from . import client_updater
                 if req_path == "/api/system/client-update/check":
                     auto_start = bool(payload.get("auto_start_upgrade", True)) if isinstance(payload, dict) else True
-                    self._json(client_updater.check_for_updates(auto_start_upgrade=auto_start))
+                    res = client_updater.check_for_updates(auto_start_upgrade=auto_start)
+                    if os.environ.get("ROOFTOP_ENDPOINT_KIND") == "agent_plugin":
+                        res["plugin_update"] = client_updater.check_plugin_update(force=True)
+                    self._json(res)
                 elif req_path == "/api/system/client-update/upgrade":
-                    self._json(client_updater.start_upgrade())
+                    res = client_updater.start_upgrade()
+                    if os.environ.get("ROOFTOP_ENDPOINT_KIND") == "agent_plugin":
+                        client_updater.register_graceful_restart_hook(trigger_graceful_restart)
+                        res["plugin_update"] = client_updater.start_plugin_upgrade(restart_sidecar=True)
+                    self._json(res)
                 else:
                     self._json(client_updater.save_settings(payload if isinstance(payload, dict) else {}))
             except Exception as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if req_path == "/api/account-sync":
+            try:
+                from . import account_cloud_sync
+                self._json(account_cloud_sync.sync_account_state(force=True))
+            except Exception as exc:
+                self._json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
         if req_path in ("/api/event-forecast/cache/update", "/api/event-forecast/cache/reset"):
             try:
@@ -1072,6 +1130,7 @@ def _ensure_startup_tunnel() -> None:
 
 
 _DESKTOP_ACTIVATE_HOOK = None
+_ACTIVE_HTTP_SERVER = None
 
 
 def register_desktop_activate_hook(hook):
@@ -1079,7 +1138,41 @@ def register_desktop_activate_hook(hook):
     _DESKTOP_ACTIVATE_HOOK = hook
 
 
+def trigger_graceful_restart(delay_seconds: float = 0.4) -> dict:
+    """Gracefully shut down the local HTTP sidecar so DSH/MCP supervisor respawns with updated code.
+
+    Strictly guarded in unit tests (`ROOFTOP_HTTP_TEST_ISOLATED == "1"` or `"unittest" in sys.modules`)
+    so test runners are never terminated.
+    """
+    import sys as _sys
+
+    is_test_env = os.environ.get("ROOFTOP_HTTP_TEST_ISOLATED") == "1" or "unittest" in _sys.modules
+    if is_test_env:
+        return {"ok": True, "restarting": True, "test_guarded": True}
+
+    srv = _ACTIVE_HTTP_SERVER
+    is_headless_sidecar = (
+        os.environ.get("ROOFTOP_ENDPOINT_KIND") == "agent_plugin"
+        or os.environ.get("ARGUS_DESKTOP_RUNTIME") == "1"
+    )
+
+    def _delayed_shutdown():
+        time.sleep(max(0.05, float(delay_seconds)))
+        if srv is not None:
+            try:
+                srv.shutdown()
+            except Exception:
+                pass
+        if is_headless_sidecar:
+            time.sleep(0.6)
+            os._exit(0)
+
+    threading.Thread(target=_delayed_shutdown, name="rooftop-graceful-restart", daemon=True).start()
+    return {"ok": True, "restarting": True}
+
+
 def run(host=None, port=None):
+    global _ACTIVE_HTTP_SERVER
     if host is None:
         host = os.environ.get("ROOFTOP_LAB_HOST", "").strip() or "127.0.0.1"
     if port is None:
@@ -1093,6 +1186,12 @@ def run(host=None, port=None):
     initialize()
     # Refuse a duplicate listener before creating background workers.
     server = LocalHTTPServer((host, port), Handler)
+    _ACTIVE_HTTP_SERVER = server
+    try:
+        from . import client_updater
+        client_updater.register_graceful_restart_hook(trigger_graceful_restart)
+    except Exception:
+        pass
     threading.Thread(
         target=_ensure_startup_tunnel,
         name="easytier-startup",
@@ -1116,6 +1215,8 @@ def run(host=None, port=None):
     except KeyboardInterrupt:
         pass
     finally:
+        if _ACTIVE_HTTP_SERVER is server:
+            _ACTIVE_HTTP_SERVER = None
         if prev_sigterm is not None:
             try:
                 signal.signal(signal.SIGTERM, prev_sigterm)

@@ -1688,11 +1688,12 @@ function bindNavigation() {
     ['syncsettings', '数据更新与连接', '数据更新与连接 · 轮询频率与数据后端连接状态'],
     ['apiusage', '后端状态与用量', '后端状态与用量 · 数据后端配额与并行内核遥测'],
     ['displaysettings', '外观与涨跌配色', '外观与涨跌配色 · 主题、语言与 K 线红绿涨跌配色'],
+    ['softwareupdate', '版本与更新', '版本与更新 · RoofTop Lab 插件自动更新与多端同步', 'Updates'],
   ];
   const EXTRA_SETTINGS_TITLES = {
-    softwareupdate: '版本状态 · RoofTop Lab 插件运行环境',
+    softwareupdate: '版本与更新 · RoofTop Lab 插件自动更新与多端同步',
   };
-  const PLUGIN_SETTINGS_MAP = new Map(PLUGIN_SETTINGS_TABS.map(([k, lbl, title]) => [k, { label: lbl, title }]));
+  const PLUGIN_SETTINGS_MAP = new Map(PLUGIN_SETTINGS_TABS.map(([k, lbl, title, labelEn]) => [k, { label: lbl, title, labelEn: labelEn || '' }]));
   const PLUGIN_SETTINGS_ONLY_ROUTES = new Set([
     ...PLUGIN_SETTINGS_TABS.map(([k]) => k).filter(k => k !== 'portfolio'),
     'softwareupdate',
@@ -1709,8 +1710,9 @@ function bindNavigation() {
     if (psHeader) psHeader.hidden = !isPluginSettingsMode;
     if (psBackBtn) psBackBtn.hidden = !isPluginSettingsMode || (bootedInPluginSettings && window.parent !== window);
     if (isPluginSettingsMode && psNav) {
-      psNav.innerHTML = PLUGIN_SETTINGS_TABS.map(([key, label]) => (
-        `<button type="button" role="tab" class="ps-nav-pill ${key === activeRoute ? 'active' : ''}" data-ps-route="${safe(key)}" aria-selected="${key === activeRoute ? 'true' : 'false'}">${safe(label)}</button>`
+      const en = Boolean(window.RoofTopI18n?.isEn?.());
+      psNav.innerHTML = PLUGIN_SETTINGS_TABS.map(([key, label, _title, labelEn]) => (
+        `<button type="button" role="tab" class="ps-nav-pill ${key === activeRoute ? 'active' : ''}" data-ps-route="${safe(key)}" aria-selected="${key === activeRoute ? 'true' : 'false'}">${safe((en && labelEn) ? labelEn : label)}</button>`
       )).join('');
       psNav.querySelectorAll('[data-ps-route]').forEach(btn => {
         btn.onclick = () => activateSettings(btn.dataset.psRoute);
@@ -1938,6 +1940,9 @@ function bindNavigation() {
       account: 'userinfo',
       userprofile: 'userinfo',
       membership: 'userinfo',
+      updates: 'softwareupdate',
+      update: 'softwareupdate',
+      'plugin-update': 'softwareupdate',
     };
     const mapped = aliasMap[key] || aliasMap[lower] || key;
     if (['chat', 'assistant', 'agent', 'agentchatworkflows', 'targets', 'research', 'compare'].includes(mapped)) {
@@ -2657,3 +2662,133 @@ function initMaintenanceNoticeSystem() {
   void pollMaintenanceStatus(true);
 }
 initMaintenanceNoticeSystem();
+
+// ============================================================================
+// Subtle Topbar Plugin Update Badge (6-hour localStorage cache, hidden unless update available)
+// ============================================================================
+(() => {
+  const CACHE_KEY = 'rooftop_plugin_update_badge_v1';
+  const CHECK_TTL_MS = 6 * 60 * 60 * 1000;
+  let badgeData = null;
+
+  function isEn() {
+    return Boolean(window.RoofTopI18n?.isEn?.());
+  }
+
+  function ensureBadgeButton() {
+    if (typeof document === 'undefined') return null;
+    let btn = document.getElementById('rtPluginUpdateBadge');
+    if (btn) return btn;
+    const topActions = document.querySelector('.topbar .top-actions');
+    if (!topActions) return null;
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'rtPluginUpdateBadge';
+    btn.hidden = true;
+    btn.setAttribute('data-no-i18n', '1');
+    btn.style.cssText = [
+      'display:inline-flex',
+      'align-items:center',
+      'gap:6px',
+      'padding:4px 10px',
+      'border-radius:999px',
+      'border:1px solid rgba(59,130,246,0.42)',
+      'background:rgba(37,99,235,0.14)',
+      'color:var(--accent, #60a5fa)',
+      'font-size:12px',
+      'font-weight:600',
+      'cursor:pointer',
+      'white-space:nowrap',
+      'line-height:1.35',
+    ].join(';');
+    btn.addEventListener('click', () => {
+      window.openPluginSettings?.('softwareupdate');
+    });
+    const settingsBtn = document.getElementById('openPluginSettingsBtn');
+    if (settingsBtn && settingsBtn.parentNode === topActions) {
+      topActions.insertBefore(btn, settingsBtn);
+    } else {
+      topActions.appendChild(btn);
+    }
+    return btn;
+  }
+
+  function renderUpdateBadge(info) {
+    badgeData = info || null;
+    const btn = ensureBadgeButton();
+    if (!btn) return;
+    if (!info || !info.update_available || !info.latest_version) {
+      btn.hidden = true;
+      btn.style.display = 'none';
+      return;
+    }
+    const ver = String(info.latest_version).replace(/^v/i, '');
+    const en = isEn();
+    btn.textContent = en ? `Update v${ver}` : `发现新版本 v${ver}`;
+    btn.title = en
+      ? `RoofTop Lab v${ver} is available — click to update`
+      : `检测到 RoofTop Lab v${ver} 新版本，点击进入版本与更新一键升级`;
+    btn.hidden = false;
+    btn.style.display = 'inline-flex';
+  }
+
+  function readCachedBadge() {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      if (Date.now() - Number(parsed.checked_at_ms || 0) < CHECK_TTL_MS) {
+        return parsed;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function writeCachedBadge(info) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        checked_at_ms: Date.now(),
+        current_version: info.current_version || '',
+        latest_version: info.latest_version || '',
+        update_available: Boolean(info.update_available),
+      }));
+    } catch (_) {}
+  }
+
+  async function refreshPluginUpdateBadge(force = false) {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    if (!force) {
+      const cached = readCachedBadge();
+      if (cached) {
+        renderUpdateBadge(cached);
+        return;
+      }
+    }
+    try {
+      const resp = await fetch('/api/system/plugin-update/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force: Boolean(force) }),
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && typeof data === 'object') {
+        writeCachedBadge(data);
+        renderUpdateBadge(data);
+      }
+    } catch (_) {}
+  }
+
+  if (typeof window !== 'undefined') {
+    window.refreshPluginUpdateBadge = refreshPluginUpdateBadge;
+    window.renderPluginUpdateBadge = renderUpdateBadge;
+    window.addEventListener?.('rooftop:lang-changed', () => {
+      if (badgeData) renderUpdateBadge(badgeData);
+    });
+    // Defer lazy check slightly after initial paint so overview boot stays instant
+    window.setTimeout?.(() => {
+      void refreshPluginUpdateBadge(false);
+    }, 2500);
+  }
+})();

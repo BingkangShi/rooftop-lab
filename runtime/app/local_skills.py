@@ -933,12 +933,21 @@ def update_local_skill(name: str, payload: Dict[str, Any]) -> Dict[str, Any]:
 
 def delete_local_skill(name: str) -> Dict[str, Any]:
     sdir = _skill_dir(name)
-    origin = str(_read_meta(sdir).get("origin") or _infer_origin(sdir.name))
+    meta = _read_meta(sdir) or {}
+    origin = str(meta.get("origin") or _infer_origin(sdir.name))
     if origin not in DELETABLE_ORIGINS:
         raise ValueError("仅允许删除本地 Skill")
+    market_id = str(meta.get("source_market_id") or "").strip() if origin == "market_collected" else ""
     with _LOCK:
         shutil.rmtree(sdir)
     _notify_index_changed()
+    if market_id:
+        try:
+            from . import account_cloud_sync
+            account_cloud_sync.record_tombstone("collected_market_item", market_id)
+            account_cloud_sync.trigger_account_sync_async(force=True)
+        except Exception:
+            pass
     return {"ok": True, "deleted": sdir.name}
 
 

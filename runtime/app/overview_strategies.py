@@ -992,6 +992,12 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
         )
     watch_eval = {'evaluated': 0, 'dispatched': []}
     try:
+        from . import account_cloud_sync
+        account_cloud_sync.clear_tombstone('watch_strategy', strategy_id)
+        account_cloud_sync.trigger_account_sync_async(force=True)
+    except Exception:
+        pass
+    try:
         from . import mail_delivery
         mail_delivery.service.wake.set()
         watch_eval = evaluate_watch_strategies_and_notify(strategy_id=strategy_id, force=False, now_dt=now_dt)
@@ -1950,6 +1956,12 @@ def archive_watch_strategy(req: dict):
             ),
         )
         conn.execute('DELETE FROM user_watch_strategies WHERE strategy_id=?', (strategy_id,))
+    try:
+        from . import account_cloud_sync
+        account_cloud_sync.record_tombstone('watch_strategy', strategy_id)
+        account_cloud_sync.trigger_account_sync_async(force=True)
+    except Exception:
+        pass
     return payload()
 
 
@@ -2183,6 +2195,11 @@ def apply_confirmed_trade(
                     'UPDATE user_watch_strategies SET state_json=?, updated_at=? WHERE strategy_id=?',
                     (state_json, now_str, sid),
                 )
+            try:
+                from . import account_cloud_sync
+                account_cloud_sync.trigger_account_sync_async(force=True)
+            except Exception:
+                pass
         else:
             db.execute(
                 'UPDATE user_watch_strategies SET state_json=?, updated_at=? WHERE strategy_id=?',
@@ -2262,6 +2279,11 @@ def record_declined_trade(
                     'UPDATE user_watch_strategies SET state_json=?, updated_at=? WHERE strategy_id=?',
                     (state_json, now_str, sid),
                 )
+            try:
+                from . import account_cloud_sync
+                account_cloud_sync.trigger_account_sync_async(force=True)
+            except Exception:
+                pass
         else:
             db.execute(
                 'UPDATE user_watch_strategies SET state_json=?, updated_at=? WHERE strategy_id=?',

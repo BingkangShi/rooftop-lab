@@ -129,6 +129,11 @@ def build_parallel_dashboard(ctx: PluginContext) -> dict:
 
     def _query_market_tape():
         on_demand_remote.refresh_live_quotes_async(ttl_seconds=4.0)
+        try:
+            from app import account_cloud_sync
+            account_cloud_sync.trigger_account_sync_async(ttl_seconds=15.0)
+        except Exception:
+            pass
         with closing(server.connect()) as conn:
             latest_real = conn.execute("SELECT MAX(trade_date) FROM prices WHERE is_demo=0").fetchone()[0]
             overview = overview_payload(conn)

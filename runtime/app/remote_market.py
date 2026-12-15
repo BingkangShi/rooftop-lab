@@ -198,7 +198,7 @@ def publish_universe(instruments=None):
             cursors.setdefault(row[0], {})[row[1]] = row[2]
     items = [{**item, 'watchlist': item['symbol'] in watched,
               'sync_cursors': cursors.get(item['symbol'], {})} for item in instruments]
-    return backend.request('/v1/sync/universe', body={'items': items, 'replace': True}, timeout=60)
+    return backend.request('/v1/sync/universe', body={'items': items, 'replace': False}, timeout=60)
 
 
 def cancel_batch(identifier):
@@ -415,7 +415,8 @@ def refresh_live_quotes(
     sym_to_local: dict | None = None,
     name_by_local: dict | None = None,
     timeout: float = 12.0,
-    overview_only: bool = False,
+    overview_only: bool = True,
+    extra_symbols: list[str] | tuple[str, ...] | None = None,
 ) -> dict:
     """Fast 2-second live quote pull from Data Backend into local SQLite quote_snapshots without raw file bloat."""
     from contextlib import closing
@@ -470,17 +471,32 @@ def refresh_live_quotes(
             _LIVE_SYM_CACHE['sym_to_local'] = sym_to_local
             _LIVE_SYM_CACHE['name_by_local'] = name_by_local
 
-    symbols_param = 'ALL'
+    symbols_batches: list[str] = ['ALL']
     if overview_only:
         qsyms = list(_OVERVIEW_LIVE_QSYMS)
+        seen_q = set(qsyms)
+
+        def _add_q(raw_sym: str | None, ex_sym: str | None = None) -> None:
+            q = _qualify_live_symbol(raw_sym or '', ex_sym)
+            if q and q not in seen_q:
+                seen_q.add(q)
+                qsyms.append(q)
+
+        if extra_symbols:
+            for es in extra_symbols:
+                _add_q(str(es), None)
         try:
             with closing(connect()) as conn:
+                has_wl_tbl = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_watchlist'"
+                ).fetchone()
+                if has_wl_tbl:
+                    for r in conn.execute("SELECT symbol, local_symbol FROM market_watchlist"):
+                        _add_q(r[0] or r[1], None)
                 for r in conn.execute(
                     "SELECT a.symbol, a.exchange_symbol FROM positions p JOIN assets a ON a.id=p.asset_id WHERE p.quantity>0"
                 ):
-                    q = _qualify_live_symbol(r[0], r[1])
-                    if q and q not in qsyms:
-                        qsyms.append(q)
+                    _add_q(r[0], r[1])
                 has_watch_tbl = conn.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_watch_strategies'"
                 ).fetchone()
@@ -489,9 +505,7 @@ def refresh_live_quotes(
                     if w_rows:
                         from .overview_strategies import _WATCH_PRIORITY_UNIVERSE
                         for w_sym in _WATCH_PRIORITY_UNIVERSE:
-                            q = _qualify_live_symbol(w_sym, None)
-                            if q and q not in qsyms:
-                                qsyms.append(q)
+                            _add_q(w_sym, None)
                         for wr in w_rows:
                             try:
                                 wst = json.loads(wr[0] or '{}')
@@ -499,15 +513,23 @@ def refresh_live_quotes(
                                 wst = {}
                             for wp in (wst.get('positions') or []):
                                 if float(wp.get('quantity') or 0) > 0 and wp.get('symbol'):
-                                    q = _qualify_live_symbol(str(wp['symbol']), None)
-                                    if q and q not in qsyms:
-                                        qsyms.append(q)
+                                    _add_q(str(wp['symbol']), None)
         except Exception:
             pass
-        symbols_param = ','.join(qsyms)
+        # Filter to symbols supported by /v1/market/live and chunk <= 150 per request
+        valid_qsyms = [
+            q for q in qsyms
+            if re.fullmatch(r'(?:(?:SHSE|SZSE|BJSE)\.[0-9]{6}|(?:HKI|USI|US|FX|COM|CNGB|USGB|CRYPTO)\.[A-Z0-9._-]+)', q)
+        ]
+        symbols_batches = [
+            ','.join(valid_qsyms[i:i + 150])
+            for i in range(0, len(valid_qsyms), 150)
+        ] or [','.join(_OVERVIEW_LIVE_QSYMS)]
 
-    res = backend.request('/v1/market/live?' + urlencode({'symbols': symbols_param, 'kind': 'quotes'}), timeout=timeout)
-    records = res.get('records') or []
+    records = []
+    for symbols_param in symbols_batches:
+        res = backend.request('/v1/market/live?' + urlencode({'symbols': symbols_param, 'kind': 'quotes'}), timeout=timeout)
+        records.extend(res.get('records') or [])
     quote_items = []
     seen_local = set()
 

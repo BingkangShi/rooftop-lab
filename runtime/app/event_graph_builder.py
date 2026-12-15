@@ -506,6 +506,12 @@ def build_event_graph(prompt: str, *, workflow_id: str | None = None, model_mode
             )
     except Exception:
         pass
+    try:
+        from . import account_cloud_sync
+        account_cloud_sync.clear_tombstone("custom_event_graph", graph_key)
+        account_cloud_sync.trigger_account_sync_async(force=True)
+    except Exception:
+        pass
     return {"graph_id": gid, "title": graph_meta["title"], "thesis": graph_meta["thesis"],
             "models_used": models_used, "workflow_trace": workflow_trace,
             "source_count": len(docs), "node_count": len(nodes),

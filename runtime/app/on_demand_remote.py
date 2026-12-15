@@ -164,7 +164,7 @@ def _cache_dir() -> Path:
 
 
 def _legacy_backend_identities(s: dict[str, Any]) -> set[str]:
-    """Return legacy port-sensitive identities (e.g. 19772 vs 19773) so existing disk caches stay valid."""
+    """Return legacy port-sensitive identities (e.g. 19770..19773) so existing disk caches stay valid."""
     api_key = str(s.get("api_key") or "")
     out: set[str] = set()
     base = str(s.get("base_url") or "")
@@ -172,7 +172,7 @@ def _legacy_backend_identities(s: dict[str, Any]) -> set[str]:
         out.add(hashlib.sha256(f"{base}|{api_key}".encode("utf-8")).hexdigest()[:16])
     et = s.get("easytier")
     if isinstance(et, dict) and et.get("enabled"):
-        ports = {19772, 19773}
+        ports = {19770, 19771, 19772, 19773}
         lp = et.get("local_forward_port")
         if isinstance(lp, int):
             ports.add(lp)
