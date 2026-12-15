@@ -1314,12 +1314,27 @@
       `).join("");
     }
 
+    let receivedInitialSnapshot = false;
+
+    function normalizeQuoteItem(q) {
+      if (!q || typeof q !== "object") return { symbol: "", name: "", price: null, change_pct: null };
+      const symbol = q.symbol || q.asset_symbol || q.code || "";
+      const name = q.name || q.asset_name || q.title || symbol || "";
+      return {
+        symbol,
+        name,
+        price: q.price ?? q.close ?? q.last ?? null,
+        change_pct: q.change_pct ?? q.pct_chg ?? q.changePercent ?? null
+      };
+    }
+
     function applyStructuredSnapshot(sc) {
       if (!sc || typeof sc !== "object") return;
+      receivedInitialSnapshot = true;
       if (sc.sidecarUrl) state.sidecarUrl = sc.sidecarUrl;
       const snap = sc.overviewSnapshot;
       if (snap && typeof snap === "object") {
-        if (Array.isArray(snap.quotes)) state.quotes = snap.quotes;
+        if (Array.isArray(snap.quotes)) state.quotes = snap.quotes.map(normalizeQuoteItem);
         if (typeof snap.watchCount === "number") state.watchCount = snap.watchCount;
         if (Array.isArray(snap.watchItems)) state.watchItems = snap.watchItems;
         if (typeof snap.graphCount === "number") state.graphCount = snap.graphCount;
@@ -1331,7 +1346,79 @@
       renderGraphsList();
       renderDocumentsList();
       if (sc.view) setActiveTab(sc.view, true);
+      void refreshTopbarStatus(true);
       reportSize();
+    }
+
+    async function fetchOverviewSnapshotSafe() {
+      // IMPORTANT: Never call `rooftop_open_panel` from inside panel.html!
+      // Hosts like WorkBuddy intercept `rooftop_open_panel` (_meta.ui) and remount a brand-new panel instance,
+      // causing an infinite reload/flicker loop. Fetch data via direct loopback sidecar or non-UI MCP data tools.
+      const defaultSymbols = ["000001.SH", "399001.SZ", "510300", "512800"];
+      const postLocal = async (path, body) => {
+        const r = await fetch(`${state.sidecarUrl}${path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      };
+
+      try {
+        const [q, w, g, l] = await Promise.all([
+          postLocal("/api/tools/quant-lab", { operation: "quotes", symbols: defaultSymbols }),
+          postLocal("/api/tools/quant-lab", { operation: "watch_list" }).catch(() => ({})),
+          postLocal("/api/tools/event-forecast", { operation: "graphs_list" }).catch(() => ({})),
+          postLocal("/api/tools/finance-library", { operation: "list_documents", limit: 8 }).catch(() => ({}))
+        ]);
+        const watchItems = Array.isArray(w.strategies) ? w.strategies : Array.isArray(w.items) ? w.items : [];
+        const graphs = Array.isArray(g.graphs) ? g.graphs : [];
+        const docs = Array.isArray(l.documents) ? l.documents : [];
+        return {
+          ok: true,
+          sidecarUrl: state.sidecarUrl,
+          view: state.view,
+          overviewSnapshot: {
+            quotes: (q.quotes || q.items || []).slice(0, 8).map(normalizeQuoteItem),
+            watchCount: watchItems.length,
+            watchItems: watchItems.slice(0, 6),
+            graphCount: typeof g.count === "number" ? g.count : graphs.length,
+            graphs: graphs.slice(0, 6),
+            libraryTotal: typeof l.library_total === "number" ? l.library_total : docs.length,
+            recentDocuments: docs.slice(0, 8)
+          }
+        };
+      } catch {
+        // Fallback when host CSP blocks direct localhost fetch: call non-UI MCP data tools (no _meta.ui!)
+        const [qRes, wRes, gRes, lRes] = await Promise.allSettled([
+          callRoofTopTool("rooftop_quant_lab", { action: "quotes", symbols: defaultSymbols }),
+          callRoofTopTool("rooftop_quant_lab", { action: "watch_list" }),
+          callRoofTopTool("rooftop_event_forecast", { action: "graphs_list" }),
+          callRoofTopTool("rooftop_finance_library", { action: "list_documents", limit: 8 })
+        ]);
+        const q = qRes.status === "fulfilled" && qRes.value ? qRes.value : {};
+        const w = wRes.status === "fulfilled" && wRes.value ? wRes.value : {};
+        const g = gRes.status === "fulfilled" && gRes.value ? gRes.value : {};
+        const l = lRes.status === "fulfilled" && lRes.value ? lRes.value : {};
+        const watchItems = Array.isArray(w.strategies) ? w.strategies : Array.isArray(w.items) ? w.items : [];
+        const graphs = Array.isArray(g.graphs) ? g.graphs : [];
+        const docs = Array.isArray(l.documents) ? l.documents : [];
+        return {
+          ok: true,
+          sidecarUrl: state.sidecarUrl,
+          view: state.view,
+          overviewSnapshot: {
+            quotes: (q.quotes || q.items || []).slice(0, 8).map(normalizeQuoteItem),
+            watchCount: watchItems.length,
+            watchItems: watchItems.slice(0, 6),
+            graphCount: typeof g.count === "number" ? g.count : graphs.length,
+            graphs: graphs.slice(0, 6),
+            libraryTotal: typeof l.library_total === "number" ? l.library_total : docs.length,
+            recentDocuments: docs.slice(0, 8)
+          }
+        };
+      }
     }
 
     async function refreshDashboard() {
@@ -1339,9 +1426,8 @@
         state.lang === "en" ? "Loading RoofTop Lab overview…" : "正在加载总览行情与投研数据…"
       );
       try {
-        const sc = await callRoofTopTool("rooftop_open_panel", { view: state.view });
+        const sc = await fetchOverviewSnapshotSafe();
         applyStructuredSnapshot(sc);
-        void refreshTopbarStatus(true);
       } catch (err) {
         void refreshTopbarStatus(false);
         showToast("加载总览失败: " + (err.message || String(err)), true);
@@ -1679,7 +1765,7 @@
       }
       try {
         const res = await callRoofTopTool("rooftop_quant_lab", { action: "quotes", symbols: raw.split(/[,;\s]+/).filter(Boolean) });
-        state.quotes = res.quotes || res.items || [];
+        state.quotes = (res.quotes || res.items || []).map(normalizeQuoteItem);
         renderOverview();
         const firstSym = raw.split(/[,;\s]+/).filter(Boolean)[0];
         if (firstSym) void window.__loadKline(firstSym);
@@ -1831,8 +1917,17 @@
         mcpConnected = false;
       }
 
-      if (!state.quotes.length && !state.graphs.length && !state.documents.length) {
+      if (mcpConnected && !receivedInitialSnapshot) {
+        // Give the host a brief window to deliver its bootstrap ui/notifications/tool-result before fetching.
+        for (let i = 0; i < 8 && !receivedInitialSnapshot; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      }
+
+      if (!receivedInitialSnapshot && !state.quotes.length && !state.graphs.length && !state.documents.length) {
         await refreshDashboard();
+      } else {
+        void refreshTopbarStatus(true);
       }
       reportSize();
     })();

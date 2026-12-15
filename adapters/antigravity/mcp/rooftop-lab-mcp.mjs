@@ -1338,12 +1338,15 @@ async function collectCompactOverviewSnapshot(port) {
   if (quotesRes.status === 'fulfilled' && quotesRes.value.status === 200 && quotesRes.value.data) {
     const qData = quotesRes.value.data
     const list = Array.isArray(qData.quotes) ? qData.quotes : Array.isArray(qData.items) ? qData.items : []
-    snapshot.quotes = list.slice(0, 8).map((q) => ({
-      symbol: q.symbol || q.code || '',
-      name: q.name || q.title || q.symbol || '',
-      price: q.price ?? q.close ?? q.last ?? null,
-      change_pct: q.change_pct ?? q.pct_chg ?? q.changePercent ?? null,
-    }))
+    snapshot.quotes = list.slice(0, 8).map((q) => {
+      const sym = q.asset_symbol || q.symbol || q.code || ''
+      return {
+        symbol: sym,
+        name: q.asset_name || q.name || q.title || sym,
+        price: q.price ?? q.close ?? q.last ?? null,
+        change_pct: q.change_pct ?? q.pct_chg ?? q.changePercent ?? null,
+      }
+    })
   }
 
   if (watchRes.status === 'fulfilled' && watchRes.value.status === 200 && watchRes.value.data) {
