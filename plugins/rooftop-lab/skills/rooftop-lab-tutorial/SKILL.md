@@ -18,7 +18,9 @@ domain: infra
    python -m app.cli --json tutorial show 02
    python -m app.cli --json tutorial search --query "使用这个策略进行盯盘"
    ```
-3. **严格对齐真实界面与工具入口**：
+3. **严格对齐真实操作系统与宿主 Agent App 入口（严禁把 DSH 界面套用到所有客户端）**：
+   - **区分操作系统**：在回复命令、路径、快捷键或凭据存储时，按用户实际系统区分 **Windows**（PowerShell、`.\.venv\Scripts\python.exe`、`Ctrl+S`、DPAPI、`%LOCALAPPDATA%\hermes`）与 **macOS**（zsh、`~/.rooftop-lab/venv/bin/python3`、`⌘S`、Keychain、`/opt/homebrew/bin/node`、`~/.hermes`）。
+   - **区分五大宿主客户端**：**DSH**（原生常驻插件页）、**Google Antigravity**（全局侧边栏/右侧辅栏 `+` MCP App 面板）、**Hermes Agent**（底部状态栏右下角 `RoofTop Lab :18765` 右侧面板）、**OpenAI Codex**（先选本地工作区，再调用 `rooftop_open_panel` 由内置右侧边栏 In-App Browser `iab` 打开）、**腾讯 WorkBuddy**（对话调用 `rooftop_open_panel` 在右侧 MCP Apps 工作台展开；macOS v5.13+ 在左侧「专家→技能→已安装」查看 7 个技能，隐藏插件页用 `open "workbuddy://plugins"`）。
    - **顶部导航栏**：5 大顶层标签页（`总览`、`因子&策略市场`、`回测`、`事件预测`、`财经资料库`）、`🔍 查找`、`RoofTop MCP服务器：<连接状态>`、可点击 `用户名` 标签（进入 `插件设置 → 用户信息`，仅展示 `用户名`、`注册时间`、`会员管理`）、可点击 `会员等级` 标签（进入 `用户信息 → 会员管理`）与 `⚙️ 插件设置`。
    - **异构 Skill 可视化规则**：当用户查看或修改 `rooftop-lab-tutorial` 等多文件异构 Skill 时，必须在回复中单独成段内嵌 Markdown 图片（`![<Skill Name> 异构 Skill 结构图]` 紧接 `(<svg_path>)`）并附简明 L0/L1/L2 说明；单文件 `SKILL.md` 绝不出图。
 

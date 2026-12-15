@@ -47,19 +47,24 @@
 
 ---
 
-## 1.3 三大原生 Agent 工具与跨平台 CLI 自检
+## 1.3 Windows 与 macOS 设备差异及跨平台 CLI 自检
 
-- **三大原生工具**：`rooftop_quant_lab`（行情/K线/市场收藏/Skill 读写/回测/实时盯盘/持仓）、`rooftop_event_forecast`（因果事件图谱/多角色博弈/截止日评测）、`rooftop_finance_library`（研报/公告/宏观快讯/创作者证据检索与全文核验）。
+- **Windows vs macOS 关键差异**：
+  - **运行时与 Python 路径**：Windows 位于 `%USERPROFILE%\.rooftop-lab\runtime`（`.\.venv\Scripts\python.exe`），macOS 位于 `~/.rooftop-lab/runtime`（`~/.rooftop-lab/venv/bin/python3`）；
+  - **离线安装包**：Windows 双击 `一键安装-RoofTopLab.bat`，macOS 需先 `chmod +x 一键安装-RoofTopLab.command` 后双击；
+  - **Node 路径与代理**：macOS 从 Finder 启动的 GUI 客户端不读取终端 Homebrew `PATH`，安装器会自动将绝对路径（如 `/opt/homebrew/bin/node`）写入各客户端 MCP 配置；
+  - **快捷键与凭据**：Skill 编辑器保存快捷键 Windows 为 `Ctrl+S`、macOS 为 `⌘S`；本地加密 SMTP 分别使用 Windows DPAPI 与 macOS Keychain。
+- **四大原生工具**：`rooftop_quant_lab`（行情/K线/市场收藏/Skill 读写/回测/实时盯盘/持仓）、`rooftop_event_forecast`（因果事件图谱/多角色博弈/截止日评测）、`rooftop_finance_library`（研报/公告/宏观快讯/创作者证据检索与全文核验）、`rooftop_open_panel`（按各客户端原生侧边栏方式打开或刷新五视图工作台）。
 - **命令行状态自检**：
   - **Windows PowerShell**：
     ```powershell
-    .\.venv\Scripts\python.exe -m app.cli --json platform capabilities
+    npx -y --registry=https://registry.npmmirror.com rooftop-lab doctor
     .\.venv\Scripts\python.exe -m app.cli --json data status
     ```
-  - **macOS zsh**：
+  - **macOS zsh（`cd ~/.rooftop-lab/runtime` 后执行）**：
     ```zsh
-    ./.venv/bin/python -m app.cli --json platform capabilities
-    rooftop-lab --json data status
+    npx -y --registry=https://registry.npmmirror.com rooftop-lab doctor
+    ~/.rooftop-lab/venv/bin/python3 -m app.cli --json data status
     ```
 
 > 本章节检索与展示由 L2 算子 `operators/tutorial_helper.py` 提供支持。

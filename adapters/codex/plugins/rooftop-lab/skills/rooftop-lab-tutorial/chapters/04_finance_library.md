@@ -25,7 +25,14 @@
 
 ---
 
-## 4.3 跨平台 CLI 命令对照
+## 4.3 不同 Agent 客户端视图差异
+
+- **DSH / Hermes Agent / OpenAI Codex（右侧 In-App Browser）**：直接呈现完整二维 `Graph` 语义散点图与 `List` 双视图，支持框选缩放与全文阅读。
+- **Google Antigravity / 腾讯 WorkBuddy**：右侧 MCP App 面板内置快捷检索与全文阅读器；如需使用二维 `Graph` 语义散点图，点击面板顶部 **`🖥️ 内嵌完整交互画布`** 或在浏览器打开 `http://127.0.0.1:18765/?view=reports`。
+
+---
+
+## 4.4 跨平台 CLI 命令对照（Windows vs macOS）
 
 **Windows PowerShell：**
 ```powershell
@@ -34,11 +41,11 @@
 .\.venv\Scripts\python.exe -m app.cli --json finance-library research_context --query "600036 分红率与净息差"
 ```
 
-**macOS zsh：**
+**macOS zsh（`cd ~/.rooftop-lab/runtime` 后执行）：**
 ```zsh
-rooftop-lab --json finance-library search --query "美债期限溢价 黄金" --mode semantic --limit 15
-rooftop-lab --json finance-library read_document --id 1024
-rooftop-lab --json finance-library research_context --query "600036 分红率与净息差"
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json finance-library search --query "美债期限溢价 黄金" --mode semantic --limit 15
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json finance-library read_document --id 1024
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json finance-library research_context --query "600036 分红率与净息差"
 ```
 
 > 本章节检索与展示由 L2 算子 `operators/tutorial_helper.py` 提供支持。

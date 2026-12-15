@@ -18,8 +18,13 @@
 4. 点击 **`运行因子回测`** 或 **`运行策略回测`**（或由 Agent 调用 `rooftop_quant_lab(action="backtest_run", ...)`），查看分层单调性、IC/ICIR、净值曲线、最大回撤、夏普比率与样本外盲测表现。
 
 ### 第三步：一键开启实时盯盘（UI 按钮或 Agent 工具直调）
-- **在面板界面一键启动**：DSH 聊天消息不支持内嵌可交互 UI 按钮（Agent 绝不会在聊天文本里输出伪造的 `[启动盯盘]` 按钮），请直接在 **`回测 → 策略回测`** 页面（参数操作栏或 **`回测结果`** 顶栏横幅，以及 `因子&策略市场` 已收藏策略卡片上）点击 **`⚡ 使用这个策略进行盯盘`**，设置初始本金、硬止损线、通知邮箱及可选初始持仓即可启动。
+- **在面板界面一键启动**：五个 Agent App 的聊天消息均不支持内嵌可点击按钮（Agent 绝不会在聊天文本里输出伪造的 `[启动盯盘]` 占位符），请在可视化界面的 **`回测 → 策略回测`** 页面（参数操作栏或 **`回测结果`** 顶栏横幅，以及 `因子&策略市场` 已收藏策略卡片上）点击 **`⚡ 使用这个策略进行盯盘`**，设置初始本金、硬止损线、通知邮箱及可选初始持仓即可启动：
+  - **DSH / Hermes Agent**：直接在工作台顶栏切换到 **`回测`** 点击按钮；
+  - **OpenAI Codex**：调用 `rooftop_open_panel(view="strategy")` 后在右侧边栏 In-App Browser 中直接点击；
+  - **Google Antigravity / 腾讯 WorkBuddy**：在右侧 MCP App 面板点击顶部 **`🖥️ 内嵌完整交互画布`**（或 **`📈 打开完整视图 ↗`**）进入完整策略回测页点击按钮。
 - **在对话中委托 Agent 直接启动**：直接告知初始本金、标的与通知邮箱，由 Agent 调用 `rooftop_quant_lab(action="watch_start", ...)`（需已绑定通知通道，或在参数中提供 `quick_bind_email` 快速绑定邮箱）。
+
+> **五端回测结果一致性**：DSH、Antigravity、Codex、WorkBuddy 与 Hermes Agent 全部共用本机同一套回测引擎与 `skills/user/` 本地策略域，只要策略代码与参数一致，五个客户端产出的收益率、最大回撤、成交笔数与净值曲线完全一致。
 
 ---
 
@@ -35,7 +40,9 @@
 
 ---
 
-## 2.3 跨平台 CLI 示例
+## 2.3 跨平台 CLI 示例（Windows vs macOS）
+
+> **系统路径差异**：Windows 下默认位于 `%USERPROFILE%\.rooftop-lab\runtime`（使用 `.\.venv\Scripts\python.exe`）；macOS 下位于 `~/.rooftop-lab/runtime`（独立虚拟环境 `~/.rooftop-lab/venv/bin/python3` 或全局 `rooftop-lab` 命令）。
 
 **Windows PowerShell：**
 ```powershell
@@ -47,10 +54,10 @@
 
 **macOS zsh：**
 ```zsh
-rooftop-lab --json quant catalog_list
-rooftop-lab --json quant catalog_collect --item-id rooftop-official-strategy-skill-1-original
-rooftop-lab --json backtest check data_lake/user_configs/run.json
-rooftop-lab --json backtest run data_lake/user_configs/run.json --wait
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json quant catalog_list
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json quant catalog_collect --item-id rooftop-official-strategy-skill-1-original
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json backtest check data_lake/user_configs/run.json
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json backtest run data_lake/user_configs/run.json --wait
 ```
 
 ---

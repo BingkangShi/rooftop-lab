@@ -17,16 +17,24 @@
 
 ---
 
-## 3.2 两阶段确认与超时重查纪律
+## 3.2 不同 Agent 客户端查看完整因果图谱的差异
+
+- **DSH / Hermes Agent**：点击顶栏 **`事件预测`** 直接渲染全量交互式有向因果图谱与右侧节点详情栏（完整加载前自动显示全界面压暗转圈遮罩）。
+- **OpenAI Codex**：调用 `rooftop_open_panel(view="graphs")` 后在右侧边栏 In-App Browser 中直接交互查看全部图谱。
+- **Google Antigravity / 腾讯 WorkBuddy**：右侧 MCP App 面板默认先展示图谱目录与节点摘要，点击面板顶部 **`🖥️ 内嵌完整交互画布`**（或卡片上的 **`打开完整事件图谱视图 ↗`**）即可在同面板或浏览器查看完整可缩放有向图画布。
+
+---
+
+## 3.3 两阶段确认与超时重查纪律
 
 1. **先 `preview` 后 `run`**：多角色推演必须先调用 `simulation_preview`（或 CLI `events preview`）告知用户范围并取得确认后，再执行 `simulation_run`（或 `events run --yes`）。
 2. **超时查原 ID**：长任务等待超时请调用 `simulation_show`（或 `events show <job_id>`）查询进度，禁止重复提交。
 
 ---
 
-## 3.3 跨平台 CLI 命令对照
+## 3.4 跨平台 CLI 命令对照（Windows vs macOS）
 
-**Windows PowerShell：**
+**Windows PowerShell（在运行时目录执行）：**
 ```powershell
 .\.venv\Scripts\python.exe -m app.cli --json event-forecast graphs_list
 .\.venv\Scripts\python.exe -m app.cli --json event-forecast graph_detail --graph-id 1
@@ -35,13 +43,13 @@
 .\.venv\Scripts\python.exe -m app.cli --json event-forecast case_evaluate --case ai_2026
 ```
 
-**macOS zsh：**
+**macOS zsh（`cd ~/.rooftop-lab/runtime` 后执行）：**
 ```zsh
-rooftop-lab --json event-forecast graphs_list
-rooftop-lab --json event-forecast graph_detail --graph-id 1
-rooftop-lab --json event-forecast simulation_preview --config data_lake/user_configs/event.json
-rooftop-lab --json event-forecast simulation_run --config data_lake/user_configs/event.json
-rooftop-lab --json event-forecast case_evaluate --case ai_2026
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json event-forecast graphs_list
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json event-forecast graph_detail --graph-id 1
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json event-forecast simulation_preview --config data_lake/user_configs/event.json
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json event-forecast simulation_run --config data_lake/user_configs/event.json
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json event-forecast case_evaluate --case ai_2026
 ```
 
 > 本章节检索与展示由 L2 算子 `operators/tutorial_helper.py` 提供支持。

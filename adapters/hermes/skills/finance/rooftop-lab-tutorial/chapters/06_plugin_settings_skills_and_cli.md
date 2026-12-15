@@ -23,7 +23,7 @@
 1. **三域物理隔离（`<install_root>/skills/`）**：
    - `skills/official/<slug>-official/`：官方推荐域（只读保护；在面板或通过 `rooftop_quant_lab(action="skill_save")` 修改保存时自动写时复制到 `skills/user/<slug>-user/`）。
    - `skills/user/<slug>-user/`：用户本地私有域（包括从顶栏 `因子&策略市场` 点击 **`⭐ 收藏并使用`** 复制的副本、自建与修改派生副本，100% 本地私有，永不上传云端）。
-   - `skills/infra/`：只读基础设施域（含 `rooftop-lab-tutorial`、`rooftop-skill-visualizer`、`rooftop-kline-board` 等）。
+   - `skills/infra/`：只读基础设施域（含 `rooftop-lab-tutorial`、`rooftop-skill-visualizer`、`rooftop-kline-board`、`rooftop-data-skill-tester-infra` 等）。
 2. **L0 → L1 → L2 异构 Skill 目录结构**：
    ```text
    my-alpha-strategy-user/
@@ -43,18 +43,35 @@
 
 ---
 
-## 6.3 `rooftop-lab` 跨平台 CLI 速查表（Win PowerShell vs macOS zsh）
+## 6.3 Windows vs macOS 与五大 Agent App 关键差异速查
 
-| 功能场景 | Windows PowerShell 命令 | macOS zsh 命令 |
+| 差异维度 | Windows | macOS (Apple Silicon / Intel) |
 | :--- | :--- | :--- |
-| **查看平台与连接状态** | `.\.venv\Scripts\python.exe -m app.cli --json data status` | `rooftop-lab --json data status` |
-| **列出 / 阅读教程章节** | `.\.venv\Scripts\python.exe -m app.cli --json tutorial show 02` | `rooftop-lab --json tutorial show 02` |
-| **浏览并收藏市场策略** | `.\.venv\Scripts\python.exe -m app.cli --json quant catalog_collect --item-id rooftop-official-strategy-skill-1-original` | `rooftop-lab --json quant catalog_collect --item-id rooftop-official-strategy-skill-1-original` |
-| **检视并渲染异构 Skill 图** | `.\.venv\Scripts\python.exe -m app.cli --json quant skill_inspect --target rooftop-lab-tutorial` | `rooftop-lab --json quant skill_inspect --target rooftop-lab-tutorial` |
-| **查看多周期 K 线与筹码** | `.\.venv\Scripts\python.exe -m app.cli --json kline-board chip --symbol 510300 --period 1d` | `rooftop-lab --json kline-board chip --symbol 510300 --period 1d` |
-| **执行回测验证** | `.\.venv\Scripts\python.exe -m app.cli --json backtest run data_lake/user_configs/run.json --wait` | `rooftop-lab --json backtest run data_lake/user_configs/run.json --wait` |
-| **查询事件图与预览推演** | `.\.venv\Scripts\python.exe -m app.cli --json event-forecast graphs_list` | `rooftop-lab --json event-forecast graphs_list` |
-| **检索财经资料并读全文** | `.\.venv\Scripts\python.exe -m app.cli --json finance-library search --query "半导体" --mode semantic` | `rooftop-lab --json finance-library search --query "半导体" --mode semantic` |
-| **查看盯盘列表与通知状态** | `.\.venv\Scripts\python.exe -m app.cli --json quant watch_list` | `rooftop-lab --json quant watch_list` |
+| **Skill 编辑器保存快捷键** | `Ctrl+S` | `⌘S` |
+| **本地运行时与虚拟环境** | `%USERPROFILE%\.rooftop-lab\runtime` + `.\.venv\Scripts\python.exe` | `~/.rooftop-lab/runtime` + `~/.rooftop-lab/venv/bin/python3` |
+| **离线包一键安装脚本** | 双击 `一键安装-RoofTopLab.bat` | 先 `chmod +x 一键安装-RoofTopLab.command` 后双击 |
+| **GUI 客户端 Node 路径** | 系统 `PATH` 下的 `node` / `node.exe` | 安装器自动写入绝对路径（如 `/opt/homebrew/bin/node`），避免 Finder 启动的 GUI 客户端找不到 Homebrew |
+| **SMTP 凭据加密** | Windows DPAPI | macOS Keychain（钥匙串） |
+| **Hermes 配置目录** | `%LOCALAPPDATA%\hermes` 或 `%USERPROFILE%\.hermes` | `~/.hermes` |
+| **WorkBuddy 插件查看** | 若界面含「插件市场」可直接浏览 | macOS v5.13+ 隐藏侧边栏插件入口；在左侧 **「专家 → 技能 → 已安装」** 查看 7 个技能，或终端运行 `open "workbuddy://plugins"`（切勿手动向 `~/.workbuddy/mcp.json` 重复添加 `rooftop-lab`） |
+| **Codex 界面打开方式** | 先选中本地工作区，调用 `rooftop_open_panel` 后由右侧 In-App Browser 打开 | 同左；切勿在未选工作区时直接点「立即试用」（会报“无法加载工作空间设置”） |
+
+---
+
+## 6.4 `rooftop-lab` 跨平台 CLI 速查表（Win PowerShell vs macOS zsh）
+
+| 功能场景 | Windows PowerShell 命令 | macOS zsh 命令（在 `~/.rooftop-lab/runtime` 或已配别名下） |
+| :--- | :--- | :--- |
+| **环境与五端安装自检** | `npx -y --registry=https://registry.npmmirror.com rooftop-lab doctor` | `npx -y --registry=https://registry.npmmirror.com rooftop-lab doctor` |
+| **查看平台与连接状态** | `.\.venv\Scripts\python.exe -m app.cli --json data status` | `~/.rooftop-lab/venv/bin/python3 -m app.cli --json data status` |
+| **列出 / 阅读教程章节** | `.\.venv\Scripts\python.exe -m app.cli --json tutorial show 02` | `~/.rooftop-lab/venv/bin/python3 -m app.cli --json tutorial show 02` |
+| **浏览并收藏市场策略** | `.\.venv\Scripts\python.exe -m app.cli --json quant catalog_collect --item-id rooftop-official-strategy-skill-1-original` | `~/.rooftop-lab/venv/bin/python3 -m app.cli --json quant catalog_collect --item-id rooftop-official-strategy-skill-1-original` |
+| **检视并渲染异构 Skill 图** | `.\.venv\Scripts\python.exe -m app.cli --json quant skill_inspect --target rooftop-lab-tutorial` | `~/.rooftop-lab/venv/bin/python3 -m app.cli --json quant skill_inspect --target rooftop-lab-tutorial` |
+| **查看多周期 K 线与筹码** | `.\.venv\Scripts\python.exe -m app.cli --json kline-board chip --symbol 510300 --period 1d` | `~/.rooftop-lab/venv/bin/python3 -m app.cli --json kline-board chip --symbol 510300 --period 1d` |
+| **执行回测验证** | `.\.venv\Scripts\python.exe -m app.cli --json backtest run data_lake/user_configs/run.json --wait` | `~/.rooftop-lab/venv/bin/python3 -m app.cli --json backtest run data_lake/user_configs/run.json --wait` |
+| **测试数据分析 Skill** | `.\.venv\Scripts\python.exe skills/infra/rooftop-data-skill-tester-infra/operators/data_skill_tester_cli.py --skill-id da-ma60-pinbar-vs-breakdown --json` | `~/.rooftop-lab/venv/bin/python3 skills/infra/rooftop-data-skill-tester-infra/operators/data_skill_tester_cli.py --skill-id da-ma60-pinbar-vs-breakdown --json` |
+| **查询事件图与预览推演** | `.\.venv\Scripts\python.exe -m app.cli --json event-forecast graphs_list` | `~/.rooftop-lab/venv/bin/python3 -m app.cli --json event-forecast graphs_list` |
+| **检索财经资料并读全文** | `.\.venv\Scripts\python.exe -m app.cli --json finance-library search --query "半导体" --mode semantic` | `~/.rooftop-lab/venv/bin/python3 -m app.cli --json finance-library search --query "半导体" --mode semantic` |
+| **查看盯盘列表与通知状态** | `.\.venv\Scripts\python.exe -m app.cli --json quant watch_list` | `~/.rooftop-lab/venv/bin/python3 -m app.cli --json quant watch_list` |
 
 > 本章节检索与展示由 L2 算子 `operators/tutorial_helper.py` 提供支持。

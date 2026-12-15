@@ -6,7 +6,7 @@ RoofTop Lab 内置交易时段纪律监控与双向调仓确认机制，坚持 *
 
 ## 5.1 启动策略实时盯盘的两种正规入口
 
-> **重要说明**：DSH 聊天回复不支持渲染嵌入式交互按钮，Agent **绝不会**在聊天文字中输出伪造的 `[启动盯盘]` 按钮占位符。请使用以下任一真实方式开启盯盘（最多同时运行 10 个策略）：
+> **重要说明**：五大 Agent App（DSH / Antigravity / Codex / WorkBuddy / Hermes）的聊天回复均不支持渲染嵌入式可点击按钮，Agent **绝不会**在聊天文字中输出伪造的 `[启动盯盘]` 占位符。请使用以下任一真实方式开启盯盘（最多同时运行 10 个策略）：
 
 1. **方式一（可视化面板一键启动 · 推荐）**：
    - 先在 **`因子&策略市场`** 点击 **`⭐ 收藏并使用`** 将策略复制到本机 `user` 域；
@@ -29,7 +29,15 @@ RoofTop Lab 内置交易时段纪律监控与双向调仓确认机制，坚持 *
 
 ---
 
-## 5.3 跨平台 CLI 快速巡检命令
+## 5.3 Windows 与 macOS 盯盘与凭据存储差异
+
+- **本机加密 SMTP 凭据**：Windows 使用 **DPAPI** 加密保存邮箱授权码；macOS 使用系统 **Keychain（钥匙串）** 保存，首次读取/写入时系统可能弹出钥匙串授权框，点选「始终允许」即可。
+- **交易时段后台保活**：盯盘轮询依赖本机 `:18765` 运行时存活；macOS 笔记本合盖休眠会暂停轮询，建议在交易时段保持唤醒（如在系统设置或 Codex 桌面设置中开启防休眠，或保持至少一个已连接 RoofTop Lab 的客户端在线）。
+- **多端共享盯盘状态**：无论你在 5 个 Agent App 中哪一个开启盯盘，均写入同一份本机 SQLite 盯盘账本，在其他客户端的 **`总览`** 页面均可同步看到实时运行状态。
+
+---
+
+## 5.4 跨平台 CLI 快速巡检命令
 
 **Windows PowerShell：**
 ```powershell
@@ -38,11 +46,11 @@ RoofTop Lab 内置交易时段纪律监控与双向调仓确认机制，坚持 *
 .\.venv\Scripts\python.exe -m app.cli --json mail status
 ```
 
-**macOS zsh：**
+**macOS zsh（`cd ~/.rooftop-lab/runtime` 后执行）：**
 ```zsh
-rooftop-lab --json quant watch_list
-rooftop-lab --json watch snapshot --symbols 510300,518880,600036 --category etf --rankings --threshold 1.5
-rooftop-lab --json mail status
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json quant watch_list
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json watch snapshot --symbols 510300,518880,600036 --category etf --rankings --threshold 1.5
+~/.rooftop-lab/venv/bin/python3 -m app.cli --json mail status
 ```
 
 > 本章节检索与展示由 L2 算子 `operators/tutorial_helper.py` 提供支持。
