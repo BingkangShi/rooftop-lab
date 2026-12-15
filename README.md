@@ -99,6 +99,20 @@ What this single command does automatically:
 
 ---
 
+## How to Open RoofTop Lab UI in Each Agent App / 五大客户端界面入口指南
+
+Different Agent Apps have different UI architectures — **not every app has a permanent standalone plugin page like DSH**. Use the native entry point for your client:
+
+| Agent App | Native UI Entry / 打开 RoofTop Lab 界面方式 | Where to Check Plugin & Skills / 查看插件与技能位置 |
+| :--- | :--- | :--- |
+| **DeepSeek Harness (DSH)** | Open the built-in **RoofTop Lab** plugin tab directly (full 5-view topbar workbench). | DSH Plugin Manager |
+| **Google Antigravity** | Open **RoofTop Lab** from the left global sidebar or right aux-pane `+` menu, or ask the agent to call `rooftop_open_panel`. | Antigravity Plugins Manager |
+| **Hermes Agent** | Click **`RoofTop Lab :18765`** at the bottom-right status bar to toggle the right-hand 5-view workspace pane. | `~/.hermes/desktop-plugins/rooftop-lab` & `skills/finance/` |
+| **OpenAI Codex** | Open a workspace folder first (avoids *"无法加载工作空间设置"* when clicking Try Now), then ask Codex in chat to call **`rooftop_open_panel`** to render the interactive MCP App panel inline — or open `http://127.0.0.1:18765/?view=overview` in your browser for the full-screen 5-view workbench. | Codex **Plugins / MCP** settings |
+| **Tencent WorkBuddy** (macOS v5.13+) | Ask WorkBuddy in chat to call **`rooftop_open_panel`** — WorkBuddy automatically opens the interactive **MCP Apps** panel in the **right-hand workbench** and pins a reopenable card in chat; or open `http://127.0.0.1:18765/?view=overview` in your browser. | Left sidebar **「专家」→「技能」→「已安装」** (7 skills). For the hidden Plugins page on v5.13+, run `open "workbuddy://plugins"`. *(Do not manually add `rooftop-lab` to `~/.workbuddy/mcp.json`, which overrides auto-trusted plugin registration.)* |
+
+---
+
 ## Core Architecture: 5-View Visual Workbench, 4 MCP Tools & 7 Skills
 
 ### 5-View Visual Workbench (五视图投研工作台)

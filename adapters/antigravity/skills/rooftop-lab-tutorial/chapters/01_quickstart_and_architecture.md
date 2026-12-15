@@ -1,6 +1,22 @@
-# 第 1 章：顶部五大视图、K线筹码看板与连接状态核验
+# 第 1 章：各 Agent 客户端入口、顶部五大视图、K线筹码看板与连接状态核验
 
-**RoofTop Lab** 是运行于 **Windows** 与 **macOS** 的跨平台量化与事件投研插件，直接复用宿主 Coding Agent 自身配置的大模型（LLM），通过三大原生工具与顶部五大可视化视图闭环驱动投研。
+**RoofTop Lab** 是运行于 **Windows** 与 **macOS** 的跨平台量化与事件投研插件，直接复用宿主 Coding Agent 自身配置的大模型（LLM），通过原生 MCP 工具与顶部五大可视化视图闭环驱动投研。
+
+---
+
+## 1.0 不同 Agent App 如何打开 RoofTop Lab 界面
+
+五大 Agent App 的宿主 UI 设计不同，**并非所有客户端都提供类似 DSH 的常驻独立插件标签页**：
+
+| Agent App | 宿主 UI 形态 | 如何打开 RoofTop Lab 界面 | 如何查看已安装的插件/技能 |
+| :--- | :--- | :--- | :--- |
+| **DeepSeek Harness (DSH)** | 原生常驻独立插件页 | 直接在 DSH 中打开 **RoofTop Lab** 插件页，完整展示顶部五视图工作台 | DSH 插件管理列表 |
+| **Google Antigravity** | 侧边栏 + 右侧辅栏 MCP App | 点击左侧全局栏或右侧辅栏 `+` 中的 **RoofTop Lab**，或在对话中调用 `rooftop_open_panel` | Antigravity 插件管理器 |
+| **Hermes Agent** | 桌面右侧工作区面板 | 点击窗口**底部状态栏右下角 `RoofTop Lab :18765`**，弹出与 DSH 对齐的 5 视图右侧面板 | `~/.hermes/desktop-plugins/rooftop-lab` 与 `skills/finance/` |
+| **OpenAI Codex** | 无常驻插件页（对话内按需渲染 MCP App） | 1. 先在 Codex 中打开/选中一个本地工作区文件夹（避免点「立即试用」报“无法加载工作空间设置”）；<br>2. 在对话中输入“调用 `rooftop_open_panel` 打开 RoofTop Lab 总览”（或指定 `事件预测`/`因子&策略市场`/`回测`/`财经资料库`），直接在对话中渲染交互面板；<br>3. 如需全屏大屏五视图，点击返回的本地链接或在浏览器打开 `http://127.0.0.1:18765/?view=overview` | Codex 左侧 **Plugins / 插件** 与 MCP 设置 |
+| **腾讯 WorkBuddy**（macOS v5.13+） | 无左侧栏插件页（右侧工作台 MCP Apps 面板） | 1. 在对话中输入“调用 `rooftop_open_panel` 打开 RoofTop Lab”，窗口**右侧工作台（MCP Apps 面板）**自动展开交互界面，对话中同时生成可重开的卡片；<br>2. 如需全屏大屏五视图，直接访问 `http://127.0.0.1:18765/?view=overview` | 左侧栏 **「专家」→「技能」→「已安装」** 查看全部 7 个技能；如需查看隐藏插件页，在终端运行 `open "workbuddy://plugins"`（切勿手动在 `~/.workbuddy/mcp.json` 中重复添加 `rooftop-lab`） |
+
+> **统一兜底大屏入口**：只要通过任意客户端拉起本地运行时（或调用过任意 `rooftop_*` 工具），浏览器访问 `http://127.0.0.1:18765/?view=overview` 即可使用完整五视图工作台，访问 `http://127.0.0.1:18765/?mode=plugin-settings&view=userinfo` 可直达登录与会员管理页。
 
 ---
 

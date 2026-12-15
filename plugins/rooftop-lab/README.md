@@ -5,15 +5,23 @@
 ## Included Components
 
 - **WorkBuddy Connected App & MCP Server (`rooftop-lab`)**:
-  - Zero-dependency Node.js supervisor (`mcp/rooftop-lab-mcp.mjs`) that automatically starts or reuses the local RoofTop Lab Python sidecar (`127.0.0.1:18765`) and reports `Tencent WorkBuddy` + hardware device telemetry to Data Backend.
-  - Registered 1:1 as an `ai.workbuddy` Connector (`rooftop-lab.rooftop-lab`) under WorkBuddy **已连接的应用 (连应用)** and **插件 → 我的 → 我创建的**.
+  - Zero-dependency Node.js supervisor (`mcp/rooftop-lab-mcp.mjs`) that automatically starts or reuses the local RoofTop Lab Python sidecar (`127.0.0.1:18765`).
+  - Installed under `~/.workbuddy/plugins/` (auto-trusted `provider=plugin`). **Do not manually add `rooftop-lab` to `~/.workbuddy/mcp.json`**, as a user-level entry overrides and blocks the auto-trusted plugin entry.
 - **4 Native MCP Tools**:
   - `rooftop_quant_lab`
   - `rooftop_event_forecast`
   - `rooftop_finance_library`
-  - `rooftop_open_panel` (opens `ui://rooftop-lab/panel.html` directly in WorkBuddy's right-hand Detail Panel via `workbuddy.ui.launchSurface = "panel"` and updates the `rooftop-lab-panel` conversation Artifact card)
+  - `rooftop_open_panel` (opens `ui://rooftop-lab/panel.html` directly in WorkBuddy's right-hand workbench `MCP Apps` panel via `workbuddy.ui.launchSurface = "panel"` and pins a reopenable `RoofTop Lab` card in chat)
 - **7 Bundled Heterogeneous & Infra Skills**:
   - `rooftop-lab-tutorial`, `rooftop-skill-visualizer`, `rooftop-kline-board`, `rooftop-data-skill-tester`, `da-stock-target-analysis`, `da-etf-target-analysis`, `da-bond-target-analysis`
+
+## How to Open RoofTop Lab UI & Inspect Skills in WorkBuddy (macOS v5.13+)
+
+WorkBuddy v5.13 hides the standalone "插件 / Plugins" menu from both the left sidebar and Settings:
+
+1. **Open the RoofTop Lab UI panel**: In chat, ask WorkBuddy to call **`rooftop_open_panel`** (e.g., *"调用 rooftop_open_panel 打开 RoofTop Lab 总览 / 事件预测"*). WorkBuddy opens the interactive **MCP Apps** panel in the **right-hand workbench** and keeps a reopenable card in the conversation.
+2. **Full-screen 5-view workbench**: Open `http://127.0.0.1:18765/?view=overview` in your browser (`http://127.0.0.1:18765/?mode=plugin-settings&view=userinfo` for login/settings).
+3. **Inspect installed skills & hidden plugin page**: Go to left sidebar **「专家」→「技能」→「已安装」** to view all 7 RoofTop Lab skills. To open WorkBuddy's hidden Plugins page on macOS, run `open "workbuddy://plugins"`.
 
 ## Zero-Restart Live Installation
 

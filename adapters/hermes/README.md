@@ -9,8 +9,8 @@ Provides full functional and UI parity integration with Hermes Agent (CLI, Gatew
      - `回测` (`strategy`)
      - `事件预测` (`graphs`)
      - `财经资料库` (`reports`)
-   - Topbar quick controls on the right: `查找` (`openQuickFind`), `RoofTop MCP服务器` live connection status, `用户名`, `会员等级`, and `⚙️ 插件设置` (`userinfo` / `membership`), plus a statusbar indicator chip (`statusBar.right`).
-   - Automatically propagates `agent_app=Hermes%20Agent` on every sidecar iframe URL and `X-Rooftop-Agent-App: Hermes%20Agent` headers on `/api/auth/status` and `/api/account/profile` requests for accurate `:8770` Data Backend identity telemetry.
+   - Topbar quick controls on the right: `查找` (`openQuickFind`), `RoofTop MCP服务器` live connection status, `用户名`, `会员等级`, and `⚙️ 插件设置` (`userinfo` / `membership`), plus a clickable bottom-right statusbar button (`RoofTop Lab :18765`) that opens/reveals the right-hand workspace pane without creating duplicate panes.
+   - Automatically displays a full-pane dimmed loading spinner while the embedded RoofTop Lab workspace loads.
 2. **Hermes Native Skills (`skills/finance/` — all 7 canonical skills)**:
    - `da-bond-target-analysis`
    - `da-etf-target-analysis`

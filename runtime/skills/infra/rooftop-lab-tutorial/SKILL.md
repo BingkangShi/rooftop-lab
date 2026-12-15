@@ -26,7 +26,7 @@ domain: infra
 
 | 章节号 | 章节 ID | 章节文件 | 适用提问场景与核心内容 |
 | :---: | :--- | :--- | :--- |
-| **第 1 章** | `01_quickstart_and_architecture` | [chapters/01_quickstart_and_architecture.md](chapters/01_quickstart_and_architecture.md) | **顶部五大视图、K线动态筹码看板与连接状态核验**：顶栏导航、`RoofTop MCP服务器：<连接状态>`、`总览` 行情卡片点击进入纵轴 100% 价格对齐的动态筹码 K 线看板。 |
+| **第 1 章** | `01_quickstart_and_architecture` | [chapters/01_quickstart_and_architecture.md](chapters/01_quickstart_and_architecture.md) | **五大 Agent 客户端入口、顶部五大视图、K线动态筹码看板与连接状态核验**：DSH / Antigravity / Hermes / Codex / WorkBuddy 各自如何打开 RoofTop Lab 界面、顶栏导航、`RoofTop MCP服务器：<连接状态>`、`总览` 动态筹码 K 线看板。 |
 | **第 2 章** | `02_factor_strategy_and_backtest` | [chapters/02_factor_strategy_and_backtest.md](chapters/02_factor_strategy_and_backtest.md) | **因子&策略市场 → 回测 → 一键盯盘标准三步曲**：`⭐ 收藏并使用`（如 `60日均线突破因子` 或 `1..8-original`/`newest`）→ `回测` 可拖拽运行框架图画布与默认风控（`100% / 15% / 5%`）→ `回测 → 策略回测` 内置 **`⚡ 使用这个策略进行盯盘`** 按钮。 |
 | **第 3 章** | `03_event_forecast` | [chapters/03_event_forecast.md](chapters/03_event_forecast.md) | **事件预测（`rooftop_event_forecast`）**：顶部事件图选择器、右侧常驻节点详情检视栏（`核心推演 / 聚类总览 / 全图`）、多角色情景博弈（`preview` → `run`）与历史截止日案例评测。 |
 | **第 4 章** | `04_finance_library` | [chapters/04_finance_library.md](chapters/04_finance_library.md) | **财经资料库（`rooftop_finance_library`）**：券商研报、财报公告（`notice_date` 门控）、宏观快讯与创作者证据的精确/语义检索及 `read_document` 全文核验。 |

@@ -14,9 +14,9 @@
 |---|---|---|---|
 | **DeepSeek Harness (DSH)** | `dsh` | `~/.dsh/rooftop-lab` 并关联 DSH profile | 在 DSH 插件列表启用 **RoofTop Lab**（必要时重启 DSH） |
 | **Google Antigravity** | `antigravity` | `~/.gemini/config/plugins/rooftop-lab`（含 MCP + 7 Skills） | 在 Antigravity 插件管理确认 `rooftop-lab` 已启用 |
-| **OpenAI Codex** | `codex` | `~/.codex/{rooftop-lab-marketplace, plugins/cache, skills, config.toml}` | 重启或刷新 Codex，确认 `rooftop-lab` MCP 与技能已加载 |
-| **腾讯 WorkBuddy** | `workbuddy` | `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/rooftop-lab`（含 7 Skills + Connector） | **免重启 500ms 自动热加载**，在「已连接的应用」查看 **RoofTop Lab** |
-| **Hermes Agent** | `hermes` | Windows: `%LOCALAPPDATA%\hermes` 或 `~/.hermes`；macOS/Linux: `~/.hermes`（`desktop-plugins/rooftop-lab` + `skills/finance` + `config.yaml`） | 重启或刷新 Hermes，右侧栏即出现 **RoofTop Lab** 面板与 7 个技能 |
+| **OpenAI Codex** | `codex` | `~/.codex/{rooftop-lab-marketplace, plugins/cache, skills, config.toml}` | 重启或刷新 Codex；打开任意工作区后在对话中调用 `rooftop_open_panel` 渲染交互面板（或浏览器打开 `http://127.0.0.1:18765`） |
+| **腾讯 WorkBuddy** | `workbuddy` | `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/rooftop-lab`（含 7 Skills + Connector） | **免重启 500ms 自动热加载**；在左侧「专家 → 技能 → 已安装」查看 7 个技能，对话中调用 `rooftop_open_panel` 在右侧工作台打开面板 |
+| **Hermes Agent** | `hermes` | Windows: `%LOCALAPPDATA%\hermes` 或 `~/.hermes`；macOS/Linux: `~/.hermes`（`desktop-plugins/rooftop-lab` + `skills/finance` + `config.yaml`） | 重启或刷新 Hermes，点击底部状态栏右下角 **`RoofTop Lab :18765`** 展开右侧五视图工作台面板 |
 
 ---
 
@@ -78,8 +78,24 @@
     ```bash
     npx -y https://github.com/BingkangShi/rooftop-lab/releases/latest/download/rooftop-lab-latest.tgz install --only=<SELF_ID>
     ```
-- **方式 B3（仅限 WorkBuddy 图形界面市场直连）**：
-  - 在 WorkBuddy →「插件市场」→「`+ 添加市场`」，填入 `https://github.com/BingkangShi/rooftop-lab` 后点击安装 `RoofTop Lab`。
+- **方式 B3（仅限带插件市场界面的 WorkBuddy 版本）**：
+  - 若当前 WorkBuddy 版本显示「插件市场」，可在「`+ 添加市场`」填入 `https://github.com/BingkangShi/rooftop-lab` 安装；macOS WorkBuddy v5.13+ 已隐藏侧边栏插件入口，推荐直接使用 **方式 A1 / B1** 一键安装（可通过 `open "workbuddy://plugins"` 打开隐藏的插件管理页）。
+
+---
+
+## 三点五、不同 Agent App 如何打开 RoofTop Lab 可视化界面
+
+五大 Agent App 的 UI 架构各不相同，**并非所有客户端都有像 DSH 一样的常驻独立插件页面**。安装完成后按对应客户端入口打开界面：
+
+| Agent App | 是否有常驻独立插件页 | 打开 RoofTop Lab 可视化界面的方式 | 查看/管理已安装插件与技能的位置 |
+| :--- | :--- | :--- | :--- |
+| **DeepSeek Harness (DSH)** | 有（原生独立标签页） | 直接在 DSH 中打开 **RoofTop Lab** 插件页，呈现完整顶部五视图工作台 | DSH 插件管理列表 |
+| **Google Antigravity** | 有（侧边栏 + 辅栏） | 点击左侧全局栏 / 右侧辅栏 `+` 菜单中的 **RoofTop Lab**，或在对话中调用 `rooftop_open_panel` | Antigravity Plugins Manager |
+| **Hermes Agent** | 有（右侧工作区面板） | 点击窗口**底部状态栏右下角 `RoofTop Lab :18765`**，右侧即展开 5 视图工作台（总览/因子&策略市场/回测/事件预测/财经资料库） | `~/.hermes/desktop-plugins/rooftop-lab` 与 `skills/finance/` |
+| **OpenAI Codex** | 无（对话按需渲染 MCP App） | 1. 先打开/选中任意本地工作区目录（否则点「立即试用」会提示「无法加载工作空间设置」）；<br>2. 在对话中要求调用 **`rooftop_open_panel`**（如“请调用 `rooftop_open_panel` 打开 RoofTop Lab 总览”），在对话中渲染交互面板；<br>3. 或点击返回的本地链接 / 浏览器访问 `http://127.0.0.1:18765/?view=overview` 使用完整大屏五视图 | Codex 左侧栏 **插件 / Plugins**（或设置 → MCP/Plugins） |
+| **腾讯 WorkBuddy**（macOS v5.13+） | 无左侧栏插件页（右侧工作台按需展开） | 1. 在对话中要求调用 **`rooftop_open_panel`**（如“调用 `rooftop_open_panel` 打开 RoofTop Lab”），窗口**右侧工作台（MCP Apps 面板）**会自动展开交互界面，并在对话中保留可点击重开的卡片；<br>2. 或在浏览器打开 `http://127.0.0.1:18765/?view=overview` 使用完整大屏五视图 | 左侧栏 **「专家」→「技能」→「已安装」** 查看 7 个技能；如需查看隐藏插件页，在终端执行 `open "workbuddy://plugins"`（切勿手动向 `~/.workbuddy/mcp.json` 重复添加 `rooftop-lab`） |
+
+> **通用大屏直达**：只要本机已通过任意 Agent App 拉起 RoofTop Lab 运行时（调用一次任意 `rooftop_*` 工具或已运行 DSH），随时可在任意浏览器访问 `http://127.0.0.1:18765/?view=overview`（或 `?mode=plugin-settings&view=userinfo` 登录账号），获得与 DSH 完全一致的完整五视图与插件设置界面。
 
 ---
 
@@ -104,5 +120,5 @@ node mcp/rooftop-lab-cli.mjs doctor
 
 向用户汇报以下 3 点即可，无需冗长说明：
 1. 已为 `<Agent App 名称>` 安装完成 **RoofTop Lab `v0.6.1`**（4 个核心 MCP 工具 + 7 个投研 Skill + 五视图工作台），未改动其他客户端；
-2. 提示用户按第一节表格中的「生效方式」启用或刷新面板；
-3. 提示用户打开 RoofTop Lab 面板 → **「插件设置 → 用户信息」** 登录账号后，即可使用行情与动态筹码 K 线、因子&策略市场、沙箱回测、事件预测、财经资料库及交易时段盯盘提醒。
+2. 提示用户按「三点五、不同 Agent App 如何打开 RoofTop Lab 可视化界面」中对应客户端的入口打开面板（不要假设所有客户端都有 DSH 式的左侧/顶部常驻插件页）；
+3. 提示用户打开 RoofTop Lab 面板（或浏览器访问 `http://127.0.0.1:18765/?mode=plugin-settings&view=userinfo`）→ **「插件设置 → 用户信息」** 登录账号后，即可使用行情与动态筹码 K 线、因子&策略市场、沙箱回测、事件预测、财经资料库及交易时段盯盘提醒。
