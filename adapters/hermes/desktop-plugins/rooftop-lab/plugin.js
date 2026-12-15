@@ -590,32 +590,83 @@ function RoofTopLabPane() {
   })
 }
 
-function RoofTopLabChip({ ctx }) {
+const WORKSPACE_PANE_KEY = `${ID}:workbench`
+const WORKSPACE_PANE_FULL_ID = `plugin-workspace:${WORKSPACE_PANE_KEY}`
+const STATIC_PANE_FULL_ID = `${ID}:pane`
+let activeWorkspaceClose = null
+
+function openOrFocusRoofTopPane() {
+  if (typeof host.openWorkspace === 'function') {
+    try {
+      if (activeWorkspaceClose) {
+        const visAtom =
+          typeof host.paneVisibility === 'function'
+            ? host.paneVisibility(WORKSPACE_PANE_FULL_ID)
+            : null
+        const isVisible = Boolean(
+          visAtom && typeof visAtom.get === 'function' ? visAtom.get() : false,
+        )
+        if (typeof host.undismissPane === 'function') {
+          host.undismissPane(WORKSPACE_PANE_FULL_ID)
+        }
+        if (typeof host.revealPane === 'function') {
+          host.revealPane(WORKSPACE_PANE_FULL_ID)
+        }
+        if (isVisible) return true
+        // Re-open cleanly if pane was dismissed or closed externally
+        try {
+          activeWorkspaceClose()
+        } catch {
+          // ignore
+        }
+        activeWorkspaceClose = null
+      }
+      const closeFn = host.openWorkspace(WORKSPACE_PANE_KEY, {
+        title: 'RoofTop Lab',
+        surface: 'tool-panel',
+        minWidth: '460px',
+        render: () => jsx(RoofTopLabPane, {}),
+        onClose: () => {
+          activeWorkspaceClose = null
+        },
+      })
+      activeWorkspaceClose = typeof closeFn === 'function' ? closeFn : () => {}
+      return true
+    } catch {
+      // Fallback to static pane reveal below
+    }
+  }
+  try {
+    if (typeof host.undismissPane === 'function') {
+      host.undismissPane(STATIC_PANE_FULL_ID)
+    }
+    if (typeof host.revealPane === 'function') {
+      host.revealPane(STATIC_PANE_FULL_ID)
+      return true
+    }
+  } catch {
+    // ignore
+  }
+  return false
+}
+
+function RoofTopLabChip() {
   const hostT = usePluginI18n(ID)
   const { t } = useRoofTopHermesLang(hostT)
 
   const handleClick = () => {
     haptic('tap')
-    try {
-      if (ctx && typeof ctx.runAction === 'function') {
-        const actions = typeof ctx.listActions === 'function' ? ctx.listActions() : []
-        const rightToggle = Array.isArray(actions)
-          ? actions.find((a) => typeof a?.id === 'string' && /right|sidebar|pane|layout/i.test(a.id))
-          : null
-        if (rightToggle) {
-          ctx.runAction(rightToggle.id)
-        }
-      }
-    } catch {
-      // ignore
+    const opened = openOrFocusRoofTopPane()
+    if (!opened) {
+      host.notify({ kind: 'info', message: t('chipToast') })
     }
-    host.notify({ kind: 'info', message: t('chipToast') })
   }
 
   return jsx(Tip, {
     label: t('chipTip'),
     children: jsx('button', {
       type: 'button',
+      'data-rooftop-chip': '1',
       className: cn(
         'inline-flex h-full items-center gap-1 px-1.5 text-[0.6875rem] transition-colors',
         'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground',
@@ -644,15 +695,36 @@ function RoofTopLabSettingsPage() {
   return jsxs('div', {
     className: 'flex flex-col gap-3 p-4 text-xs',
     children: [
-      jsx('div', {
-        className: 'text-sm font-semibold',
-        children: 'RoofTop Lab · 量化投研五视图工作台',
+      jsxs('div', {
+        className: 'flex items-center justify-between gap-2',
+        children: [
+          jsx('div', {
+            className: 'text-sm font-semibold',
+            children: 'RoofTop Lab · 量化投研五视图工作台',
+          }),
+          jsx('button', {
+            type: 'button',
+            onClick: () => {
+              haptic('tap')
+              openOrFocusRoofTopPane()
+            },
+            className: cn(
+              'rounded px-2.5 py-1 text-xs font-medium transition-colors',
+              'hover:bg-(--chrome-action-hover)',
+            ),
+            style: {
+              color: 'var(--ui-accent)',
+              border: '1px solid var(--ui-accent)',
+            },
+            children: '打开 RoofTop Lab 工作台',
+          }),
+        ],
       }),
       jsx('div', {
         style: { color: 'var(--ui-text-secondary)' },
         children:
           online === true
-            ? '本地投研服务 (:18765) 连接正常。可在右侧 RoofTop Lab 面板切换总览、因子&策略市场、回测、事件预测、财经资料库与插件设置。'
+            ? '本地投研服务 (:18765) 连接正常。点击底部状态栏右下角「RoofTop Lab :18765」或上方按钮即可打开五视图投研工作台。'
             : online === false
               ? '本地投研服务 (:18765) 待启动。在对话中调用任意 rooftop_* 工具将自动启动 Sidecar。'
               : '正在检测本地投研服务 (:18765)...',
@@ -675,27 +747,29 @@ export default {
   register(ctx) {
     ctx.i18n.register(HERMES_I18N)
 
-    ctx.register({
-      id: 'pane',
-      area: 'panes',
-      title: 'RoofTop Lab',
-      data: {
-        placement: 'right',
-        width: '560px',
-        minWidth: '380px',
-        collapsible: true,
-        dock: { pane: 'workspace', pos: 'right' },
-        tabTitle: () => 'RoofTop Lab',
-        tabTitleText: () => 'RoofTop Lab',
-      },
-      render: () => jsx(RoofTopLabPane, {}),
-    })
+    if (typeof host.openWorkspace !== 'function') {
+      ctx.register({
+        id: 'pane',
+        area: 'panes',
+        title: 'RoofTop Lab',
+        data: {
+          placement: 'right',
+          width: '560px',
+          minWidth: '380px',
+          collapsible: true,
+          dock: { pane: 'workspace', pos: 'right' },
+          tabTitle: () => 'RoofTop Lab',
+          tabTitleText: () => 'RoofTop Lab',
+        },
+        render: () => jsx(RoofTopLabPane, {}),
+      })
+    }
 
     ctx.register({
       id: 'chip',
       area: 'statusBar.right',
       order: 130,
-      render: () => jsx(RoofTopLabChip, { ctx }),
+      render: () => jsx(RoofTopLabChip, {}),
     })
 
     if (typeof ctx.registerSettingsPage === 'function') {
@@ -704,6 +778,19 @@ export default {
         title: 'RoofTop Lab',
         order: 40,
         render: () => jsx(RoofTopLabSettingsPage, {}),
+      })
+    }
+
+    if (typeof ctx.onDispose === 'function') {
+      ctx.onDispose(() => {
+        if (activeWorkspaceClose) {
+          try {
+            activeWorkspaceClose()
+          } catch {
+            // ignore
+          }
+          activeWorkspaceClose = null
+        }
       })
     }
   },
