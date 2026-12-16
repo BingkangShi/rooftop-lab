@@ -9,8 +9,8 @@
   "variant": "newest",
   "base_skill_name": "rooftop-official-strategy-skill-5-original",
   "base_strategy_id": "rooftop_official_strategy_skill_5_original",
-  "version_tag": "20261215_0300",
-  "date_key": "20261215",
+  "version_tag": "20261214_0300",
+  "date_key": "20261214",
   "is_daily_recommended": true,
   "title": "RoofTop官方推荐策略skill-5-newest",
   "description": "财报基本面 · 三表排雷自演进与情景记忆调权：每期根据已正式披露的公司季报，先检查真实利润、存货现金流和估值高低；再结合历史相似市场风格，自动调整“红利防守”与“科技进攻”规则的权重比例，在避开财务造假与爆雷股的同时捕捉绩优股。",
@@ -21,5 +21,5 @@
   "backtest_id": "rooftop_official_strategy_skill_5_newest",
   "backtest_label": "前往「策略回测」",
   "source_kind": "recommended_strategy_daily",
-  "pushed_at": "2026-12-15T16:01:33.226538+00:00"
+  "pushed_at": "2026-12-13T20:20:44.690733+00:00"
 }

@@ -1822,6 +1822,11 @@ Commands / 命令:
                                   Zero-VPN lossless update for configured Agent Apps (alias: upgrade)
   rooftop-lab doctor              只读诊断 Python 环境、:18765 本地投研服务与 5 大 Agent 安装状态
                                   Read-only health check across Python, :18765 sidecar, and all 5 Agent Apps
+  rooftop-lab filing <subcmd>     财报查询: list | summary | metrics | section | search (CN/HK/US/TW/KR/JP)
+  rooftop-lab research <subcmd>   机构研报: search | read
+  rooftop-lab series <subcmd>     机构指标序列: search | get
+  rooftop-lab consensus timeline  机构共识观点时间线追踪
+  rooftop-lab quota status        查看当前账号与设备共享配额状态
   rooftop-lab                     默认以标准 stdio MCP Server 模式启动（兼容所有 MCP 客户端）
                                   Default: run universal stdio MCP Server (100% compatible with npx -y rooftop-lab)
   rooftop-lab --help | --version  显示本帮助信息或版本号
@@ -2275,12 +2280,111 @@ async function runDoctor() {
 }
 
 // ============================================================================
+// Passthrough: Filings & Institutional Research Unified CLI v1.0
+// ============================================================================
+
+const FILINGS_RESEARCH_GROUPS = new Set(['filing', 'research', 'series', 'consensus', 'quota'])
+
+function isFilingsResearchInvocation(argv) {
+  let idx = 0
+  while (idx < argv.length) {
+    const tok = String(argv[idx] || '').trim()
+    if (tok === '--json') {
+      idx += 1
+    } else if (tok === '--format' && idx + 1 < argv.length) {
+      idx += 2
+    } else if (tok.startsWith('--format=')) {
+      idx += 1
+    } else {
+      break
+    }
+  }
+  if (idx >= argv.length) return false
+  return FILINGS_RESEARCH_GROUPS.has(String(argv[idx] || '').trim())
+}
+
+function runFilingsResearchPassthrough(argv) {
+  const layout = resolveSourceLayout()
+  const checkoutHasMod = isFile(join(layout.runtimeSourceRoot, 'app', 'filings_research_cli.py'))
+  const stableRuntime = join(HOME, '.rooftop-lab', 'runtime')
+  const runtimeRoot = checkoutHasMod
+    ? layout.runtimeSourceRoot
+    : isFile(join(stableRuntime, 'app', 'filings_research_cli.py'))
+      ? stableRuntime
+      : layout.runtimeSourceRoot
+
+  const pyFound = discoverPython(runtimeRoot)
+  if (!pyFound) {
+    const errPayload = {
+      ok: false,
+      code: 'PYTHON_UNAVAILABLE',
+      error: 'PYTHON_UNAVAILABLE',
+      message: '未检测到 Python 3.10+ 运行环境，请先执行 `rooftop-lab install` 或配置 ROOFTOP_LAB_PYTHON。',
+      exit_code: 50,
+    }
+    console.log(JSON.stringify(errPayload, null, 2))
+    process.exitCode = 50
+    return
+  }
+
+  // Strip `--json` prefix if provided before subcommand (JSON is already default format)
+  const forwardArgs = []
+  let leading = true
+  for (const tok of argv) {
+    if (leading && tok === '--json') {
+      continue
+    }
+    leading = false
+    forwardArgs.push(tok)
+  }
+
+  const pyDepsDir = join(HOME, '.rooftop-lab', 'pydeps')
+  const existingPyPath = String(process.env.PYTHONPATH || '').trim()
+  const mergedPyPath = [runtimeRoot, isDir(pyDepsDir) ? pyDepsDir : '', existingPyPath].filter(Boolean).join(delimiter)
+
+  const res = spawnSync(
+    pyFound.command,
+    [...pyFound.prefixArgs, '-m', 'app.filings_research_cli', ...forwardArgs],
+    {
+      cwd: runtimeRoot,
+      stdio: 'inherit',
+      windowsHide: true,
+      env: {
+        ...process.env,
+        PYTHONUTF8: '1',
+        PYTHONIOENCODING: 'utf-8',
+        PYTHONPATH: mergedPyPath,
+      },
+    },
+  )
+
+  if (res.error) {
+    const errPayload = {
+      ok: false,
+      code: 'BACKEND_UNAVAILABLE',
+      error: 'BACKEND_UNAVAILABLE',
+      message: `无法启动 Python CLI: ${res.error.message}`,
+      exit_code: 50,
+    }
+    console.log(JSON.stringify(errPayload, null, 2))
+    process.exitCode = 50
+    return
+  }
+  process.exitCode = typeof res.status === 'number' ? res.status : 50
+}
+
+// ============================================================================
 // Main Entrypoint Dispatch
 // ============================================================================
 
 async function main() {
   const argv = process.argv.slice(2)
   const first = String(argv[0] || '').trim()
+
+  if (isFilingsResearchInvocation(argv)) {
+    runFilingsResearchPassthrough(argv)
+    return
+  }
 
   if (first === '--help' || first === '-h' || first === 'help') {
     printHelp()

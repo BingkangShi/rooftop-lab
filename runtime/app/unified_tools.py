@@ -68,6 +68,17 @@ FINANCE_LIBRARY_OPERATIONS = (
     "creator_evidence",
     "research_context",
     "sync_library",
+    "filing_list",
+    "filing_summary",
+    "filing_metrics",
+    "filing_section",
+    "filing_search",
+    "research_search",
+    "research_read",
+    "series_search",
+    "series_get",
+    "consensus_timeline",
+    "quota_status",
 )
 
 
@@ -955,11 +966,23 @@ def dispatch_event_forecast(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 def dispatch_finance_library(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Tool 3 (``POST /api/tools/finance-library``): 财经资料库."""
-    from . import chat, finance_library, reports, search, server, video_backend
+    from . import chat, filings_research_cli, finance_library, reports, search, server, video_backend
+
+    if isinstance(payload.get("params"), dict):
+        payload = {**payload["params"], **{k: v for k, v in payload.items() if k != "params"}}
 
     op = str(payload.get("operation") or payload.get("action") or "").strip().lower()
     if op not in FINANCE_LIBRARY_OPERATIONS:
         raise ValueError(f"不支持的 finance-library operation：{op!r}。可选值：{', '.join(FINANCE_LIBRARY_OPERATIONS)}")
+
+    if op in filings_research_cli.FILINGS_RESEARCH_ACTIONS:
+        res, http_status, _extra_headers, _exit_code = filings_research_cli.execute_action(op, payload)
+        out_res = dict(res) if isinstance(res, dict) else {"result": res}
+        if http_status == 429:
+            out_res["ok"] = False
+            out_res["http_status"] = 429
+            out_res.setdefault("agent_action", "STOP_AND_SUMMARIZE")
+        return _wrap_tool_response("finance-library", op, out_res)
 
     query = str(payload.get("query") or payload.get("q") or "").strip()
     mode = str(payload.get("mode") or "exact").strip().lower()

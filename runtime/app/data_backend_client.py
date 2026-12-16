@@ -530,6 +530,24 @@ def _ensure_easytier_if_configured(settings):
     return None
 
 
+def get_device_id() -> str:
+    """Stable per-device identifier shared across CLI, MCP, and Sidecar so quota pools stay unified."""
+    explicit = os.environ.get('ROOFTOP_DEVICE_ID', '').strip()
+    if explicit:
+        return explicit[:64]
+    try:
+        primary_mac, _ = get_device_mac_addresses()
+    except Exception:
+        primary_mac = ''
+    host = (_CLIENT_HOST or 'localhost').strip().lower()
+    if primary_mac:
+        seed = f'mac:{primary_mac}|host:{host}'
+        return 'dev-' + hashlib.sha256(seed.encode('utf-8')).hexdigest()[:16]
+    user = (_CLIENT_USER or 'user').strip().lower()
+    seed = f'host:{host}|user:{user}|plat:{platform.system().lower()}'
+    return 'dev-' + hashlib.sha256(seed.encode('utf-8')).hexdigest()[:16]
+
+
 def _headers(settings):
     key = settings.get('api_key', '')
     auth = {'Authorization': 'Bearer ' + key, 'X-Rooftop-Key': key} if key else {}
@@ -583,7 +601,13 @@ def _headers(settings):
         telemetry['X-Rooftop-Client-Latency-Ms'] = f'{rtt_ms:.2f}'
     if net_rtt_ms > 0:
         telemetry['X-Rooftop-Network-Rtt-Ms'] = f'{net_rtt_ms:.2f}'
-    return {'X-Rooftop-Client': 'application', 'X-Rooftop-Client-Id': get_scoped_client_instance_id(agent_app), **telemetry, **auth}
+    return {
+        'X-Rooftop-Client': 'application',
+        'X-Rooftop-Client-Id': get_scoped_client_instance_id(agent_app),
+        'X-Rooftop-Device-Id': get_device_id(),
+        **telemetry,
+        **auth,
+    }
 
 
 _shared_pool_lock = threading.Lock()
@@ -1287,6 +1311,97 @@ def request(path, *, body=None, timeout=30, quiet_health=False):
                         continue
                 _record_transport_outcome(False, active_settings, quiet_health=quiet_health)
             raise BackendError('无法连接数据后端，请检查服务是否运行') from None
+
+
+def request_raw(path, *, body=None, timeout=30, extra_headers=None, quiet_health=False):
+    """Send an authenticated request to Data Backend and return `(status_code, payload, headers)`.
+
+    Unlike `request()`, this preserves non-2xx JSON payloads and headers (such as HTTP 429
+    with `Retry-After`, `agent_action`, and `quota`) without retrying on 429/4xx responses.
+    """
+    settings = config()
+    if not settings or settings.get('enabled') is False:
+        raise BackendError('尚未连接数据后端', 'BACKEND_UNAVAILABLE')
+    if not path.startswith('/v1/'):
+        raise BackendError('无效的数据接口路径', 'INVALID_PATH')
+    method = 'POST' if body is not None else 'GET'
+    if not application_request_allowed(method, path):
+        raise BackendError('应用端仅可读取数据后端，数据更新和配置请在数据后端操作', 'BACKEND_READ_ONLY')
+
+    can_failover_port = _is_standard_easytier_loopback_url(settings.get('base_url', ''))
+    if can_failover_port:
+        init_lp = int(urlsplit(settings['base_url']).port or 19770)
+        cur_pair: tuple[int, int] | None = (init_lp, LOCAL_TO_REMOTE_PORT_MAP.get(init_lp, 18770))
+        active_settings = _apply_port_pair_to_settings(settings, cur_pair)
+    else:
+        cur_pair = None
+        active_settings = settings
+
+    try:
+        _ensure_easytier_if_configured(active_settings)
+    except BackendError:
+        _record_transport_outcome(False, active_settings, quiet_health=quiet_health)
+        raise
+
+    connect_timeout = min(8.0, max(1.5, float(timeout)))
+    did_port_failover = False
+    max_attempts = 2 if can_failover_port else 1
+    for attempt in range(max_attempts):
+        try:
+            session = _session(active_settings)
+            hdrs = _headers(active_settings)
+            if isinstance(extra_headers, dict):
+                hdrs.update({str(k): str(v) for k, v in extra_headers.items() if v is not None})
+            with session.request(
+                method,
+                active_settings['base_url'].rstrip('/') + path,
+                json=body,
+                headers=hdrs,
+                timeout=(connect_timeout, timeout),
+                allow_redirects=False,
+            ) as response:
+                status_code = int(response.status_code)
+                resp_headers = {str(k): str(v) for k, v in getattr(response, 'headers', {}).items()}
+                try:
+                    payload = response.json()
+                except (ValueError, AttributeError):
+                    raw_text = getattr(response, 'text', '') or ''
+                    payload = {'ok': status_code < 400, 'raw': raw_text[:4000]}
+                if status_code in (421, 503) and isinstance(payload, dict):
+                    gate_code = str(payload.get('error') or '').strip()
+                    if (
+                        (status_code == 503 and gate_code == 'PORT_CAPACITY_FULL')
+                        or (status_code == 421 and gate_code == 'GATEWAY_PORT_PLATFORM_MISMATCH')
+                    ):
+                        if can_failover_port and not did_port_failover and cur_pair is not None:
+                            did_port_failover = True
+                            cur_pair = failover_active_port_pair(cur_pair, payload)
+                            active_settings = _apply_port_pair_to_settings(settings, cur_pair)
+                            continue
+                if status_code < 500:
+                    _record_transport_outcome(True, active_settings)
+                return status_code, payload, resp_headers
+        except requests.RequestException as exc:
+            _reset_transport_session()
+            if isinstance(exc, requests.ConnectionError):
+                try:
+                    from . import easytier_client as _ec
+                    _ec.invalidate_port_probe_cache()
+                except Exception:
+                    pass
+            if (
+                attempt + 1 < max_attempts
+                and can_failover_port
+                and not did_port_failover
+                and cur_pair is not None
+                and isinstance(exc, (requests.ConnectionError, requests.Timeout))
+            ):
+                did_port_failover = True
+                cur_pair = failover_active_port_pair(cur_pair)
+                active_settings = _apply_port_pair_to_settings(settings, cur_pair)
+                continue
+            _record_transport_outcome(False, active_settings, quiet_health=quiet_health)
+            raise BackendError('无法连接数据后端，请检查服务是否运行', 'BACKEND_UNAVAILABLE') from None
 
 
 def _write_cached_read_disk(folder: Path, file: Path, snapshot: dict) -> None:

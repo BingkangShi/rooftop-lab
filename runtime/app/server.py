@@ -709,7 +709,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print("[%s] %s" % (self.log_date_time_string(), fmt % args))
 
-    def _json(self, payload, status=HTTPStatus.OK):
+    def _json(self, payload, status=HTTPStatus.OK, extra_headers=None):
         accept_enc = (self.headers.get("Accept-Encoding") or "").lower()
         wants_gzip = "gzip" in accept_enc
         gz_body = None
@@ -729,6 +729,10 @@ class Handler(BaseHTTPRequestHandler):
         if gz_body is not None:
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
+        if isinstance(extra_headers, dict):
+            for hk, hv in extra_headers.items():
+                if hk and hv is not None:
+                    self.send_header(str(hk), str(hv))
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -867,6 +871,27 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(event_forecast_cache.cache_list())
             except ValueError as exc:
                 self._json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if parsed.path in (
+            "/api/filings/list",
+            "/api/filings/summary",
+            "/api/filings/metrics",
+            "/api/filings/section",
+            "/api/filings/search",
+            "/api/research/search",
+            "/api/research/read",
+            "/api/series/search",
+            "/api/series/get",
+            "/api/consensus/timeline",
+            "/api/quota/status",
+        ):
+            from urllib.parse import parse_qs
+            from . import filings_research_cli
+            payload_out, http_status, extra_headers = filings_research_cli.dispatch_http_query(
+                parsed.path,
+                parse_qs(parsed.query),
+            )
+            self._json(payload_out, status=http_status, extra_headers=extra_headers)
             return
         if parsed.path == "/api/desktop/activate":
             hook = globals().get("_DESKTOP_ACTIVATE_HOOK")

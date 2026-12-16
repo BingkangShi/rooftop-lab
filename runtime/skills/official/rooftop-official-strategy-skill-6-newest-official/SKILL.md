@@ -2,14 +2,14 @@
 name: rooftop-official-strategy-skill-6-newest
 title: "RoofTop官方推荐策略skill-6-newest"
 base_skill_name: "rooftop-official-strategy-skill-6-original"
-version_tag: "20261215_0300"
+version_tag: "20261214_0300"
 description: Atomic dependency-ordered sub-skill routing and pre-delivery verification system (Financial Statement Forensics, Forward PE Implied Years, Retail Crowding (L1-L5) & Dividend-Tech Barbell).
-version: "2.3.0-20261215_0300"
+version: "2.3.0-20261214_0300"
 architecture: "财报基本面 · 多角色财报审计与多空辩论风控"
 pit_cutoff: "2026-09-15"
 selected_subskills: 6
 token_reduction_pct: 56.76
-updated_at: "2026-12-15 03:00:21+08:00"
+updated_at: "2026-12-14 03:00:22+08:00"
 reasoning_effort: "xhigh"
 thinking_mode: "enabled"
 backtest_policy: "client_side_only"
@@ -127,14 +127,14 @@ backtest_policy: "client_side_only"
   - [x] [F_R03_BALANCE_SHEET_INVENTORY_PREPAID_FORENSICS] 严格核对企业在产业链中的位置（上游产能瓶颈原厂 vs 外购原材料模组厂/经销商分销消费品）
   - [x] [F_R03_BALANCE_SHEET_INVENTORY_PREPAID_FORENSICS] 检查经营活动现金流净额与净利润比值（ocf_to_np）是否低于 0.70 红线
 
-## 5. 每日最新投研规则增量快照 (`20261215_0300` · 截止 `2026-12-15`)
+## 5. 每日最新投研规则增量快照 (`20261214_0300` · 截止 `2026-12-14`)
 
 - **投研更新引擎**: `RoofTop官方投研更新引擎`（财报基本面 · 多角色财报审计与多空辩论风控）
 - **策略研发团队**: `RoofTop官方投研`
-- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-6-original` -> 最新每日更新版 `rooftop-official-strategy-skill-6-newest`（版本标识 `20261215_0300`）
+- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-6-original` -> 最新每日更新版 `rooftop-official-strategy-skill-6-newest`（版本标识 `20261214_0300`）
 - **更新模型与思考强度**: `quant-rule-compiler` · 思考强度 `xhigh (thinking=enabled)`
 - **回测执行说明**: 数据后端仅执行每日策略规则增量更新与归档；策略回测由客户端用户在客户端回测沙箱中自主执行。
-- **更新时间 (北京时间)**: `2026-12-15 03:00:21+08:00`
+- **更新时间 (北京时间)**: `2026-12-14 03:00:22+08:00`
 - **语料参考水位线**: 新增文档 `1` 篇（参考窗口 `1` 篇 + 已预提炼结构化方法 `6` 条）
 
 ### 5.1 最新投研语料增量规则
@@ -143,4 +143,4 @@ backtest_policy: "client_side_only"
 - **[2026-10-13] 韭菜指数L1-L5情绪采样（已核验结构化方法）**: 执行步骤：从股吧/东财评论/微博公开讨论按板块采样，每板块≥15条。 -> 将发言分为L1小白/韭菜、L2入门、L3经验、L4进阶、L5专业。 -> 计算L1+L2占比作为韭菜浓度。 -> 计算相对热度=板块讨论热度÷全市场平均（1.0x=平均线）。；失效边界：作者称该指标为收盘后快照、非精确统计，每板块≥15条样本。。
 - **[2026-10-13] 征集情绪用于量化分析回测（已核验结构化方法）**: 执行步骤：向投资科技的水友询问当前情绪 -> 请他们说出对后面行情的心里话 -> 将收集到的情绪和观点用于量化分析回测；失效边界：未说明。
 - **[2026-10-13] 越涨越卖并休息（已核验结构化方法）**: 执行步骤：在持仓上涨过程中逐步卖出 -> 卖出后休息或停止操作；失效边界：未说明。
-- **[2026-12-14] 银行暴跌，开始释放活水（最新投研语料增量规则）**: 银行暴跌代表机构在抽钱出来，这些钱有时间差，没那么快完全打进科技里面的，他抽血也要时间，要耐心
+- **[2026-12-13] A股国家队筹码跟踪：12月13日（最新投研语料增量规则）**: 队长持仓报告（以下算法有统计口径上的不同，但大差不差）： 创业板越跌越买，浮亏10.8% 大概170亿 沪深300越跌越买，浮亏2% 大概77亿 科创50越跌越买，浮亏2.8% 大概50亿 不同算法下，全市场国家队浮亏大概300~500亿，最大亏损来自创业板，也就是说，你现在买创业板是直接抄底国家队

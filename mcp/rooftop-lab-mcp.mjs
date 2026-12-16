@@ -773,6 +773,17 @@ export const FINANCE_LIBRARY_OPERATIONS = [
   'creator_evidence',
   'research_context',
   'sync_library',
+  'filing_list',
+  'filing_summary',
+  'filing_metrics',
+  'filing_section',
+  'filing_search',
+  'research_search',
+  'research_read',
+  'series_search',
+  'series_get',
+  'consensus_timeline',
+  'quota_status',
 ]
 
 export const PANEL_VIEWS = [
@@ -1032,19 +1043,70 @@ const TOOLS = [
   {
     name: 'rooftop_finance_library',
     description:
-      '财经资料库（券商研报、财报公告、宏观日历快讯、向量语义散点检索与创作者视频/图文证据核验）。Financial reports, corporate announcements, semantic scatter search, research context assembly, and creator evidence library.',
+      '财经资料库与全球财报/机构投研统一接口（含券商研报、跨市场财报目录/摘要/多期指标/章节节选/语义检索 filing_list|filing_summary|filing_metrics|filing_section|filing_search、机构研报检索与节选阅读 research_search|research_read、机构高频景气序列 series_search|series_get、机构共识时间线 consensus_timeline、配额查询 quota_status 以及创作者图文证据核验）。重要风控规则：如返回 ok=false 且 http_status=429（agent_action="STOP_AND_SUMMARIZE"），表示触发频控或今日配额耗尽，必须立即停止重试与翻页，直接基于已获取信息总结回复用户。Financial reports, global corporate filings (CN/HK/US/TW/KR/JP), institutional research & time-series, consensus timeline, quota status, and creator evidence. STOP-ON-429 RULE: When http_status=429 / agent_action="STOP_AND_SUMMARIZE" is returned, stop calling immediately and summarize collected evidence without retrying.',
     inputSchema: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
           enum: FINANCE_LIBRARY_OPERATIONS,
-          description: 'Finance library operation to run (alias: operation).',
+          description: 'Finance library operation to run (alias: operation). Supports legacy library ops plus filing_list, filing_summary, filing_metrics, filing_section, filing_search, research_search, research_read, series_search, series_get, consensus_timeline, quota_status.',
         },
         operation: {
           type: 'string',
           enum: FINANCE_LIBRARY_OPERATIONS,
           description: 'Alias of action.',
+        },
+        symbol: {
+          type: 'string',
+          description: 'Single canonical or raw ticker for filing_* actions (e.g. 600519, 00700, 2330.TW, 000660.KR, 8035.JP, MU). Multi-symbol comma lists are rejected.',
+        },
+        period: {
+          type: 'string',
+          description: 'Target reporting period for filing_summary (e.g. 2026Q2, 2025FY).',
+        },
+        period_type: {
+          type: 'string',
+          enum: ['annual', 'quarterly', 'all'],
+          description: 'Filing period type filter for filing_list (default: all).',
+        },
+        metrics: {
+          type: ['string', 'array'],
+          description: 'Comma-separated string or array of up to 8 financial metric names for filing_metrics.',
+        },
+        basis: {
+          type: 'string',
+          enum: ['calendar', 'fiscal'],
+          description: 'Period alignment basis for filing_summary / filing_metrics (default: calendar).',
+        },
+        doc_token: {
+          type: 'string',
+          description: 'Opaque single-document token returned by filing_list / filing_search / research_search for filing_section or research_read.',
+        },
+        section: {
+          type: 'string',
+          description: 'Section identifier for filing_section (highlights, mda, segment_revenue, guidance, risk_factors, balance_sheet, income_statement, cashflow, inventory_notes, capex_notes) or research_read (when mode="section").',
+        },
+        max_chars: {
+          type: 'integer',
+          description: 'Maximum characters to return for filing_section / research_read (default: 6000, max: 20000).',
+        },
+        institutions: {
+          type: ['string', 'array'],
+          description: 'Comma-separated institution filter for research_search or consensus_timeline.',
+        },
+        industry: {
+          type: 'string',
+          description: 'Industry/sector filter for research_search or series_search.',
+        },
+        series_id: {
+          type: 'string',
+          description: 'Single institutional series identifier for series_get (comma-separated multi-IDs are rejected).',
+        },
+        freq: {
+          type: 'string',
+          enum: ['D', 'W', 'M', 'Q', 'Y'],
+          description: 'Optional resampling frequency for series_get (D|W|M|Q|Y).',
         },
         query: {
           type: 'string',
@@ -1052,12 +1114,28 @@ const TOOLS = [
         },
         mode: {
           type: 'string',
-          enum: ['exact', 'semantic', 'hybrid'],
-          description: 'Retrieval mode for search (default: exact).',
+          enum: ['exact', 'semantic', 'hybrid', 'summary', 'key_tables', 'section'],
+          description: 'Retrieval mode for search (exact|semantic|hybrid) or reading mode for research_read (summary|key_tables|section).',
         },
         topic: {
           type: 'string',
-          description: 'Optional topic cluster filter.',
+          description: 'Topic cluster filter (for search/list_documents) or research topic (for consensus_timeline).',
+        },
+        from: {
+          type: 'string',
+          description: 'Start period (e.g. 2022Q1) or start date (YYYY-MM-DD) for filing_*, research_search, series_get, consensus_timeline.',
+        },
+        to: {
+          type: 'string',
+          description: 'End period (e.g. 2026Q4) or end date (YYYY-MM-DD) for filing_*, research_search, series_get, consensus_timeline.',
+        },
+        page: {
+          type: 'integer',
+          description: 'Pagination page number (1..3 max) for filing_list, research_search, series_search.',
+        },
+        top_k: {
+          type: 'integer',
+          description: 'Top-K hits to return for filing_search (default: 5, max: 20).',
         },
         document_id: {
           type: ['string', 'integer'],
@@ -1089,7 +1167,7 @@ const TOOLS = [
         },
         limit: {
           type: 'integer',
-          description: 'Maximum items to return (1..200, default: 30).',
+          description: 'Maximum items to return (filing/research/series/consensus: 1..50; legacy library ops: 1..200).',
         },
         offset: {
           type: 'integer',
@@ -1609,6 +1687,16 @@ async function handleToolCall(toolName, rawArgs = {}) {
       body: payload,
       timeoutMs: 60_000,
     })
+    const isRateLimited = res.status === 429 || (res.data && typeof res.data === 'object' && res.data.http_status === 429)
+    if (isRateLimited) {
+      const rlData = (res.data && typeof res.data === 'object')
+        ? { ok: false, http_status: 429, agent_action: 'STOP_AND_SUMMARIZE', ...res.data }
+        : { ok: false, http_status: 429, agent_action: 'STOP_AND_SUMMARIZE', error: 'RATE_LIMITED', message: String(res.rawText || 'HTTP 429') }
+      return {
+        content: [{ type: 'text', text: JSON.stringify(rlData, null, 2) }],
+        structuredContent: rlData,
+      }
+    }
     if (res.status >= 400) {
       const errMsg = (res.data && typeof res.data === 'object' && (res.data.error || res.data.message)) || res.rawText || `HTTP ${res.status}`
       throw new Error(String(errMsg))

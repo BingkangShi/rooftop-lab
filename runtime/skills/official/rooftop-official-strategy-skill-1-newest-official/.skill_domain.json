@@ -9,8 +9,8 @@
   "variant": "newest",
   "base_skill_name": "rooftop-official-strategy-skill-1-original",
   "base_strategy_id": "rooftop_official_strategy_skill_1_original",
-  "version_tag": "20261215_0300",
-  "date_key": "20261215",
+  "version_tag": "20261214_0300",
+  "date_key": "20261214",
   "is_daily_recommended": true,
   "title": "RoofTop官方推荐策略skill-1-newest",
   "description": "宏观跨资产 · 经验规则自演进与情景记忆调权：每20个交易日自动对比当前市场环境与历史相似行情，哪条分析规则在类似行情下更准，就自动调高它的决策权重；同时根据利率、金价、油价和科技板块位置，把资金稳健分配到黄金、科技ETF和国债现金中。",
@@ -21,5 +21,5 @@
   "backtest_id": "rooftop_official_strategy_skill_1_newest",
   "backtest_label": "前往「策略回测」",
   "source_kind": "recommended_strategy_daily",
-  "pushed_at": "2026-12-15T16:01:33.226538+00:00"
+  "pushed_at": "2026-12-13T20:20:44.690733+00:00"
 }

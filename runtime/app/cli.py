@@ -548,6 +548,20 @@ def unified_tool_action(group: str, args, explicit_url: str | None = None):
         ("symbol", "symbol"),
         ("symbols", "symbols"),
         ("period", "period"),
+        ("period_type", "period_type"),
+        ("metrics", "metrics"),
+        ("basis", "basis"),
+        ("doc_token", "doc_token"),
+        ("section", "section"),
+        ("max_chars", "max_chars"),
+        ("institutions", "institutions"),
+        ("industry", "industry"),
+        ("series_id", "series_id"),
+        ("freq", "freq"),
+        ("from_val", "from"),
+        ("to_val", "to"),
+        ("page", "page"),
+        ("top_k", "top_k"),
         ("target", "target"),
         ("uid", "uid"),
         ("name", "name"),
@@ -918,19 +932,43 @@ def parser():
     ef.add_argument("--lang", choices=["zh", "en"], default="zh", help="输出语言")
 
     # 8. Unified Tool 3: finance-library
-    fl = groups.add_parser("finance-library", help="工具 3：财经资料库全文/向量语义检索、研报阅读与创作者证据")
+    fl = groups.add_parser("finance-library", help="工具 3：财经资料库、全球财报、机构研报与配额查询")
     fl.add_argument("action", choices=FINANCE_LIBRARY_OPERATIONS, help="finance-library 操作名")
     fl.add_argument("--params", help="JSON 参数对象字符串")
+    fl.add_argument("--symbol", help="单标的代码（用于 filing_*）")
+    fl.add_argument("--period", help="目标报告期（如 2026Q2, 2025FY）")
+    fl.add_argument("--period-type", dest="period_type", choices=["annual", "quarterly", "all"], help="财报周期过滤")
+    fl.add_argument("--metrics", help="逗号分隔财务指标名（最多 8 个）")
+    fl.add_argument("--basis", choices=["calendar", "fiscal"], help="财年/日历口径")
+    fl.add_argument("--doc-token", dest="doc_token", help="单文档读取令牌")
+    fl.add_argument("--section", help="章节名称")
+    fl.add_argument("--max-chars", dest="max_chars", type=int, help="最大返回字符数")
+    fl.add_argument("--institutions", help="逗号分隔机构列表")
+    fl.add_argument("--industry", help="行业过滤")
+    fl.add_argument("--series-id", dest="series_id", help="单条机构指标序列 ID")
+    fl.add_argument("--freq", help="序列频率 D|W|M|Q|Y")
+    fl.add_argument("--from", dest="from_val", help="起始周期或日期")
+    fl.add_argument("--to", dest="to_val", help="截止周期或日期")
+    fl.add_argument("--page", type=int, help="页码（1..3）")
+    fl.add_argument("--top-k", dest="top_k", type=int, help="语义检索 Top-K")
     fl.add_argument("--query", "-q", dest="query", help="检索关键词")
-    fl.add_argument("--mode", choices=["exact", "semantic"], default="exact", help="检索模式")
-    fl.add_argument("--topic", help="主题聚类过滤")
+    fl.add_argument("--mode", choices=["exact", "semantic", "summary", "key_tables", "section"], default=None, help="检索或阅读模式")
+    fl.add_argument("--topic", help="主题聚类或共识研究主题")
     fl.add_argument("--id", type=int, help="资料文档数字 ID")
     fl.add_argument("--creator", help="创作者/来源名称过滤")
-    fl.add_argument("--limit", type=int, default=30, help="返回条数上限")
+    fl.add_argument("--limit", type=int, default=None, help="返回条数上限")
 
-    # Legacy granular subcommands preserved for 100% compatibility
-    r = groups.add_parser("research", help="读取平台本地研究资料").add_subparsers(dest="action", required=True)
+    # 8b. Unified Filings & Institutional Research CLI v1.0 command groups
+    groups.add_parser("filing", help="上市公司财报查询 (list|summary|metrics|section|search)")
+    groups.add_parser("series", help="机构景气/高频指标序列查询 (search|get)")
+    groups.add_parser("consensus", help="机构共识观点时间线查询 (timeline)")
+    groups.add_parser("quota", help="账号与设备共享配额查询 (status)")
+
+    # Legacy granular subcommands preserved for 100% compatibility (`research` also supports v1.0 `search`/`read`)
+    r = groups.add_parser("research", help="机构研报检索/阅读 (search|read) 及本地研究上下文 (context)").add_subparsers(dest="action", required=True)
     r.add_parser("context").add_argument("--query", required=True)
+    r.add_parser("search", help="检索券商与机构研报（v1.0 CLI）")
+    r.add_parser("read", help="按 doc_token 节选阅读单篇研报（v1.0 CLI）")
     s2 = groups.add_parser("sources", help="自选信源与延迟").add_subparsers(dest="action", required=True)
     s2.add_parser("list")
     q = s2.add_parser("latency")
@@ -1070,11 +1108,55 @@ def brief(value):
     return value
 
 
+def _extract_filings_research_passthrough(argv: list[str]) -> list[str] | None:
+    """Detect v1.0 `filing` / `research (search|read)` / `series` / `consensus` / `quota` invocations.
+
+    Strips leading global `--url <val>` and `--json` flags so `rooftop-lab [--json] filing ...`
+    delegates directly to `app.filings_research_cli.main` (preserving anti-scrape guards and exit codes).
+    """
+    idx = 0
+    saw_json = False
+    while idx < len(argv):
+        tok = str(argv[idx] or "")
+        if tok == "--json":
+            saw_json = True
+            idx += 1
+        elif tok == "--url":
+            idx += 2
+        elif tok.startswith("--url="):
+            idx += 1
+        else:
+            break
+    if idx >= len(argv):
+        return None
+    group = str(argv[idx] or "").strip()
+    rest = list(argv[idx:])
+    if group in ("filing", "series", "consensus", "quota"):
+        if saw_json and not any(t == "--format" or t.startswith("--format=") for t in rest):
+            rest.insert(0, "--format=json")
+        return rest
+    if group == "research":
+        # Keep legacy `research context` on app.cli; delegate `research search|read` and other v1.0 calls
+        next_tok = str(rest[1] if len(rest) > 1 else "").strip()
+        if next_tok == "context":
+            return None
+        if saw_json and not any(t == "--format" or t.startswith("--format=") for t in rest):
+            rest.insert(0, "--format=json")
+        return rest
+    return None
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    args = parser().parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    passthrough = _extract_filings_research_passthrough(raw_argv)
+    if passthrough is not None:
+        from . import filings_research_cli
+        return filings_research_cli.main(passthrough)
+
+    args = parser().parse_args(raw_argv)
     try:
         if args.group == "skills":
             from .skill_catalogue import list_skills, read_skill, sync_saved
