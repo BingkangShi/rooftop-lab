@@ -9,7 +9,8 @@ version: 3.0.0
 architecture: "L0 鲁棒分位数标准化 -> L1 ATR振幅压缩比测算 -> L2 滚动秩相关量价背离非参数Z检验"
 ground_truth_mode: atr_inflection
 ---
-# 筹码振幅收敛与量价背离非参数检验 Skill
+
+# 筹码振幅收敛与量价背离非参数检验 Skill (`da-chip-divergence-nonparam`)
 
 ## 1. 量化结构诊断原理
 - **诊断目标**：结合日内真实波幅收敛度与滚动Spearman秩相关量价背离非参数统计量，识别筹码沉淀后的变盘突破或高位派发。

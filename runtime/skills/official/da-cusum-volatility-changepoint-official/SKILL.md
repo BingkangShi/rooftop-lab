@@ -9,7 +9,8 @@ version: 3.0.0
 architecture: "L0 收益率抗尖峰截断 -> L1 滚动基准方差估计 -> L2 单侧因果CUSUM方差变点越界检验"
 ground_truth_mode: volatility_shift
 ---
-# 时间序列方差变点与波动率制度突变检测 Skill
+
+# 时间序列方差变点与波动率制度突变检测 Skill (`da-cusum-volatility-changepoint`)
 
 ## 1. 量化结构诊断原理
 - **诊断目标**：采用因果滚动对数平方收益CUSUM累积和统计量检测波动率制度由低波平静期向高波湍流期的结构变点。

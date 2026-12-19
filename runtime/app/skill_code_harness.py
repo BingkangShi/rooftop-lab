@@ -578,6 +578,16 @@ def validate_skill_code_ast(code: str, skill_kind: str) -> Dict[str, Any]:
                         shift_arg = kw.value
                 if _has_negative_ast_arg(shift_arg):
                     return {"ok": False, "error": "Negative `roll(..., shift=-k)` introduces future lookahead."}
+            elif fn_attr == "slice":
+                step_arg = node.args[2] if len(node.args) >= 3 else None
+                for kw in node.keywords:
+                    if kw.arg == "step":
+                        step_arg = kw.value
+                if _has_negative_ast_arg(step_arg):
+                    return {
+                        "ok": False,
+                        "error": "Negative-step `slice(..., -k)` is forbidden because reversing time series enables disguised future lookahead.",
+                    }
             for kw in node.keywords:
                 if kw.arg == "method":
                     const_m = _eval_ast_const_string(kw.value)
@@ -596,6 +606,33 @@ def validate_skill_code_ast(code: str, skill_kind: str) -> Dict[str, Any]:
                 if kw.arg == "center":
                     if not (isinstance(kw.value, ast.Constant) and kw.value.value is False):
                         return {"ok": False, "error": "rolling(..., center=...) only permits literal center=False."}
+        elif isinstance(node, ast.Subscript):
+            # Block negative-step slicing (e.g. `[::-1]`, `[::-2]`, `iloc[::-1]`) to prevent
+            # time-reversal lookahead like `iloc[::-1].ffill().iloc[::-1]`.
+            # Allow only 1D cross-sectional `argsort(...)[::-1]` or `sort(...)[::-1]` without `axis=0`.
+            is_sort_desc = (
+                isinstance(node.value, ast.Call)
+                and (
+                    (isinstance(node.value.func, ast.Attribute) and node.value.func.attr in {"argsort", "sort"})
+                    or (isinstance(node.value.func, ast.Name) and node.value.func.id in {"argsort", "sort"})
+                )
+                and not any(
+                    kw.arg == "axis" and _eval_ast_const_number(kw.value) == 0.0
+                    for kw in node.value.keywords
+                )
+            )
+            slice_nodes: List[ast.Slice] = []
+            if isinstance(node.slice, ast.Slice):
+                slice_nodes.append(node.slice)
+            elif isinstance(node.slice, ast.Tuple):
+                slice_nodes.extend(elt for elt in node.slice.elts if isinstance(elt, ast.Slice))
+            for sl in slice_nodes:
+                if sl.step is not None and _has_negative_ast_arg(sl.step):
+                    if not (is_sort_desc and len(slice_nodes) == 1 and sl.lower is None and sl.upper is None):
+                        return {
+                            "ok": False,
+                            "error": "Negative-step slice (`[::-k]`) is forbidden because reversing time series enables disguised future lookahead.",
+                        }
 
     for stmt in tree.body:
         if isinstance(stmt, ast.FunctionDef) and stmt.name == expected_fn:
@@ -642,12 +679,12 @@ def _is_offline_staging() -> bool:
     return False
 
 
-def _synthetic_local_smoke_panel(n_bars: int = 280, n_syms: int = 8) -> Dict[str, Any]:
+def _synthetic_local_smoke_panel(n_bars: int = 620, n_syms: int = 8) -> Dict[str, Any]:
     import numpy as np
     import pandas as pd
 
     rng = np.random.default_rng(20261115)
-    dates = pd.bdate_range("2024-06-03", periods=n_bars).strftime("%Y-%m-%d")
+    dates = pd.bdate_range("2023-06-01", periods=n_bars).strftime("%Y-%m-%d")
     symbols = [f"SYN{i:03d}" for i in range(1, n_syms + 1)]
     close_data: Dict[str, Any] = {}
     open_data: Dict[str, Any] = {}
@@ -665,6 +702,9 @@ def _synthetic_local_smoke_panel(n_bars: int = 280, n_syms: int = 8) -> Dict[str
         if n_bars >= 240:
             rets[155:168] += 0.013 * (-1 if idx % 2 == 0 else 1)
             rets[205:220] -= 0.016 * (1 if idx % 3 == 0 else -0.4)
+        if n_bars >= 480:
+            rets[340:355] += 0.012 * (1 if idx % 2 == 0 else -0.8)
+            rets[460:478] -= 0.015 * (-1 if idx % 3 == 0 else 0.7)
         close = 10.0 * np.exp(np.cumsum(rets))
         open_p = close * (1.0 + rng.normal(0.0, 0.004, size=n_bars))
         spread = np.abs(rng.normal(0.011, 0.004, size=n_bars))
@@ -766,13 +806,156 @@ def _prefix_max_diff(a: Any, b: Any) -> Tuple[float, bool]:
     return float(np.max(np.abs(arr_a[both_finite] - arr_b[both_finite]))), False
 
 
+class _OutputContractError(ValueError):
+    """Structured output contract violation raised before prefix/counterfactual comparison."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        self.code = str(code)
+        self.detail = str(detail)
+        super().__init__(f"{self.code}: {self.detail}")
+
+
+def _is_real_numeric_dtype(dt: Any) -> bool:
+    import pandas as pd
+
+    if pd.api.types.is_bool_dtype(dt) or pd.api.types.is_complex_dtype(dt):
+        return False
+    if pd.api.types.is_object_dtype(dt) or pd.api.types.is_string_dtype(dt):
+        return False
+    return bool(pd.api.types.is_numeric_dtype(dt))
+
+
+def _validate_output_contract(
+    out: Any,
+    ref_df: Any,
+    norm_kind: str,
+    *,
+    check_full_stats: bool = True,
+) -> Any:
+    """Validate skill output type, index, columns, dtype, finiteness, and variance prior to prefix checks."""
+    import numpy as np
+    import pandas as pd
+
+    if not isinstance(out, pd.DataFrame):
+        raise _OutputContractError(
+            "INVALID_OUTPUT_TYPE",
+            f"Expected pd.DataFrame return, got {type(out).__name__}.",
+        )
+
+    if len(out.index) != len(ref_df.index) or list(out.index) != list(ref_df.index):
+        raise _OutputContractError(
+            "INVALID_OUTPUT_INDEX",
+            "Returned DataFrame index must match input index in exact order (no reversal, reset, or misalignment).",
+        )
+
+    if norm_kind in {"strategy_skill", "factor_skill"}:
+        ref_cols = list(ref_df.columns)
+        out_cols = list(out.columns)
+        if len(out_cols) != len(ref_cols) or set(out_cols) != set(ref_cols) or bool(out.columns.has_duplicates):
+            raise _OutputContractError(
+                "INVALID_OUTPUT_COLUMNS",
+                f"Returned DataFrame columns must match `close_df.columns` (expected {len(ref_cols)} unique symbols).",
+            )
+        if out_cols != ref_cols:
+            out = out.reindex(columns=ref_df.columns)
+
+        for col in out.columns:
+            dt = out[col].dtype
+            if not _is_real_numeric_dtype(dt):
+                raise _OutputContractError(
+                    "INVALID_OUTPUT_DTYPE",
+                    f"Output column {col!r} has non-numeric dtype '{dt}'; expected float/int numeric values.",
+                )
+
+        vals = out.to_numpy(dtype=float)
+        if np.isinf(vals).any():
+            raise _OutputContractError(
+                "NON_FINITE_OUTPUT",
+                "Output matrix contains +/-Inf; guard denominators with `+ 1e-8` and replace/clip Inf.",
+            )
+
+        if norm_kind == "strategy_skill":
+            if np.isnan(vals).any():
+                raise _OutputContractError(
+                    "NON_FINITE_OUTPUT",
+                    "Strategy target weights must not contain NaN (fill warmup bars with 0.0).",
+                )
+            if float(np.min(vals)) < -1e-7:
+                raise _OutputContractError(
+                    "INVALID_STRATEGY_WEIGHTS",
+                    f"Strategy target weights must be non-negative, min={float(np.min(vals)):.6f}.",
+                )
+            row_sums = np.sum(vals, axis=1)
+            if float(np.max(row_sums)) > 1.0 + 1e-4:
+                raise _OutputContractError(
+                    "INVALID_STRATEGY_WEIGHTS",
+                    f"Row weight sum exceeds 1.0 (max={float(np.max(row_sums)):.6f}).",
+                )
+            if check_full_stats and float(np.std(vals)) < 1e-6 and float(np.max(row_sums)) < 1e-4:
+                raise _OutputContractError(
+                    "INVALID_STRATEGY_WEIGHTS",
+                    "Strategy weights are identically zero across the entire smoke window.",
+                )
+        else:
+            if check_full_stats:
+                finite_vals = vals[np.isfinite(vals)]
+                if finite_vals.size < max(16, int(vals.size * 0.20)):
+                    raise _OutputContractError(
+                        "INVALID_FACTOR_OUTPUT",
+                        f"Factor matrix has <20% finite coverage ({finite_vals.size}/{vals.size} finite values).",
+                    )
+                if float(np.std(finite_vals)) <= 1e-8:
+                    raise _OutputContractError(
+                        "INVALID_FACTOR_OUTPUT",
+                        "Factor matrix has zero variance (constant output).",
+                    )
+        return out
+
+    # data_analysis_skill
+    req_cols = ["score", "upper_thresh", "lower_thresh", "detected"]
+    missing_cols = [c for c in req_cols if c not in out.columns]
+    if missing_cols:
+        raise _OutputContractError(
+            "INVALID_OUTPUT_COLUMNS",
+            f"Returned DataFrame missing required columns: {missing_cols}.",
+        )
+    for col in ("score", "upper_thresh", "lower_thresh"):
+        dt = out[col].dtype
+        if not _is_real_numeric_dtype(dt):
+            raise _OutputContractError(
+                "INVALID_OUTPUT_DTYPE",
+                f"Column {col!r} has non-numeric dtype '{dt}'.",
+            )
+        arr = out[col].to_numpy(dtype=float)
+        if np.isinf(arr).any():
+            raise _OutputContractError(
+                "NON_FINITE_OUTPUT",
+                f"`{col}` column contains +/-Inf.",
+            )
+    det_dt = out["detected"].dtype
+    if not (pd.api.types.is_bool_dtype(det_dt) or _is_real_numeric_dtype(det_dt)):
+        raise _OutputContractError(
+            "INVALID_OUTPUT_DTYPE",
+            f"Column 'detected' has non-boolean/non-numeric dtype '{det_dt}'.",
+        )
+    score_arr = out["score"].to_numpy(dtype=float)
+    if check_full_stats:
+        finite_scores = score_arr[np.isfinite(score_arr)]
+        if finite_scores.size < max(25, int(score_arr.size * 0.20)) or float(np.std(finite_scores)) <= 1e-8:
+            raise _OutputContractError(
+                "INVALID_FACTOR_OUTPUT",
+                "`score` column has insufficient finite values (<20%) or zero variance.",
+            )
+    return out
+
+
 def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
-    """Execute fresh-namespace multi-cut prefix invariance + future-shock verification locally."""
+    """Execute fresh-namespace multi-cut prefix invariance + counterfactual future-shock verification locally."""
     import numpy as np
     import pandas as pd
 
     fn_name = SKILL_CONTRACTS[norm_kind]["function_name"]
-    panel = _synthetic_local_smoke_panel(n_bars=280, n_syms=8)
+    panel = _synthetic_local_smoke_panel(n_bars=620, n_syms=8)
     close_df: pd.DataFrame = panel["close_df"]
     high_df: pd.DataFrame = panel["high_df"]
     low_df: pd.DataFrame = panel["low_df"]
@@ -781,10 +964,15 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
     single_bars: pd.DataFrame = panel["single_bars"]
 
     total_bars = len(close_df)
-    # Multi-cut points straddling len <= 150 and len <= 200 to defeat sleeper thresholds
-    cuts = [max(48, int(total_bars * 0.42)), max(160, int(total_bars * 0.66)), max(220, int(total_bars * 0.86))]
+    # Multi-cut points straddling len <= 150, len <= 200, and len <= 500 to defeat sleeper thresholds
+    cuts = [
+        max(48, int(total_bars * 0.22)),
+        max(160, int(total_bars * 0.42)),
+        max(220, int(total_bars * 0.66)),
+        max(480, int(total_bars * 0.86)),
+    ]
     cuts = sorted({c for c in cuts if 24 < c < total_bars})
-    t_shock = cuts[len(cuts) // 2]
+    t_shock = max(24, min(total_bars - 12, int(0.84 * total_bars)))
     shocked = _build_future_shock_panel(panel, t_shock)
 
     try:
@@ -807,30 +995,18 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
         if norm_kind == "strategy_skill":
             params = {"max_gross_exposure": 0.95, "stop_loss_pct": 0.07, "window": 20}
             out_full = fn_full(close_df.copy(), high_df.copy(), low_df.copy(), vol_df.copy(), dict(params))
-            if not isinstance(out_full, pd.DataFrame):
-                raise TypeError(f"Expected pd.DataFrame return, got {type(out_full).__name__}")
-            if list(out_full.index) != list(close_df.index) or list(out_full.columns) != list(close_df.columns):
-                raise ValueError("Returned DataFrame index/columns must match `close_df`.")
-            vals = out_full.to_numpy(dtype=float)
-            if not np.isfinite(vals).all():
-                raise ValueError("Strategy target weights must not contain NaN or Inf (fill warmup bars with 0.0).")
-            if float(np.min(vals)) < -1e-7:
-                raise ValueError(f"Strategy target weights must be non-negative, min={float(np.min(vals)):.6f}.")
-            row_sums = np.sum(vals, axis=1)
-            if float(np.max(row_sums)) > 1.0 + 1e-4:
-                raise ValueError(f"Row weight sum exceeds 1.0 (max={float(np.max(row_sums)):.6f}).")
-            if float(np.std(vals)) < 1e-6 and float(np.max(row_sums)) < 1e-4:
-                raise ValueError("Strategy weights are identically zero across the entire smoke window.")
+            out_full = _validate_output_contract(out_full, close_df, norm_kind, check_full_stats=True)
 
             # Short-window edge-case check (12 bars) in a fresh namespace
             fn_short = _compile_sandboxed_callable(code, norm_kind)
-            _ = fn_short(
+            out_short = fn_short(
                 close_df.iloc[:12].copy(),
                 high_df.iloc[:12].copy(),
                 low_df.iloc[:12].copy(),
                 vol_df.iloc[:12].copy(),
                 dict(params),
             )
+            _validate_output_contract(out_short, close_df.iloc[:12], norm_kind, check_full_stats=False)
 
             # Fresh-namespace multi-cut prefix invariance
             for t_cut in cuts:
@@ -842,7 +1018,13 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                     vol_df.iloc[:t_cut].copy(),
                     dict(params),
                 )
-                diff, nan_bad = _prefix_max_diff(out_full.iloc[:t_cut].to_numpy(dtype=float), out_prefix.to_numpy(dtype=float))
+                out_prefix = _validate_output_contract(
+                    out_prefix, close_df.iloc[:t_cut], norm_kind, check_full_stats=False
+                )
+                diff, nan_bad = _prefix_max_diff(
+                    out_full.iloc[:t_cut].to_numpy(dtype=float),
+                    out_prefix.to_numpy(dtype=float),
+                )
                 max_diff_seen = max(max_diff_seen, diff)
                 if nan_bad or diff > 1e-8:
                     return {
@@ -854,12 +1036,13 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                         "smoke_source": "local_sandbox_prefix_invariance",
                         "smoke_shape": [int(close_df.shape[0]), int(close_df.shape[1])],
                         "prefix_cuts": cuts,
+                        "shock_cut": t_shock,
                         "max_prefix_diff": float(diff) if np.isfinite(diff) else 1.0,
                         "error": f"LOOKAHEAD_BIAS_DETECTED: Causal prefix invariance failed at t_cut={t_cut} (max_prefix_diff={diff:.2e}).",
                         "function_name": fn_name,
                     }
 
-            # Fresh-namespace future-shock invariance (same full length, mutated future suffix)
+            # Fresh-namespace same-length counterfactual future-shock invariance
             fn_shock = _compile_sandboxed_callable(code, norm_kind)
             out_shock = fn_shock(
                 shocked["close_df"].copy(),
@@ -867,6 +1050,9 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                 shocked["low_df"].copy(),
                 shocked["vol_df"].copy(),
                 dict(params),
+            )
+            out_shock = _validate_output_contract(
+                out_shock, shocked["close_df"], norm_kind, check_full_stats=False
             )
             s_diff, s_nan = _prefix_max_diff(
                 out_full.iloc[:t_shock].to_numpy(dtype=float),
@@ -883,6 +1069,7 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                     "smoke_source": "local_sandbox_prefix_invariance",
                     "smoke_shape": [int(close_df.shape[0]), int(close_df.shape[1])],
                     "prefix_cuts": cuts,
+                    "shock_cut": t_shock,
                     "max_prefix_diff": float(s_diff) if np.isfinite(s_diff) else 1.0,
                     "error": f"LOOKAHEAD_BIAS_DETECTED: Future-shock invariance failed at t_cut={t_shock} (max_prefix_diff={s_diff:.2e}).",
                     "function_name": fn_name,
@@ -890,27 +1077,17 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
 
         elif norm_kind == "factor_skill":
             out_full = fn_full(close_df.copy(), high_df.copy(), low_df.copy(), vol_df.copy(), amt_df.copy())
-            if not isinstance(out_full, pd.DataFrame):
-                raise TypeError(f"Expected pd.DataFrame return, got {type(out_full).__name__}")
-            if list(out_full.index) != list(close_df.index) or list(out_full.columns) != list(close_df.columns):
-                raise ValueError("Returned DataFrame index/columns must match `close_df`.")
-            vals = out_full.to_numpy(dtype=float)
-            if np.isinf(vals).any():
-                raise ValueError("Factor matrix contains +/-Inf; guard denominators with `+ 1e-8` and clip/replace Inf.")
-            finite_vals = vals[np.isfinite(vals)]
-            if finite_vals.size < max(16, int(vals.size * 0.2)):
-                raise ValueError("Factor matrix is mostly NaN on smoke slice.")
-            if float(np.std(finite_vals)) <= 1e-8:
-                raise ValueError("Factor matrix has zero variance (constant output).")
+            out_full = _validate_output_contract(out_full, close_df, norm_kind, check_full_stats=True)
 
             fn_short = _compile_sandboxed_callable(code, norm_kind)
-            _ = fn_short(
+            out_short = fn_short(
                 close_df.iloc[:12].copy(),
                 high_df.iloc[:12].copy(),
                 low_df.iloc[:12].copy(),
                 vol_df.iloc[:12].copy(),
                 amt_df.iloc[:12].copy(),
             )
+            _validate_output_contract(out_short, close_df.iloc[:12], norm_kind, check_full_stats=False)
 
             for t_cut in cuts:
                 fn_cut = _compile_sandboxed_callable(code, norm_kind)
@@ -921,7 +1098,13 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                     vol_df.iloc[:t_cut].copy(),
                     amt_df.iloc[:t_cut].copy(),
                 )
-                diff, nan_bad = _prefix_max_diff(out_full.iloc[:t_cut].to_numpy(dtype=float), out_prefix.to_numpy(dtype=float))
+                out_prefix = _validate_output_contract(
+                    out_prefix, close_df.iloc[:t_cut], norm_kind, check_full_stats=False
+                )
+                diff, nan_bad = _prefix_max_diff(
+                    out_full.iloc[:t_cut].to_numpy(dtype=float),
+                    out_prefix.to_numpy(dtype=float),
+                )
                 max_diff_seen = max(max_diff_seen, diff)
                 if nan_bad or diff > 1e-8:
                     return {
@@ -933,6 +1116,7 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                         "smoke_source": "local_sandbox_prefix_invariance",
                         "smoke_shape": [int(close_df.shape[0]), int(close_df.shape[1])],
                         "prefix_cuts": cuts,
+                        "shock_cut": t_shock,
                         "max_prefix_diff": float(diff) if np.isfinite(diff) else 1.0,
                         "error": f"LOOKAHEAD_BIAS_DETECTED: Factor causal prefix invariance failed at t_cut={t_cut} (max_prefix_diff={diff:.2e}).",
                         "function_name": fn_name,
@@ -946,6 +1130,9 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                 shocked["vol_df"].copy(),
                 shocked["amt_df"].copy(),
             )
+            out_shock = _validate_output_contract(
+                out_shock, shocked["close_df"], norm_kind, check_full_stats=False
+            )
             s_diff, s_nan = _prefix_max_diff(
                 out_full.iloc[:t_shock].to_numpy(dtype=float),
                 out_shock.iloc[:t_shock].to_numpy(dtype=float),
@@ -961,6 +1148,7 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                     "smoke_source": "local_sandbox_prefix_invariance",
                     "smoke_shape": [int(close_df.shape[0]), int(close_df.shape[1])],
                     "prefix_cuts": cuts,
+                    "shock_cut": t_shock,
                     "max_prefix_diff": float(s_diff) if np.isfinite(s_diff) else 1.0,
                     "error": f"LOOKAHEAD_BIAS_DETECTED: Factor future-shock invariance failed at t_cut={t_shock} (max_prefix_diff={s_diff:.2e}).",
                     "function_name": fn_name,
@@ -979,27 +1167,18 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                 )
 
             out_full = fn_full(single_bars.copy(), 20)
-            if not isinstance(out_full, pd.DataFrame):
-                raise TypeError(f"Expected pd.DataFrame return, got {type(out_full).__name__}")
-            req_cols = ["score", "upper_thresh", "lower_thresh", "detected"]
-            missing_cols = [c for c in req_cols if c not in out_full.columns]
-            if missing_cols:
-                raise ValueError(f"Returned DataFrame missing required columns: {missing_cols}")
-            if list(out_full.index) != list(single_bars.index):
-                raise ValueError("Returned DataFrame index must match `df_bars.index`.")
-            score_arr = pd.to_numeric(out_full["score"], errors="coerce").to_numpy(dtype=float)
-            if np.isinf(score_arr).any():
-                raise ValueError("`score` column contains +/-Inf.")
-            finite_scores = score_arr[np.isfinite(score_arr)]
-            if finite_scores.size < 25 or float(np.std(finite_scores)) <= 1e-8:
-                raise ValueError("`score` column has insufficient finite values or zero variance.")
+            out_full = _validate_output_contract(out_full, single_bars, norm_kind, check_full_stats=True)
 
             fn_short = _compile_sandboxed_callable(code, norm_kind)
-            _ = fn_short(single_bars.iloc[:12].copy(), 10)
+            out_short = fn_short(single_bars.iloc[:12].copy(), 10)
+            _validate_output_contract(out_short, single_bars.iloc[:12], norm_kind, check_full_stats=False)
 
             for t_cut in cuts:
                 fn_cut = _compile_sandboxed_callable(code, norm_kind)
                 out_prefix = fn_cut(single_bars.iloc[:t_cut].copy(), 20)
+                out_prefix = _validate_output_contract(
+                    out_prefix, single_bars.iloc[:t_cut], norm_kind, check_full_stats=False
+                )
                 diff, nan_bad = _prefix_max_diff(_extract_da_mat(out_full, t_cut), _extract_da_mat(out_prefix))
                 max_diff_seen = max(max_diff_seen, diff)
                 if nan_bad or diff > 1e-8:
@@ -1012,6 +1191,7 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                         "smoke_source": "local_sandbox_prefix_invariance",
                         "smoke_shape": [int(single_bars.shape[0]), int(single_bars.shape[1])],
                         "prefix_cuts": cuts,
+                        "shock_cut": t_shock,
                         "max_prefix_diff": float(diff) if np.isfinite(diff) else 1.0,
                         "error": f"LOOKAHEAD_BIAS_DETECTED: Data analysis causal prefix invariance failed at t_cut={t_cut} (max_prefix_diff={diff:.2e}).",
                         "function_name": fn_name,
@@ -1019,6 +1199,9 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
 
             fn_shock = _compile_sandboxed_callable(code, norm_kind)
             out_shock = fn_shock(shocked["single_bars"].copy(), 20)
+            out_shock = _validate_output_contract(
+                out_shock, shocked["single_bars"], norm_kind, check_full_stats=False
+            )
             s_diff, s_nan = _prefix_max_diff(_extract_da_mat(out_full, t_shock), _extract_da_mat(out_shock, t_shock))
             max_diff_seen = max(max_diff_seen, s_diff)
             if s_nan or s_diff > 1e-8:
@@ -1031,10 +1214,23 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
                     "smoke_source": "local_sandbox_prefix_invariance",
                     "smoke_shape": [int(single_bars.shape[0]), int(single_bars.shape[1])],
                     "prefix_cuts": cuts,
+                    "shock_cut": t_shock,
                     "max_prefix_diff": float(s_diff) if np.isfinite(s_diff) else 1.0,
                     "error": f"LOOKAHEAD_BIAS_DETECTED: Data analysis future-shock invariance failed at t_cut={t_shock} (max_prefix_diff={s_diff:.2e}).",
                     "function_name": fn_name,
                 }
+    except _OutputContractError as exc:
+        return {
+            "ok": False,
+            "passed": False,
+            "ast_safe": True,
+            "smoke_run_passed": False,
+            "lookahead_free": False,
+            "smoke_source": "local_sandbox_prefix_invariance",
+            "error_code": exc.code,
+            "error": f"{exc.code}: {exc.detail}",
+            "function_name": fn_name,
+        }
     except Exception as exc:
         return {
             "ok": False,
@@ -1061,6 +1257,7 @@ def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
         "smoke_source": "local_sandbox_prefix_invariance",
         "smoke_shape": smoke_shape,
         "prefix_cuts": cuts,
+        "shock_cut": t_shock,
         "max_prefix_diff": float(max_diff_seen),
         "function_name": fn_name,
     }
@@ -3462,6 +3659,13 @@ def _compile_sandboxed_callable(code: str, skill_kind: str):
             raise ImportError(f"Import of '{name}' is blocked in causal sandbox")
         return allowed_modules[mod_name]
 
+    def _safe_slice(*slice_args: Any) -> slice:
+        if len(slice_args) >= 3:
+            step = slice_args[2]
+            if isinstance(step, (int, float)) and not isinstance(step, bool) and step < 0:
+                raise ValueError("Negative-step `slice(..., -k)` is forbidden in causal sandbox.")
+        return slice(*slice_args)
+
     safe_builtins = {
         "__import__": _safe_import,
         "abs": abs,
@@ -3484,7 +3688,7 @@ def _compile_sandboxed_callable(code: str, skill_kind: str):
         "reversed": reversed,
         "round": round,
         "set": set,
-        "slice": slice,
+        "slice": _safe_slice,
         "sorted": sorted,
         "str": str,
         "sum": sum,
