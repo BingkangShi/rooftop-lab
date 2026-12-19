@@ -17,6 +17,6 @@
   "backtest_id": "da-cross-asset-tail-contagion",
   "backtest_label": "通过 Infra Skill (rooftop-data-skill-tester) 测试",
   "source_kind": "backend_push",
-  "push_digest": "96898fd14d95a560257e9471",
-  "pushed_at": "2026-12-15T16:00:50.098274+00:00"
+  "push_digest": "1a55a16210c3418de6e385d7",
+  "pushed_at": "2026-12-19T15:30:16.095347+00:00"
 }

@@ -9,8 +9,7 @@ version: 3.0.0
 architecture: "L0 因果收益标准化 -> L1 下行半方差与左尾超额损失率 -> L2 领滞自相关尾部风险传染评分"
 ground_truth_mode: drawdown_tail
 ---
-
-# 跨资产领滞相关性与尾部极端风险传染分析 Skill (`da-cross-asset-tail-contagion`)
+# 跨资产领滞相关性与尾部极端风险传染分析 Skill
 
 ## 1. 量化结构诊断原理
 - **诊断目标**：度量左尾分位收益聚集度、下行半方差扩张比与领滞自相关传染强度，刻画极端行情下的尾部风险联动放大。

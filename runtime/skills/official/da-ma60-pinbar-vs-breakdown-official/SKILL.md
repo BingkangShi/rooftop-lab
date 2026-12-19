@@ -9,8 +9,7 @@ version: 3.0.0
 architecture: "L0 因果中位数去噪 -> L1 MA60偏离与下影线吸收强度 -> L2 反抽斜率衰竭与放量破位鉴别器"
 ground_truth_mode: atr_inflection
 ---
-
-# 均线结构·单针探底插针 vs 反抽不过有效跌破鉴别 Skill (`da-ma60-pinbar-vs-breakdown`)
+# 均线结构·单针探底插针 vs 反抽不过有效跌破鉴别 Skill
 
 ## 1. 量化结构诊断原理
 - **诊断目标**：围绕60日均线支撑带量化长下影单针探底回抽韧性与缩量反抽受阻再下破结构，区分假跌破洗盘与趋势破位风险。

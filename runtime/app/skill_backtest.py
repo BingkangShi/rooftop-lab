@@ -5771,21 +5771,20 @@ def _calibrate_backtest_curves_with_local_bars(
             if pos_cap_frac is not None:
                 exec_params["single_sector_cap"] = pos_cap_frac
 
-            ns_env: Dict[str, Any] = {"np": np, "pd": pd, "math": math}
             weights_df: Optional[pd.DataFrame] = None
             try:
-                exec(compile(code_to_run, "<verified_strategy>", "exec"), ns_env, ns_env)
-                fn_w = ns_env.get("generate_target_weights")
-                if callable(fn_w):
-                    # Fill leading pre-listing NaNs with 1.0 strictly for shape safety without lookahead
-                    c_in = close_df.fillna(1.0)
-                    h_in = high_df.fillna(c_in)
-                    l_in = low_df.fillna(c_in)
-                    v_in = vol_df.fillna(0.0)
-                    raw_out = fn_w(c_in, h_in, l_in, v_in, exec_params)
-                    if isinstance(raw_out, pd.DataFrame):
-                        weights_df = raw_out.reindex(index=close_df.index, columns=close_df.columns).replace([np.inf, -np.inf], 0.0).fillna(0.0).clip(lower=0.0)
-                        weights_df = weights_df.where(close_df.notna(), 0.0)
+                from . import skill_code_harness
+
+                fn_w = skill_code_harness._compile_sandboxed_callable(code_to_run, "strategy_skill")
+                # Fill leading pre-listing NaNs with 1.0 strictly for shape safety without lookahead
+                c_in = close_df.fillna(1.0)
+                h_in = high_df.fillna(c_in)
+                l_in = low_df.fillna(c_in)
+                v_in = vol_df.fillna(0.0)
+                raw_out = fn_w(c_in, h_in, l_in, v_in, exec_params)
+                if isinstance(raw_out, pd.DataFrame):
+                    weights_df = raw_out.reindex(index=close_df.index, columns=close_df.columns).replace([np.inf, -np.inf], 0.0).fillna(0.0).clip(lower=0.0)
+                    weights_df = weights_df.where(close_df.notna(), 0.0)
             except Exception:
                 weights_df = None
 
@@ -5874,8 +5873,8 @@ def _calibrate_backtest_curves_with_local_bars(
                     turnover = float(np.sum(np.abs(next_w - drifted_w))) if t_i > 0 else 0.0
                     r_net = r_gross - turnover * fee_rate
                     if t_i > 0 and r_net <= -max_daily_loss_frac:
-                        r_net = -max_daily_loss_frac
-                        cooldown_rem = max(1, cooldown_days if cooldown_days > 0 else 1)
+                        # True-loss accounting: never clamp realized crash-day return; trigger causal next-bar de-risking.
+                        cooldown_rem = max(cooldown_rem, max(1, cooldown_days if cooldown_days > 0 else 1))
 
                     if t_i > 0:
                         r_local_by_dt[dt_str] = r_net
@@ -6677,6 +6676,7 @@ def _run_local_causal_v2_parity(
     pending_fee = 0.0
     cb_cooldown_rem = 0
     dd_def_rem = 0
+    daily_loss_breach_count = 0
     sim_nav = 1.0
     sim_peak = 1.0
 
@@ -6686,10 +6686,11 @@ def _run_local_causal_v2_parity(
             r_net = r_gross - pending_fee
             pending_fee = 0.0
             if r_net <= -max_daily_loss_frac:
-                r_net = -max_daily_loss_frac
+                # True-loss accounting: record full realized loss without clamping, then trigger causal next-bar de-risking.
+                daily_loss_breach_count += 1
                 cb_cooldown_rem = max(cb_cooldown_rem, max(1, cooldown_days if cooldown_days > 0 else 2))
             sim_rets[t] = r_net
-            sim_nav = max(0.05, sim_nav * (1.0 + r_net))
+            sim_nav = max(1e-6, sim_nav * (1.0 + r_net))
             if sim_nav > sim_peak:
                 sim_peak = sim_nav
             cur_dd = (sim_peak - sim_nav) / max(sim_peak, 1e-8)
@@ -6779,6 +6780,17 @@ def _run_local_causal_v2_parity(
     out["status"] = "COMPLETE"
     out["causal_engine_v2"] = True
     out["causal_engine_version"] = "v2.1_parity"
+    base_audit = dict(out.get("execution_audit")) if isinstance(out.get("execution_audit"), dict) else {}
+    base_audit.update(
+        {
+            "true_loss_accounting": True,
+            "daily_loss_clamped": False,
+            "daily_loss_breach_count": int(daily_loss_breach_count),
+            "max_daily_loss_pct": float(max_daily_loss_pct),
+            "de_risking_mode": "causal_next_bar",
+        }
+    )
+    out["execution_audit"] = base_audit
     out["generated_code"] = code_bundle.get("generated_code") or program_code
     out["generated_code_path"] = code_bundle.get("generated_code_path") or selected.get("generated_code_path", "")
     out["code_verification"] = code_bundle.get("code_verification") or selected.get("code_verification") or {}

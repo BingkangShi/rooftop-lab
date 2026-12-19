@@ -26,6 +26,32 @@ class RemoteSandboxAuthError(ValueError):
     """Raised when the Data Backend rejects authentication or membership status (HTTP 401/402/403)."""
 
 
+class RemoteSandboxSecurityError(ValueError):
+    """Raised when the Data Backend sandbox rejects code/strategy due to lookahead bias or security policy."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_code: str = "SANDBOX_SECURITY_REJECTED",
+        details: dict[str, Any] | None = None,
+        execution_audit: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.error_code = str(error_code or "SANDBOX_SECURITY_REJECTED")
+        self.details = dict(details) if isinstance(details, dict) else {}
+        self.execution_audit = dict(execution_audit) if isinstance(execution_audit, dict) else {}
+
+
+_SECURITY_ERROR_CODES = frozenset({
+    "LOOKAHEAD_BIAS_DETECTED",
+    "SANDBOX_SECURITY_VIOLATION",
+    "UNSAFE_SKILL_CODE",
+    "AST_VALIDATION_FAILED",
+    "CAUSAL_PREFIX_VIOLATION",
+})
+
+
 def _load_sandbox_settings() -> dict[str, Any]:
     env_url = os.environ.get("ROOFTOP_DATA_BACKEND_URL", "").strip()
     try:
@@ -51,16 +77,66 @@ def has_remote_sandbox() -> bool:
     return bool(str(settings.get("base_url") or "").strip())
 
 
+def _extract_error_code(err_json: Any) -> str:
+    if not isinstance(err_json, dict):
+        return ""
+    for key in ("error", "code", "reason"):
+        val = err_json.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
 def _extract_error_message(err_json: Any) -> str:
     if not isinstance(err_json, dict):
         return ""
     msg = err_json.get("message")
-    if isinstance(msg, str) and msg.strip():
-        return msg.strip()
     err = err_json.get("error")
-    if isinstance(err, str) and err.strip():
-        return err.strip()
-    return ""
+    code = _extract_error_code(err_json)
+    msg_s = msg.strip() if isinstance(msg, str) and msg.strip() else ""
+    err_s = err.strip() if isinstance(err, str) and err.strip() else ""
+    if msg_s:
+        if code and code in _SECURITY_ERROR_CODES and code not in msg_s:
+            return f"{code}: {msg_s}"
+        return msg_s
+    if err_s:
+        return err_s
+    return code
+
+
+def _maybe_raise_security_error(err_json: Any) -> None:
+    if not isinstance(err_json, dict):
+        return
+    code = _extract_error_code(err_json)
+    raw_msg = str(err_json.get("message") or err_json.get("error") or "").strip()
+    is_lookahead = (
+        code == "LOOKAHEAD_BIAS_DETECTED"
+        or "LOOKAHEAD_BIAS_DETECTED" in code.upper()
+        or "LOOKAHEAD_BIAS_DETECTED" in raw_msg.upper()
+    )
+    if not is_lookahead and code not in _SECURITY_ERROR_CODES:
+        return
+    eff_code = "LOOKAHEAD_BIAS_DETECTED" if is_lookahead else code
+    if not raw_msg or raw_msg == eff_code:
+        if eff_code == "LOOKAHEAD_BIAS_DETECTED":
+            base_msg = "回测沙箱已拦截存在未来函数/前视偏差的策略代码，禁止产出失真收益"
+        else:
+            base_msg = "回测沙箱安全门控已拒绝不合规的策略或因子代码"
+        final_msg = f"{eff_code}: {base_msg}"
+    elif eff_code not in raw_msg:
+        final_msg = f"{eff_code}: {raw_msg}"
+    else:
+        final_msg = raw_msg
+    max_diff = err_json.get("max_prefix_diff")
+    if isinstance(max_diff, (int, float)) and "max_prefix_diff" not in final_msg:
+        final_msg = f"{final_msg} (max_prefix_diff={float(max_diff):.2e})"
+    exec_audit = err_json.get("execution_audit") if isinstance(err_json.get("execution_audit"), dict) else None
+    raise RemoteSandboxSecurityError(
+        final_msg,
+        error_code=eff_code,
+        details=err_json,
+        execution_audit=exec_audit,
+    )
 
 
 def _post_sandbox_json(path: str, body: dict[str, Any], *, timeout: float = 120.0) -> dict[str, Any]:
@@ -137,8 +213,9 @@ def _post_sandbox_json(path: str, body: dict[str, Any], *, timeout: float = 120.
 
                 msg = _extract_error_message(resp_json)
 
-                if status == 400:
-                    raise ValueError(msg or "回测参数校验失败 (HTTP 400)")
+                if status in (400, 422):
+                    _maybe_raise_security_error(resp_json)
+                    raise ValueError(msg or f"回测参数校验失败 (HTTP {status})")
 
                 if status in (401, 402, 403):
                     err_reason = str(resp_json.get("reason") or err_code or "").strip() if isinstance(resp_json, dict) else ""
@@ -226,7 +303,10 @@ def run_remote_sandbox(
         "parameters": parameters or {},
         "timeout_sec": min(170.0, max(10.0, float(timeout) - 5.0)),
     }
-    return _post_sandbox_json("/v1/backtest/sandbox/run", body, timeout=float(timeout))
+    res = _post_sandbox_json("/v1/backtest/sandbox/run", body, timeout=float(timeout))
+    if isinstance(res, dict) and res.get("ok") is False:
+        _maybe_raise_security_error(res)
+    return res
 
 
 def verify_remote_skill_code(

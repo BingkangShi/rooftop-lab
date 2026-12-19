@@ -714,7 +714,12 @@ class PluginKernel:
             result = sup.execute_route(route, req, inline=inline)
             self._deliver_result(handler, result, route)
         except (ValueError, KeyError, TypeError) as exc:
-            _send_json(handler, {"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            err_body: dict[str, Any] = {"error": str(exc)}
+            if hasattr(exc, "error_code") and getattr(exc, "error_code"):
+                err_body["code"] = str(getattr(exc, "error_code"))
+            if hasattr(exc, "execution_audit") and isinstance(getattr(exc, "execution_audit"), dict) and getattr(exc, "execution_audit"):
+                err_body["execution_audit"] = getattr(exc, "execution_audit")
+            _send_json(handler, err_body, HTTPStatus.BAD_REQUEST)
         except (RuntimeError, ImportError, ModuleNotFoundError) as exc:
             _send_json(handler, {"error": str(exc)}, HTTPStatus.SERVICE_UNAVAILABLE)
         return True
@@ -767,7 +772,12 @@ class PluginKernel:
             result = sup.execute_route(route, req, inline=inline)
             self._deliver_result(handler, result, route)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
-            _send_json(handler, {"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            err_body: dict[str, Any] = {"error": str(exc)}
+            if hasattr(exc, "error_code") and getattr(exc, "error_code"):
+                err_body["code"] = str(getattr(exc, "error_code"))
+            if hasattr(exc, "execution_audit") and isinstance(getattr(exc, "execution_audit"), dict) and getattr(exc, "execution_audit"):
+                err_body["execution_audit"] = getattr(exc, "execution_audit")
+            _send_json(handler, err_body, HTTPStatus.BAD_REQUEST)
         except (RuntimeError, ImportError, ModuleNotFoundError) as exc:
             _send_json(handler, {"error": str(exc)}, HTTPStatus.SERVICE_UNAVAILABLE)
         return True

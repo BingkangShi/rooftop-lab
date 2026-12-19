@@ -102,7 +102,367 @@ FORBIDDEN_AST_NAMES = {
     "pickle",
     "importlib",
     "inspect",
+    "FixedForwardWindowIndexer",
+    "query",
+    "to_pickle",
+    "to_csv",
+    "to_json",
+    "to_parquet",
+    "to_hdf",
+    "to_sql",
+    "to_excel",
+    "to_feather",
+    "to_orc",
+    "to_stata",
+    "to_xml",
+    "to_html",
+    "to_clipboard",
+    "to_latex",
+    "to_markdown",
+    "to_gbq",
+    "tofile",
+    "fromfile",
+    "frombuffer",
+    "memmap",
+    "open_memmap",
+    "save",
+    "savez",
+    "savez_compressed",
+    "savetxt",
+    "load",
+    "loadtxt",
+    "genfromtxt",
+    "fromregex",
+    "HDFStore",
+    "ExcelWriter",
+    "ExcelFile",
 }
+
+_FORBIDDEN_PANDAS_ATTRS = frozenset(
+    {
+        "eval",
+        "io",
+        "api",
+        "core",
+        "compat",
+        "testing",
+        "util",
+        "errors",
+        "plotting",
+        "options",
+        "set_option",
+        "get_option",
+        "reset_option",
+        "option_context",
+        "HDFStore",
+        "ExcelFile",
+        "ExcelWriter",
+        "FixedForwardWindowIndexer",
+        "to_pickle",
+        "to_csv",
+        "to_json",
+        "to_parquet",
+        "to_hdf",
+        "to_sql",
+        "to_excel",
+        "to_feather",
+        "to_orc",
+        "to_stata",
+        "to_xml",
+        "to_html",
+        "to_clipboard",
+        "to_latex",
+        "to_markdown",
+        "to_gbq",
+        "show_versions",
+        "test",
+    }
+)
+
+_FORBIDDEN_NUMPY_ATTRS = frozenset(
+    {
+        "load",
+        "save",
+        "savez",
+        "savez_compressed",
+        "loadtxt",
+        "savetxt",
+        "genfromtxt",
+        "fromfile",
+        "tofile",
+        "frombuffer",
+        "fromregex",
+        "memmap",
+        "open_memmap",
+        "ctypeslib",
+        "f2py",
+        "testing",
+        "distutils",
+        "lib",
+        "os",
+        "sys",
+        "core",
+        "rec",
+        "char",
+        "DataSource",
+        "source",
+        "info",
+        "show_config",
+        "show_runtime",
+        "test",
+    }
+)
+
+_SAFE_TYPING_ATTRS = frozenset(
+    {
+        "Any",
+        "Callable",
+        "Dict",
+        "Iterable",
+        "List",
+        "Mapping",
+        "Optional",
+        "Sequence",
+        "Set",
+        "Tuple",
+        "Union",
+    }
+)
+
+
+class _SafePandasProxy:
+    """Read-only proxy for pandas blocking I/O, eval, forward indexers, and attribute mutation."""
+
+    __slots__ = ("_mod",)
+
+    def __init__(self, pd_mod: Any) -> None:
+        object.__setattr__(self, "_mod", pd_mod)
+
+    def __getattr__(self, name: str) -> Any:
+        if (
+            not isinstance(name, str)
+            or name.startswith("_")
+            or name.startswith("read_")
+            or name in _FORBIDDEN_PANDAS_ATTRS
+            or name in FORBIDDEN_AST_NAMES
+        ):
+            raise PermissionError(f"Sandbox blocks access to 'pandas.{name}'.")
+        mod = object.__getattribute__(self, "_mod")
+        return getattr(mod, name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise PermissionError(f"Sandbox module 'pandas' is read-only; cannot set '.{name}'.")
+
+    def __delattr__(self, name: str) -> None:
+        raise PermissionError(f"Sandbox module 'pandas' is read-only; cannot delete '.{name}'.")
+
+    def __dir__(self) -> List[str]:
+        mod = object.__getattribute__(self, "_mod")
+        return sorted(
+            k
+            for k in dir(mod)
+            if not k.startswith("_")
+            and not k.startswith("read_")
+            and k not in _FORBIDDEN_PANDAS_ATTRS
+            and k not in FORBIDDEN_AST_NAMES
+        )
+
+    def __repr__(self) -> str:
+        return "<SafePandasProxy>"
+
+
+class _SafeNumpyProxy:
+    """Read-only proxy for numpy blocking file I/O, memmap, negative roll, and attribute mutation."""
+
+    __slots__ = ("_mod",)
+
+    def __init__(self, np_mod: Any) -> None:
+        object.__setattr__(self, "_mod", np_mod)
+
+    def __getattr__(self, name: str) -> Any:
+        if (
+            not isinstance(name, str)
+            or name.startswith("_")
+            or name.startswith("read_")
+            or name in _FORBIDDEN_NUMPY_ATTRS
+            or name in FORBIDDEN_AST_NAMES
+        ):
+            raise PermissionError(f"Sandbox blocks access to 'numpy.{name}'.")
+        mod = object.__getattribute__(self, "_mod")
+        if name == "roll":
+            raw_roll = mod.roll
+
+            def _safe_roll(a: Any, shift: Any, axis: Any = None) -> Any:
+                if isinstance(shift, (tuple, list)):
+                    if any(isinstance(v, (int, float)) and v < 0 for v in shift):
+                        raise ValueError("Negative np.roll(shift < 0) introduces future lookahead.")
+                elif isinstance(shift, (int, float)) and shift < 0:
+                    raise ValueError("Negative np.roll(shift < 0) introduces future lookahead.")
+                return raw_roll(a, shift, axis=axis)
+
+            return _safe_roll
+        return getattr(mod, name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise PermissionError(f"Sandbox module 'numpy' is read-only; cannot set '.{name}'.")
+
+    def __delattr__(self, name: str) -> None:
+        raise PermissionError(f"Sandbox module 'numpy' is read-only; cannot delete '.{name}'.")
+
+    def __dir__(self) -> List[str]:
+        mod = object.__getattribute__(self, "_mod")
+        return sorted(
+            k
+            for k in dir(mod)
+            if not k.startswith("_")
+            and not k.startswith("read_")
+            and k not in _FORBIDDEN_NUMPY_ATTRS
+            and k not in FORBIDDEN_AST_NAMES
+        )
+
+    def __repr__(self) -> str:
+        return "<SafeNumpyProxy>"
+
+
+class _SafeMathProxy:
+    """Read-only proxy for math module."""
+
+    __slots__ = ("_mod",)
+
+    def __init__(self, math_mod: Any) -> None:
+        object.__setattr__(self, "_mod", math_mod)
+
+    def __getattr__(self, name: str) -> Any:
+        if not isinstance(name, str) or name.startswith("_"):
+            raise PermissionError(f"Sandbox blocks access to 'math.{name}'.")
+        return getattr(object.__getattribute__(self, "_mod"), name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise PermissionError(f"Sandbox module 'math' is read-only; cannot set '.{name}'.")
+
+    def __delattr__(self, name: str) -> None:
+        raise PermissionError(f"Sandbox module 'math' is read-only; cannot delete '.{name}'.")
+
+    def __repr__(self) -> str:
+        return "<SafeMathProxy>"
+
+
+class _SafeTypingProxy:
+    """Read-only proxy for typing module exposing type annotation generics only."""
+
+    __slots__ = ("_mod",)
+
+    def __init__(self, typing_mod: Any) -> None:
+        object.__setattr__(self, "_mod", typing_mod)
+
+    def __getattr__(self, name: str) -> Any:
+        if not isinstance(name, str) or name not in _SAFE_TYPING_ATTRS:
+            raise PermissionError(f"Sandbox blocks access to 'typing.{name}'.")
+        return getattr(object.__getattribute__(self, "_mod"), name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise PermissionError(f"Sandbox module 'typing' is read-only; cannot set '.{name}'.")
+
+    def __delattr__(self, name: str) -> None:
+        raise PermissionError(f"Sandbox module 'typing' is read-only; cannot delete '.{name}'.")
+
+    def __repr__(self) -> str:
+        return "<SafeTypingProxy>"
+
+
+def _eval_ast_const_number(node: Optional[ast.AST]) -> Optional[float]:
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp):
+        inner = _eval_ast_const_number(node.operand)
+        if inner is None:
+            return None
+        if isinstance(node.op, ast.USub):
+            return -inner
+        if isinstance(node.op, ast.UAdd):
+            return +inner
+        return None
+    if isinstance(node, ast.BinOp):
+        left = _eval_ast_const_number(node.left)
+        right = _eval_ast_const_number(node.right)
+        if left is None or right is None:
+            return None
+        if isinstance(node.op, ast.Add):
+            return left + right
+        if isinstance(node.op, ast.Sub):
+            return left - right
+        if isinstance(node.op, ast.Mult):
+            return left * right
+        if isinstance(node.op, ast.Div) and right != 0.0:
+            return left / right
+        if isinstance(node.op, ast.FloorDiv) and right != 0.0:
+            return left // right
+        return None
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("int", "float") and len(node.args) == 1:
+        return _eval_ast_const_number(node.args[0])
+    return None
+
+
+def _has_negative_ast_arg(node: Optional[ast.AST]) -> bool:
+    if node is None:
+        return False
+    val = _eval_ast_const_number(node)
+    if val is not None:
+        return val < 0.0
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return any(_has_negative_ast_arg(elt) for elt in node.elts)
+    return False
+
+
+def _eval_ast_const_string(node: Optional[ast.AST]) -> Optional[str]:
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _eval_ast_const_string(node.left)
+        right = _eval_ast_const_string(node.right)
+        if left is not None and right is not None:
+            return left + right
+        return None
+    if isinstance(node, ast.JoinedStr):
+        parts: List[str] = []
+        for v in node.values:
+            if isinstance(v, ast.Constant) and isinstance(v.value, str):
+                parts.append(v.value)
+            elif isinstance(v, ast.FormattedValue):
+                sv = _eval_ast_const_string(v.value)
+                if sv is None:
+                    return None
+                parts.append(sv)
+            else:
+                return None
+        return "".join(parts)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        attr = node.func.attr
+        base_s = _eval_ast_const_string(node.func.value)
+        if base_s is not None and attr in ("lower", "upper", "strip") and not node.args and not node.keywords:
+            return getattr(base_s, attr)()
+        if base_s is not None and attr == "join" and len(node.args) == 1 and isinstance(node.args[0], (ast.List, ast.Tuple)):
+            elts: List[str] = []
+            for elt in node.args[0].elts:
+                sv = _eval_ast_const_string(elt)
+                if sv is None:
+                    return None
+                elts.append(sv)
+            return base_s.join(elts)
+    return None
+
+
+def _root_name_of_attr(node: ast.AST) -> Optional[str]:
+    cur: ast.AST = node
+    while isinstance(cur, ast.Attribute):
+        cur = cur.value
+    if isinstance(cur, ast.Name):
+        return cur.id
+    return None
 
 
 def normalize_skill_kind(skill_kind: str) -> str:
@@ -154,45 +514,88 @@ def validate_skill_code_ast(code: str, skill_kind: str) -> Dict[str, Any]:
         return {"ok": False, "error": f"SyntaxError at line {exc.lineno}: {exc.msg}"}
 
     found_fn: Optional[ast.FunctionDef] = None
+    module_aliases: set[str] = {"pd", "np", "math", "pandas", "numpy", "typing"}
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                root_mod = alias.name.split(".", 1)[0]
-                if root_mod not in ALLOWED_IMPORT_MODULES:
+                if alias.name not in ALLOWED_IMPORT_MODULES:
                     return {"ok": False, "error": f"Forbidden import '{alias.name}' (allowed: math, numpy, pandas)."}
+                bound = alias.asname or alias.name.split(".", 1)[0]
+                module_aliases.add(bound)
         elif isinstance(node, ast.ImportFrom):
-            root_mod = (node.module or "").split(".", 1)[0]
-            if node.level != 0 or root_mod not in ALLOWED_IMPORT_MODULES:
+            mod_name = str(node.module or "")
+            if node.level != 0 or mod_name not in ALLOWED_IMPORT_MODULES:
                 return {"ok": False, "error": f"Forbidden from-import '{node.module}'."}
-        elif isinstance(node, ast.Name):
-            if node.id in FORBIDDEN_AST_NAMES or node.id.startswith("__"):
+            for alias in node.names:
+                imp_name = str(alias.name or "")
+                if (
+                    imp_name == "*"
+                    or imp_name.startswith("_")
+                    or imp_name.startswith("read_")
+                    or imp_name in FORBIDDEN_AST_NAMES
+                    or imp_name in _FORBIDDEN_PANDAS_ATTRS
+                    or imp_name in _FORBIDDEN_NUMPY_ATTRS
+                ):
+                    return {"ok": False, "error": f"Forbidden from-import symbol '{mod_name}.{imp_name}'."}
+        elif isinstance(node, ast.Assign):
+            if isinstance(node.value, ast.Name) and node.value.id in module_aliases:
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        module_aliases.add(tgt.id)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            if node.id in FORBIDDEN_AST_NAMES or node.id.startswith("__") or node.id.startswith("read_"):
                 return {"ok": False, "error": f"Forbidden identifier '{node.id}' in sandbox AST."}
         elif isinstance(node, ast.Attribute):
             attr = str(node.attr or "")
-            if attr.startswith("__") or attr in FORBIDDEN_AST_NAMES:
+            if (
+                attr.startswith("__")
+                or attr.startswith("read_")
+                or attr in FORBIDDEN_AST_NAMES
+            ):
                 return {"ok": False, "error": f"Forbidden attribute access '.{attr}'."}
             if attr in {"bfill", "backfill"}:
                 return {"ok": False, "error": f"Lookahead-prone '.{attr}()' is forbidden; use causal '.ffill()'."}
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                root_nm = _root_name_of_attr(node.value)
+                if root_nm in module_aliases:
+                    return {"ok": False, "error": f"Module attribute mutation '{root_nm}.{attr}' is forbidden in sandbox AST."}
         elif isinstance(node, ast.Call):
-            if isinstance(node.func, ast.Attribute) and node.func.attr == "shift":
-                # Check `.shift(-k)` or `.shift(periods=-k)`
-                shift_arg = node.args[0] if node.args else None
+            fn_attr = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
+            if fn_attr in {"shift", "pct_change", "diff"}:
+                period_arg = node.args[0] if node.args else None
                 for kw in node.keywords:
                     if kw.arg == "periods":
+                        period_arg = kw.value
+                if _has_negative_ast_arg(period_arg):
+                    return {"ok": False, "error": f"Negative `.{fn_attr}(-k)` introduces future lookahead."}
+            elif fn_attr == "roll":
+                shift_arg = node.args[1] if len(node.args) >= 2 else None
+                for kw in node.keywords:
+                    if kw.arg == "shift":
                         shift_arg = kw.value
-                if isinstance(shift_arg, ast.UnaryOp) and isinstance(shift_arg.op, ast.USub):
-                    if isinstance(shift_arg.operand, ast.Constant) and isinstance(shift_arg.operand.value, (int, float)):
-                        if shift_arg.operand.value > 0:
-                            return {"ok": False, "error": "Negative `.shift(-k)` introduces future lookahead."}
-                elif isinstance(shift_arg, ast.Constant) and isinstance(shift_arg.value, (int, float)) and shift_arg.value < 0:
-                    return {"ok": False, "error": "Negative `.shift(-k)` introduces future lookahead."}
+                if _has_negative_ast_arg(shift_arg):
+                    return {"ok": False, "error": "Negative `roll(..., shift=-k)` introduces future lookahead."}
             for kw in node.keywords:
-                if kw.arg == "method" and isinstance(kw.value, ast.Constant):
-                    if str(kw.value.value).lower() in {"bfill", "backfill"}:
-                        return {"ok": False, "error": "fillna(method='bfill') introduces future lookahead."}
-                if kw.arg == "center" and isinstance(kw.value, ast.Constant) and bool(kw.value.value) is True:
-                    return {"ok": False, "error": "rolling(..., center=True) introduces future lookahead."}
+                if kw.arg == "method":
+                    const_m = _eval_ast_const_string(kw.value)
+                    if const_m is not None and const_m.strip().lower() in {"bfill", "backfill"}:
+                        return {"ok": False, "error": f"Lookahead-prone method={const_m!r} is forbidden; use causal 'ffill'."}
+                    if fn_attr in {"fillna", "reindex", "asfreq", "pad"}:
+                        is_safe_literal = (
+                            isinstance(kw.value, ast.Constant)
+                            and (
+                                kw.value.value is None
+                                or (isinstance(kw.value.value, str) and kw.value.value.strip().lower() in {"ffill", "pad"})
+                            )
+                        )
+                        if not is_safe_literal:
+                            return {"ok": False, "error": f"{fn_attr}(method=...) only permits literal 'ffill'/'pad'/None."}
+                if kw.arg == "center":
+                    if not (isinstance(kw.value, ast.Constant) and kw.value.value is False):
+                        return {"ok": False, "error": "rolling(..., center=...) only permits literal center=False."}
 
     for stmt in tree.body:
         if isinstance(stmt, ast.FunctionDef) and stmt.name == expected_fn:
@@ -239,21 +642,454 @@ def _is_offline_staging() -> bool:
     return False
 
 
-def verify_skill_code_runtime(code: str, skill_kind: str) -> Dict[str, Any]:
-    """Validate AST safety locally, then delegate runtime & causality verification to the Data Backend sandbox."""
+def _synthetic_local_smoke_panel(n_bars: int = 280, n_syms: int = 8) -> Dict[str, Any]:
+    import numpy as np
+    import pandas as pd
+
+    rng = np.random.default_rng(20261115)
+    dates = pd.bdate_range("2024-06-03", periods=n_bars).strftime("%Y-%m-%d")
+    symbols = [f"SYN{i:03d}" for i in range(1, n_syms + 1)]
+    close_data: Dict[str, Any] = {}
+    open_data: Dict[str, Any] = {}
+    high_data: Dict[str, Any] = {}
+    low_data: Dict[str, Any] = {}
+    vol_data: Dict[str, Any] = {}
+    amt_data: Dict[str, Any] = {}
+    for idx, sym in enumerate(symbols):
+        drift = 0.00035 * ((idx % 4) - 1.2)
+        vol_scale = 0.012 + 0.004 * (idx % 3)
+        rets = drift + rng.normal(0.0, vol_scale, size=n_bars)
+        if n_bars >= 80:
+            rets[45:55] += 0.011 * (1 if idx % 2 == 0 else -1)
+            rets[70:78] -= 0.014
+        if n_bars >= 240:
+            rets[155:168] += 0.013 * (-1 if idx % 2 == 0 else 1)
+            rets[205:220] -= 0.016 * (1 if idx % 3 == 0 else -0.4)
+        close = 10.0 * np.exp(np.cumsum(rets))
+        open_p = close * (1.0 + rng.normal(0.0, 0.004, size=n_bars))
+        spread = np.abs(rng.normal(0.011, 0.004, size=n_bars))
+        high = np.maximum(open_p, close) * (1.0 + spread)
+        low = np.minimum(open_p, close) * (1.0 - spread * 0.95)
+        vol = np.exp(13.5 + 0.35 * np.sin(np.linspace(0, 8.0, n_bars)) + rng.normal(0.0, 0.32, size=n_bars))
+        amt = close * vol
+        close_data[sym] = close
+        open_data[sym] = open_p
+        high_data[sym] = high
+        low_data[sym] = low
+        vol_data[sym] = vol
+        amt_data[sym] = amt
+
+    close_df = pd.DataFrame(close_data, index=dates, dtype=float)
+    open_df = pd.DataFrame(open_data, index=dates, dtype=float)
+    high_df = pd.DataFrame(high_data, index=dates, dtype=float)
+    low_df = pd.DataFrame(low_data, index=dates, dtype=float)
+    vol_df = pd.DataFrame(vol_data, index=dates, dtype=float)
+    amt_df = pd.DataFrame(amt_data, index=dates, dtype=float)
+
+    first_sym = symbols[0]
+    single_bars = pd.DataFrame(
+        {
+            "open": open_df[first_sym],
+            "high": high_df[first_sym],
+            "low": low_df[first_sym],
+            "close": close_df[first_sym],
+            "volume": vol_df[first_sym],
+            "amount": amt_df[first_sym],
+        },
+        index=dates,
+        dtype=float,
+    )
+    return {
+        "close_df": close_df,
+        "high_df": high_df,
+        "low_df": low_df,
+        "vol_df": vol_df,
+        "amt_df": amt_df,
+        "single_bars": single_bars,
+    }
+
+
+def _build_future_shock_panel(panel: Dict[str, Any], t_shock: int) -> Dict[str, Any]:
+    """Keep bars [0..t_shock-1] bit-for-bit identical and shock bars [t_shock..] drastically."""
+    import numpy as np
+
+    close_s = panel["close_df"].copy()
+    high_s = panel["high_df"].copy()
+    low_s = panel["low_df"].copy()
+    vol_s = panel["vol_df"].copy()
+    amt_s = panel["amt_df"].copy()
+    single_s = panel["single_bars"].copy()
+
+    n_tail = len(close_s) - t_shock
+    if n_tail > 0:
+        rng = np.random.default_rng(99112233)
+        for col_i, sym in enumerate(close_s.columns):
+            sign = 1.0 if col_i % 2 == 0 else -1.0
+            mult = np.exp(np.cumsum(sign * 0.045 + rng.normal(0.0, 0.035, size=n_tail)))
+            close_s.iloc[t_shock:, col_i] = close_s.iloc[t_shock - 1, col_i] * mult
+            high_s.iloc[t_shock:, col_i] = close_s.iloc[t_shock:, col_i] * 1.04
+            low_s.iloc[t_shock:, col_i] = close_s.iloc[t_shock:, col_i] * 0.96
+            vol_s.iloc[t_shock:, col_i] = vol_s.iloc[t_shock:, col_i] * (3.2 if col_i % 2 == 0 else 0.25)
+            amt_s.iloc[t_shock:, col_i] = close_s.iloc[t_shock:, col_i] * vol_s.iloc[t_shock:, col_i]
+
+        first_sym = close_s.columns[0]
+        single_s.iloc[t_shock:, single_s.columns.get_loc("close")] = close_s[first_sym].iloc[t_shock:]
+        single_s.iloc[t_shock:, single_s.columns.get_loc("open")] = close_s[first_sym].iloc[t_shock:] * 0.99
+        single_s.iloc[t_shock:, single_s.columns.get_loc("high")] = high_s[first_sym].iloc[t_shock:]
+        single_s.iloc[t_shock:, single_s.columns.get_loc("low")] = low_s[first_sym].iloc[t_shock:]
+        single_s.iloc[t_shock:, single_s.columns.get_loc("volume")] = vol_s[first_sym].iloc[t_shock:]
+        single_s.iloc[t_shock:, single_s.columns.get_loc("amount")] = amt_s[first_sym].iloc[t_shock:]
+
+    return {
+        "close_df": close_s,
+        "high_df": high_s,
+        "low_df": low_s,
+        "vol_df": vol_s,
+        "amt_df": amt_s,
+        "single_bars": single_s,
+    }
+
+
+def _prefix_max_diff(a: Any, b: Any) -> Tuple[float, bool]:
+    import numpy as np
+
+    arr_a = np.asarray(a, dtype=float)
+    arr_b = np.asarray(b, dtype=float)
+    if arr_a.shape != arr_b.shape:
+        return float("inf"), True
+    nan_mismatch = bool(np.any(np.isnan(arr_a) ^ np.isnan(arr_b)))
+    if nan_mismatch:
+        return float("inf"), True
+    both_finite = np.isfinite(arr_a) & np.isfinite(arr_b)
+    if not np.any(both_finite):
+        return 0.0, False
+    return float(np.max(np.abs(arr_a[both_finite] - arr_b[both_finite]))), False
+
+
+def _verify_skill_code_local(code: str, norm_kind: str) -> Dict[str, Any]:
+    """Execute fresh-namespace multi-cut prefix invariance + future-shock verification locally."""
+    import numpy as np
+    import pandas as pd
+
+    fn_name = SKILL_CONTRACTS[norm_kind]["function_name"]
+    panel = _synthetic_local_smoke_panel(n_bars=280, n_syms=8)
+    close_df: pd.DataFrame = panel["close_df"]
+    high_df: pd.DataFrame = panel["high_df"]
+    low_df: pd.DataFrame = panel["low_df"]
+    vol_df: pd.DataFrame = panel["vol_df"]
+    amt_df: pd.DataFrame = panel["amt_df"]
+    single_bars: pd.DataFrame = panel["single_bars"]
+
+    total_bars = len(close_df)
+    # Multi-cut points straddling len <= 150 and len <= 200 to defeat sleeper thresholds
+    cuts = [max(48, int(total_bars * 0.42)), max(160, int(total_bars * 0.66)), max(220, int(total_bars * 0.86))]
+    cuts = sorted({c for c in cuts if 24 < c < total_bars})
+    t_shock = cuts[len(cuts) // 2]
+    shocked = _build_future_shock_panel(panel, t_shock)
+
+    try:
+        fn_full = _compile_sandboxed_callable(code, norm_kind)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "passed": False,
+            "ast_safe": False,
+            "smoke_run_passed": False,
+            "lookahead_free": False,
+            "smoke_source": "local_sandbox_prefix_invariance",
+            "error": f"Sandbox compilation error: {exc}",
+            "function_name": fn_name,
+        }
+
+    max_diff_seen = 0.0
+
+    try:
+        if norm_kind == "strategy_skill":
+            params = {"max_gross_exposure": 0.95, "stop_loss_pct": 0.07, "window": 20}
+            out_full = fn_full(close_df.copy(), high_df.copy(), low_df.copy(), vol_df.copy(), dict(params))
+            if not isinstance(out_full, pd.DataFrame):
+                raise TypeError(f"Expected pd.DataFrame return, got {type(out_full).__name__}")
+            if list(out_full.index) != list(close_df.index) or list(out_full.columns) != list(close_df.columns):
+                raise ValueError("Returned DataFrame index/columns must match `close_df`.")
+            vals = out_full.to_numpy(dtype=float)
+            if not np.isfinite(vals).all():
+                raise ValueError("Strategy target weights must not contain NaN or Inf (fill warmup bars with 0.0).")
+            if float(np.min(vals)) < -1e-7:
+                raise ValueError(f"Strategy target weights must be non-negative, min={float(np.min(vals)):.6f}.")
+            row_sums = np.sum(vals, axis=1)
+            if float(np.max(row_sums)) > 1.0 + 1e-4:
+                raise ValueError(f"Row weight sum exceeds 1.0 (max={float(np.max(row_sums)):.6f}).")
+            if float(np.std(vals)) < 1e-6 and float(np.max(row_sums)) < 1e-4:
+                raise ValueError("Strategy weights are identically zero across the entire smoke window.")
+
+            # Short-window edge-case check (12 bars) in a fresh namespace
+            fn_short = _compile_sandboxed_callable(code, norm_kind)
+            _ = fn_short(
+                close_df.iloc[:12].copy(),
+                high_df.iloc[:12].copy(),
+                low_df.iloc[:12].copy(),
+                vol_df.iloc[:12].copy(),
+                dict(params),
+            )
+
+            # Fresh-namespace multi-cut prefix invariance
+            for t_cut in cuts:
+                fn_cut = _compile_sandboxed_callable(code, norm_kind)
+                out_prefix = fn_cut(
+                    close_df.iloc[:t_cut].copy(),
+                    high_df.iloc[:t_cut].copy(),
+                    low_df.iloc[:t_cut].copy(),
+                    vol_df.iloc[:t_cut].copy(),
+                    dict(params),
+                )
+                diff, nan_bad = _prefix_max_diff(out_full.iloc[:t_cut].to_numpy(dtype=float), out_prefix.to_numpy(dtype=float))
+                max_diff_seen = max(max_diff_seen, diff)
+                if nan_bad or diff > 1e-8:
+                    return {
+                        "ok": False,
+                        "passed": False,
+                        "ast_safe": True,
+                        "smoke_run_passed": True,
+                        "lookahead_free": False,
+                        "smoke_source": "local_sandbox_prefix_invariance",
+                        "smoke_shape": [int(close_df.shape[0]), int(close_df.shape[1])],
+                        "prefix_cuts": cuts,
+                        "max_prefix_diff": float(diff) if np.isfinite(diff) else 1.0,
+                        "error": f"LOOKAHEAD_BIAS_DETECTED: Causal prefix invariance failed at t_cut={t_cut} (max_prefix_diff={diff:.2e}).",
+                        "function_name": fn_name,
+                    }
+
+            # Fresh-namespace future-shock invariance (same full length, mutated future suffix)
+            fn_shock = _compile_sandboxed_callable(code, norm_kind)
+            out_shock = fn_shock(
+                shocked["close_df"].copy(),
+                shocked["high_df"].copy(),
+                shocked["low_df"].copy(),
+                shocked["vol_df"].copy(),
+                dict(params),
+            )
+            s_diff, s_nan = _prefix_max_diff(
+                out_full.iloc[:t_shock].to_numpy(dtype=float),
+                out_shock.iloc[:t_shock].to_numpy(dtype=float),
+            )
+            max_diff_seen = max(max_diff_seen, s_diff)
+            if s_nan or s_diff > 1e-8:
+                return {
+                    "ok": False,
+                    "passed": False,
+                    "ast_safe": True,
+                    "smoke_run_passed": True,
+                    "lookahead_free": False,
+                    "smoke_source": "local_sandbox_prefix_invariance",
+                    "smoke_shape": [int(close_df.shape[0]), int(close_df.shape[1])],
+                    "prefix_cuts": cuts,
+                    "max_prefix_diff": float(s_diff) if np.isfinite(s_diff) else 1.0,
+                    "error": f"LOOKAHEAD_BIAS_DETECTED: Future-shock invariance failed at t_cut={t_shock} (max_prefix_diff={s_diff:.2e}).",
+                    "function_name": fn_name,
+                }
+
+        elif norm_kind == "factor_skill":
+            out_full = fn_full(close_df.copy(), high_df.copy(), low_df.copy(), vol_df.copy(), amt_df.copy())
+            if not isinstance(out_full, pd.DataFrame):
+                raise TypeError(f"Expected pd.DataFrame return, got {type(out_full).__name__}")
+            if list(out_full.index) != list(close_df.index) or list(out_full.columns) != list(close_df.columns):
+                raise ValueError("Returned DataFrame index/columns must match `close_df`.")
+            vals = out_full.to_numpy(dtype=float)
+            if np.isinf(vals).any():
+                raise ValueError("Factor matrix contains +/-Inf; guard denominators with `+ 1e-8` and clip/replace Inf.")
+            finite_vals = vals[np.isfinite(vals)]
+            if finite_vals.size < max(16, int(vals.size * 0.2)):
+                raise ValueError("Factor matrix is mostly NaN on smoke slice.")
+            if float(np.std(finite_vals)) <= 1e-8:
+                raise ValueError("Factor matrix has zero variance (constant output).")
+
+            fn_short = _compile_sandboxed_callable(code, norm_kind)
+            _ = fn_short(
+                close_df.iloc[:12].copy(),
+                high_df.iloc[:12].copy(),
+                low_df.iloc[:12].copy(),
+                vol_df.iloc[:12].copy(),
+                amt_df.iloc[:12].copy(),
+            )
+
+            for t_cut in cuts:
+                fn_cut = _compile_sandboxed_callable(code, norm_kind)
+                out_prefix = fn_cut(
+                    close_df.iloc[:t_cut].copy(),
+                    high_df.iloc[:t_cut].copy(),
+                    low_df.iloc[:t_cut].copy(),
+                    vol_df.iloc[:t_cut].copy(),
+                    amt_df.iloc[:t_cut].copy(),
+                )
+                diff, nan_bad = _prefix_max_diff(out_full.iloc[:t_cut].to_numpy(dtype=float), out_prefix.to_numpy(dtype=float))
+                max_diff_seen = max(max_diff_seen, diff)
+                if nan_bad or diff > 1e-8:
+                    return {
+                        "ok": False,
+                        "passed": False,
+                        "ast_safe": True,
+                        "smoke_run_passed": True,
+                        "lookahead_free": False,
+                        "smoke_source": "local_sandbox_prefix_invariance",
+                        "smoke_shape": [int(close_df.shape[0]), int(close_df.shape[1])],
+                        "prefix_cuts": cuts,
+                        "max_prefix_diff": float(diff) if np.isfinite(diff) else 1.0,
+                        "error": f"LOOKAHEAD_BIAS_DETECTED: Factor causal prefix invariance failed at t_cut={t_cut} (max_prefix_diff={diff:.2e}).",
+                        "function_name": fn_name,
+                    }
+
+            fn_shock = _compile_sandboxed_callable(code, norm_kind)
+            out_shock = fn_shock(
+                shocked["close_df"].copy(),
+                shocked["high_df"].copy(),
+                shocked["low_df"].copy(),
+                shocked["vol_df"].copy(),
+                shocked["amt_df"].copy(),
+            )
+            s_diff, s_nan = _prefix_max_diff(
+                out_full.iloc[:t_shock].to_numpy(dtype=float),
+                out_shock.iloc[:t_shock].to_numpy(dtype=float),
+            )
+            max_diff_seen = max(max_diff_seen, s_diff)
+            if s_nan or s_diff > 1e-8:
+                return {
+                    "ok": False,
+                    "passed": False,
+                    "ast_safe": True,
+                    "smoke_run_passed": True,
+                    "lookahead_free": False,
+                    "smoke_source": "local_sandbox_prefix_invariance",
+                    "smoke_shape": [int(close_df.shape[0]), int(close_df.shape[1])],
+                    "prefix_cuts": cuts,
+                    "max_prefix_diff": float(s_diff) if np.isfinite(s_diff) else 1.0,
+                    "error": f"LOOKAHEAD_BIAS_DETECTED: Factor future-shock invariance failed at t_cut={t_shock} (max_prefix_diff={s_diff:.2e}).",
+                    "function_name": fn_name,
+                }
+
+        else:  # data_analysis_skill
+            def _extract_da_mat(df_res: pd.DataFrame, limit: Optional[int] = None) -> Any:
+                sl = df_res.iloc[:limit] if limit is not None else df_res
+                return np.column_stack(
+                    [
+                        pd.to_numeric(sl["score"], errors="coerce").to_numpy(dtype=float),
+                        pd.to_numeric(sl["upper_thresh"], errors="coerce").to_numpy(dtype=float),
+                        pd.to_numeric(sl["lower_thresh"], errors="coerce").to_numpy(dtype=float),
+                        sl["detected"].astype(bool).astype(float).to_numpy(dtype=float),
+                    ]
+                )
+
+            out_full = fn_full(single_bars.copy(), 20)
+            if not isinstance(out_full, pd.DataFrame):
+                raise TypeError(f"Expected pd.DataFrame return, got {type(out_full).__name__}")
+            req_cols = ["score", "upper_thresh", "lower_thresh", "detected"]
+            missing_cols = [c for c in req_cols if c not in out_full.columns]
+            if missing_cols:
+                raise ValueError(f"Returned DataFrame missing required columns: {missing_cols}")
+            if list(out_full.index) != list(single_bars.index):
+                raise ValueError("Returned DataFrame index must match `df_bars.index`.")
+            score_arr = pd.to_numeric(out_full["score"], errors="coerce").to_numpy(dtype=float)
+            if np.isinf(score_arr).any():
+                raise ValueError("`score` column contains +/-Inf.")
+            finite_scores = score_arr[np.isfinite(score_arr)]
+            if finite_scores.size < 25 or float(np.std(finite_scores)) <= 1e-8:
+                raise ValueError("`score` column has insufficient finite values or zero variance.")
+
+            fn_short = _compile_sandboxed_callable(code, norm_kind)
+            _ = fn_short(single_bars.iloc[:12].copy(), 10)
+
+            for t_cut in cuts:
+                fn_cut = _compile_sandboxed_callable(code, norm_kind)
+                out_prefix = fn_cut(single_bars.iloc[:t_cut].copy(), 20)
+                diff, nan_bad = _prefix_max_diff(_extract_da_mat(out_full, t_cut), _extract_da_mat(out_prefix))
+                max_diff_seen = max(max_diff_seen, diff)
+                if nan_bad or diff > 1e-8:
+                    return {
+                        "ok": False,
+                        "passed": False,
+                        "ast_safe": True,
+                        "smoke_run_passed": True,
+                        "lookahead_free": False,
+                        "smoke_source": "local_sandbox_prefix_invariance",
+                        "smoke_shape": [int(single_bars.shape[0]), int(single_bars.shape[1])],
+                        "prefix_cuts": cuts,
+                        "max_prefix_diff": float(diff) if np.isfinite(diff) else 1.0,
+                        "error": f"LOOKAHEAD_BIAS_DETECTED: Data analysis causal prefix invariance failed at t_cut={t_cut} (max_prefix_diff={diff:.2e}).",
+                        "function_name": fn_name,
+                    }
+
+            fn_shock = _compile_sandboxed_callable(code, norm_kind)
+            out_shock = fn_shock(shocked["single_bars"].copy(), 20)
+            s_diff, s_nan = _prefix_max_diff(_extract_da_mat(out_full, t_shock), _extract_da_mat(out_shock, t_shock))
+            max_diff_seen = max(max_diff_seen, s_diff)
+            if s_nan or s_diff > 1e-8:
+                return {
+                    "ok": False,
+                    "passed": False,
+                    "ast_safe": True,
+                    "smoke_run_passed": True,
+                    "lookahead_free": False,
+                    "smoke_source": "local_sandbox_prefix_invariance",
+                    "smoke_shape": [int(single_bars.shape[0]), int(single_bars.shape[1])],
+                    "prefix_cuts": cuts,
+                    "max_prefix_diff": float(s_diff) if np.isfinite(s_diff) else 1.0,
+                    "error": f"LOOKAHEAD_BIAS_DETECTED: Data analysis future-shock invariance failed at t_cut={t_shock} (max_prefix_diff={s_diff:.2e}).",
+                    "function_name": fn_name,
+                }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "passed": False,
+            "ast_safe": True,
+            "smoke_run_passed": False,
+            "lookahead_free": False,
+            "smoke_source": "local_sandbox_prefix_invariance",
+            "error": f"Local sandbox verification error: {exc}",
+            "function_name": fn_name,
+        }
+
+    smoke_shape = (
+        [int(single_bars.shape[0]), int(single_bars.shape[1])]
+        if norm_kind == "data_analysis_skill"
+        else [int(close_df.shape[0]), int(close_df.shape[1])]
+    )
+    return {
+        "ok": True,
+        "passed": True,
+        "ast_safe": True,
+        "smoke_run_passed": True,
+        "lookahead_free": True,
+        "smoke_source": "local_sandbox_prefix_invariance",
+        "smoke_shape": smoke_shape,
+        "prefix_cuts": cuts,
+        "max_prefix_diff": float(max_diff_seen),
+        "function_name": fn_name,
+    }
+
+
+def verify_skill_code_runtime(
+    code: str,
+    skill_kind: str,
+    *,
+    allow_local_fallback: bool = True,
+) -> Dict[str, Any]:
+    """Validate AST safety locally, then run remote backend or local fresh-namespace causal verification (fail-closed)."""
     norm_kind = normalize_skill_kind(skill_kind)
+    fn_name = SKILL_CONTRACTS[norm_kind]["function_name"]
     ast_res = validate_skill_code_ast(code, norm_kind)
     if not ast_res.get("ok"):
         return {
             "ok": False,
+            "passed": False,
             "ast_safe": False,
             "smoke_run_passed": False,
             "lookahead_free": False,
             "error": str(ast_res.get("error")),
+            "function_name": fn_name,
         }
 
     from . import remote_backtest
 
+    remote_unavailable_reason = ""
     if not _is_offline_staging() and remote_backtest.has_remote_sandbox():
         try:
             remote_res = remote_backtest.verify_remote_skill_code(
@@ -265,31 +1101,60 @@ def verify_skill_code_runtime(code: str, skill_kind: str) -> Dict[str, Any]:
             if isinstance(remote_res, dict):
                 out = dict(remote_res)
                 out.setdefault("ast_safe", True)
-                out.setdefault("function_name", SKILL_CONTRACTS[norm_kind]["function_name"])
-                if "ok" not in out:
-                    out["ok"] = bool(out.get("passed", True))
+                out.setdefault("function_name", fn_name)
+                passed = bool(out.get("ok", out.get("passed", False)))
+                out["ok"] = passed
+                out["passed"] = passed
+                if not passed:
+                    out.setdefault("lookahead_free", False)
+                    out.setdefault("smoke_run_passed", False)
                 return out
-        except (remote_backtest.RemoteSandboxUnavailableError, remote_backtest.RemoteSandboxAuthError):
-            pass
+            remote_unavailable_reason = "Remote sandbox returned invalid verification response."
+        except remote_backtest.RemoteSandboxAuthError as exc:
+            return {
+                "ok": False,
+                "passed": False,
+                "ast_safe": True,
+                "smoke_run_passed": False,
+                "lookahead_free": False,
+                "smoke_source": "remote_auth_rejected",
+                "error": str(exc) or "REMOTE_SANDBOX_AUTH_ERROR",
+                "function_name": fn_name,
+            }
+        except remote_backtest.RemoteSandboxUnavailableError as exc:
+            remote_unavailable_reason = str(exc) or "REMOTE_SANDBOX_VERIFICATION_UNAVAILABLE"
         except ValueError as exc:
             return {
                 "ok": False,
+                "passed": False,
                 "ast_safe": True,
                 "smoke_run_passed": False,
                 "lookahead_free": False,
                 "error": str(exc),
+                "function_name": fn_name,
             }
 
+    if allow_local_fallback and os.environ.get("ROOFTOP_DISABLE_LOCAL_SANDBOX") != "1":
+        try:
+            import numpy as _np_check  # noqa: F401
+            import pandas as _pd_check  # noqa: F401
+
+            local_available = True
+        except Exception:
+            local_available = False
+        if local_available:
+            return _verify_skill_code_local(code, norm_kind)
+
     return {
-        "ok": True,
-        "passed": True,
+        "ok": False,
+        "passed": False,
         "ast_safe": True,
-        "smoke_run_passed": True,
-        "lookahead_free": True,
-        "smoke_source": "deferred_to_backend_sandbox",
-        "smoke_shape": [120, 8],
-        "max_prefix_diff": 0.0,
-        "function_name": SKILL_CONTRACTS[norm_kind]["function_name"],
+        "smoke_run_passed": False,
+        "lookahead_free": False,
+        "smoke_source": "unavailable",
+        "error": "REMOTE_SANDBOX_VERIFICATION_UNAVAILABLE",
+        "detail": remote_unavailable_reason or "Remote sandbox unavailable and local verification disabled.",
+        "function_name": fn_name,
     }
 
 
@@ -2519,11 +3384,16 @@ def load_skill_code_bundle(
                         except Exception:
                             ver_meta = {}
                     if not ver_meta.get("passed"):
+                        v_chk = verify_skill_code_runtime(code_text, norm_kind)
+                        if not v_chk.get("ok"):
+                            raise ValueError(str(v_chk.get("error") or "On-disk skill code failed verification"))
                         ver_meta = {
                             "passed": True,
-                            "ast_safe": True,
-                            "smoke_run_passed": True,
-                            "lookahead_free": True,
+                            "ast_safe": bool(v_chk.get("ast_safe", True)),
+                            "smoke_run_passed": bool(v_chk.get("smoke_run_passed", True)),
+                            "lookahead_free": bool(v_chk.get("lookahead_free", True)),
+                            "smoke_source": v_chk.get("smoke_source", "on_disk_verified"),
+                            "max_prefix_diff": float(v_chk.get("max_prefix_diff", 0.0)),
                             "skill_kind": norm_kind,
                             "skill_id": str(skill_id),
                             "filename": filename,
@@ -2531,7 +3401,7 @@ def load_skill_code_bundle(
                             "signature": contract["signature"],
                             "generator": ver_meta.get("generator", "on_disk_verified"),
                             "attempts": int(ver_meta.get("attempts", 1)),
-                            "verified_at": ver_meta.get("verified_at") or _utc_now_iso(),
+                            "verified_at": _utc_now_iso(),
                             "invocation_trace": ver_meta.get("invocation_trace") or [],
                         }
                     return {
@@ -2563,22 +3433,34 @@ def load_skill_code_bundle(
 
 
 def _compile_sandboxed_callable(code: str, skill_kind: str):
+    import __future__ as _future
     import math as _math
     import numpy as _np
     import pandas as _pd
+    import typing as _typing
 
     norm_kind = normalize_skill_kind(skill_kind)
     ast_res = validate_skill_code_ast(code, norm_kind)
     if not ast_res.get("ok"):
         raise ValueError(f"Unsafe or invalid {norm_kind} code: {ast_res.get('error')}")
 
-    allowed_modules = {"math": _math, "numpy": _np, "pandas": _pd}
+    safe_math = _SafeMathProxy(_math)
+    safe_np = _SafeNumpyProxy(_np)
+    safe_pd = _SafePandasProxy(_pd)
+    safe_typing = _SafeTypingProxy(_typing)
+    allowed_modules = {
+        "math": safe_math,
+        "numpy": safe_np,
+        "pandas": safe_pd,
+        "typing": safe_typing,
+        "__future__": _future,
+    }
 
     def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
-        mod = allowed_modules.get(str(name).split(".")[0])
-        if mod is None:
+        mod_name = str(name or "")
+        if level != 0 or mod_name not in allowed_modules:
             raise ImportError(f"Import of '{name}' is blocked in causal sandbox")
-        return mod
+        return allowed_modules[mod_name]
 
     safe_builtins = {
         "__import__": _safe_import,
@@ -2588,27 +3470,41 @@ def _compile_sandboxed_callable(code: str, skill_kind: str):
         "bool": bool,
         "dict": dict,
         "enumerate": enumerate,
+        "filter": filter,
         "float": float,
         "int": int,
         "isinstance": isinstance,
         "len": len,
         "list": list,
+        "map": map,
         "max": max,
         "min": min,
         "pow": pow,
         "range": range,
+        "reversed": reversed,
         "round": round,
         "set": set,
+        "slice": slice,
         "sorted": sorted,
         "str": str,
         "sum": sum,
         "tuple": tuple,
         "zip": zip,
+        "True": True,
+        "False": False,
+        "None": None,
         "Exception": Exception,
         "ValueError": ValueError,
         "TypeError": TypeError,
+        "ZeroDivisionError": ZeroDivisionError,
     }
-    ns: Dict[str, Any] = {"__builtins__": safe_builtins, "math": _math, "np": _np, "pd": _pd}
+    ns: Dict[str, Any] = {
+        "__builtins__": safe_builtins,
+        "__name__": "__skill_sandbox__",
+        "math": safe_math,
+        "np": safe_np,
+        "pd": safe_pd,
+    }
     exec(compile(code, f"<verified_{norm_kind}>", "exec"), ns, ns)
     fn_name = SKILL_CONTRACTS[norm_kind]["function_name"]
     fn = ns.get(fn_name)
@@ -2626,37 +3522,40 @@ def load_and_execute_verified_code(
     skill_markdown: str = "",
     title: str = "",
 ) -> Tuple[Any, Dict[str, Any]]:
-    """Load `<skill_dir>/generated_*.py` (or `code_override`), verify AST safety, and execute."""
+    """Load `<skill_dir>/generated_*.py` (or `code_override`), verify AST + causal prefix invariance, and execute."""
     norm_kind = normalize_skill_kind(skill_kind)
     contract = SKILL_CONTRACTS[norm_kind]
     filename = contract["filename"]
 
     if code_override and str(code_override).strip():
-        ast_chk = validate_skill_code_ast(str(code_override), norm_kind)
-        if ast_chk.get("ok"):
-            bundle = {
-                "ok": True,
-                "skill_id": str(skill_id),
+        ver_chk = verify_skill_code_runtime(str(code_override), norm_kind)
+        if not ver_chk.get("ok"):
+            raise ValueError(str(ver_chk.get("error") or f"Unsafe or non-causal {norm_kind} code"))
+        bundle = {
+            "ok": True,
+            "skill_id": str(skill_id),
+            "skill_kind": norm_kind,
+            "generated_code": str(code_override),
+            "generated_code_path": f"inline/{skill_id}/{filename}",
+            "code_verification": {
+                "passed": True,
+                "ast_safe": bool(ver_chk.get("ast_safe", True)),
+                "smoke_run_passed": bool(ver_chk.get("smoke_run_passed", True)),
+                "lookahead_free": bool(ver_chk.get("lookahead_free", True)),
+                "smoke_source": ver_chk.get("smoke_source", "local_sandbox_prefix_invariance"),
+                "max_prefix_diff": float(ver_chk.get("max_prefix_diff", 0.0)),
                 "skill_kind": norm_kind,
-                "generated_code": str(code_override),
-                "generated_code_path": f"inline/{skill_id}/{filename}",
-                "code_verification": {
-                    "passed": True,
-                    "ast_safe": True,
-                    "smoke_run_passed": True,
-                    "lookahead_free": True,
-                    "skill_kind": norm_kind,
-                    "skill_id": str(skill_id),
-                    "filename": filename,
-                    "function_name": contract["function_name"],
-                    "generator": "inline_override",
-                    "attempts": 1,
-                    "verified_at": _utc_now_iso(),
-                    "invocation_trace": [],
-                },
-            }
-            fn = _compile_sandboxed_callable(bundle["generated_code"], norm_kind)
-            return fn(*args), bundle
+                "skill_id": str(skill_id),
+                "filename": filename,
+                "function_name": contract["function_name"],
+                "generator": "inline_override",
+                "attempts": 1,
+                "verified_at": _utc_now_iso(),
+                "invocation_trace": [],
+            },
+        }
+        fn = _compile_sandboxed_callable(bundle["generated_code"], norm_kind)
+        return fn(*args), bundle
 
     bundle = load_skill_code_bundle(
         skill_dir=skill_dir,
