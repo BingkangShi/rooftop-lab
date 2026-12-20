@@ -1,11 +1,11 @@
-# RoofTop Lab (`rooftop-lab` v0.6.1) — Distribution & Universal Marketplaces Guide
+# RoofTop Lab (`rooftop-lab` v0.6.2) — Distribution & Universal Marketplaces Guide
 
 `rooftop-lab` is architected as **one unified, secret-free package** that simultaneously delivers:
 
 1. **Zero-VPN China 1-Command Installer (`npx -y --registry=https://registry.npmmirror.com rooftop-lab install`)** via `"bin": { "rooftop-lab": "./mcp/rooftop-lab-cli.mjs" }` — automatically detects & deploys across **all 5 Agent Apps** (`DeepSeek Harness (DSH)`, `Google Antigravity`, `OpenAI Codex`, `Tencent WorkBuddy`, `Hermes Agent`), stages a stable `~/.rooftop-lab/runtime`, and configures Python 3.10+ using the **Tsinghua -> Aliyun -> PyPI** mirror chain.
 2. **A Native DeepSeek Harness (DSH) Plugin Bundle** (`cordis.patch.yml`, prebuilt `lib/index.js` & `lib/client.js`, **5-View Visual Workbench**: `总览`, `因子&策略市场`, `回测`, `事件预测`, `财经资料库`, and 7 canonical Skills).
 3. **A Universal Stdio MCP + MCP App Server (`npx -y rooftop-lab`)** exposing **4 MCP Tools** (`rooftop_quant_lab`, `rooftop_event_forecast`, `rooftop_finance_library`, `rooftop_open_panel`) for Claude Code, Cursor, VS Code / GitHub Copilot, Google Antigravity, OpenAI Codex, Tencent WorkBuddy, Hermes Agent, Windsurf, Cline, Cherry Studio, LobeChat, Smithery, and ModelScope.
-4. **A Self-Contained China Double-Click Installer ZIP (`dist/rooftop-lab-0.6.1-china-installer.zip`)** with `一键安装-RoofTopLab.bat` (Windows) and `一键安装-RoofTopLab.command` (macOS/Linux) for users without VPN or Git.
+4. **A Self-Contained China Double-Click Installer ZIP (`dist/rooftop-lab-0.6.2-china-installer.zip`)** with `一键安装-RoofTopLab.bat` (Windows) and `一键安装-RoofTopLab.command` (macOS/Linux) for users without VPN or Git.
 
 > **Public vs. Private Repo Boundary**
 > - **Private Engineering Repo**: `BingkangShi/RoofTop-Investment-Harness` (never exposed directly to marketplaces).
@@ -17,7 +17,7 @@
 
 | Rank | Marketplace | URL | Ecosystem Reach | Manifest / Verification Used | Submission / Auto-Sync Action |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | **Official MCP Registry** | `https://registry.modelcontextprotocol.io` | **Highest Global Reach** — upstream feed auto-synced into **VS Code MCP View**, **GitHub Copilot MCP Registry**, **Claude**, and **Cursor** directories | Root `server.json` (`2025-12-11` schema, `v0.6.1`) + `"mcpName": "io.github.BingkangShi/rooftop-lab"` in `package.json` | 1. Publish `rooftop-lab@0.6.1` to npm.<br>2. Run `mcp-publisher login github` then `mcp-publisher publish` inside `dist/github-public-repo/`. |
+| **1** | **Official MCP Registry** | `https://registry.modelcontextprotocol.io` | **Highest Global Reach** — upstream feed auto-synced into **VS Code MCP View**, **GitHub Copilot MCP Registry**, **Claude**, and **Cursor** directories | Root `server.json` (`2025-12-11` schema, `v0.6.2`) + `"mcpName": "io.github.BingkangShi/rooftop-lab"` in `package.json` | 1. Publish `rooftop-lab@0.6.2` to npm.<br>2. Run `mcp-publisher login github` then `mcp-publisher publish` inside `dist/github-public-repo/`. |
 | **2** | **Smithery** | `https://smithery.ai` | Universal 1-click CLI & hosted config registry for Claude, Cursor, Windsurf, Cline (`npx -y @smithery/cli install rooftop-lab`) | Root `smithery.yaml` (`startCommand.type: stdio`, `mcp/rooftop-lab-cli.mjs`) | Connect `https://github.com/BingkangShi/rooftop-lab` at `https://smithery.ai/new`. |
 | **3** | **Glama MCP Directory** | `https://glama.ai/mcp/servers` | One of the largest indexed MCP search engines & security/quality scorers | Root `glama.json` (`"maintainers": ["BingkangShi"]`) | Submit `https://github.com/BingkangShi/rooftop-lab` at `https://glama.ai/mcp/servers` — `glama.json` verifies maintainer ownership automatically. |
 | **4** | **PulseMCP** | `https://www.pulsemcp.com/servers` | Weekly MCP index & developer discovery hub | `server.json` + npm `"mcp-server"` keyword | Auto-ingested within 24–48h after publishing to Official MCP Registry, or submit URL directly on PulseMCP. |
@@ -40,16 +40,16 @@
 
 ---
 
-## 3. Distribution Artifacts Built by `scripts/pack_dsh_release.py` (v0.6.1)
+## 3. Distribution Artifacts Built by `scripts/pack_dsh_release.py` (v0.6.2)
 
 Running `python scripts/pack_dsh_release.py` produces all synchronized, secret-free distribution artifacts under `dist/`:
 
 | Source | Artifact Produced | Primary Install / Launch Command | Supported Ecosystems | Why It Matters |
 | :--- | :--- | :--- | :--- | :--- |
 | **Source 1: npm / npmmirror Registry** | `dist/dsh-package/` | `npx -y --registry=https://registry.npmmirror.com rooftop-lab install`<br>`dsh plugin add rooftop-lab` | All 5 Agent Apps + Universal MCP | Zero-VPN 1-line installer for mainland China via `npmmirror.com`; also feeds npmjs, Official MCP Registry (`mcpName`), and `dshmarket.com`. |
-| **Source 2: Direct `.tgz` Tarball** | `dist/rooftop-lab-0.6.1.tgz`<br>`dist/rooftop-lab-latest.tgz` | `dsh plugin add https://github.com/BingkangShi/rooftop-lab/releases/latest/download/rooftop-lab-latest.tgz` | DSH + `npx` Direct Tarball | Works immediately via GitHub Releases even without npm registry access. |
+| **Source 2: Direct `.tgz` Tarball** | `dist/rooftop-lab-0.6.2.tgz`<br>`dist/rooftop-lab-latest.tgz` | `dsh plugin add https://github.com/BingkangShi/rooftop-lab/releases/latest/download/rooftop-lab-latest.tgz` | DSH + `npx` Direct Tarball | Works immediately via GitHub Releases even without npm registry access. |
 | **Source 3: Public GitHub Repo Tree** | `dist/github-public-repo/` | `dsh plugin add github:BingkangShi/rooftop-lab` | DSH / Codex / Antigravity / WorkBuddy / Hermes / Smithery / Glama | Root-level `package.json` + **prebuilt `lib/index.js` & `lib/client.js`** + all 4 cross-agent `adapters/` + double-click launchers; zero build needed. |
-| **Source 4: China Zero-VPN Double-Click ZIP** | `dist/rooftop-lab-0.6.1-china-installer.zip` | 解压后直接双击 `一键安装-RoofTopLab.bat` (Windows) 或 `一键安装-RoofTopLab.command` (macOS/Linux) | All 5 Agent Apps (No VPN, No Git) | Self-contained offline-friendly package for mainland China users to unzip and double-click install with automatic Tsinghua/Aliyun PyPI mirrors. |
+| **Source 4: China Zero-VPN Double-Click ZIP** | `dist/rooftop-lab-0.6.2-china-installer.zip` | 解压后直接双击 `一键安装-RoofTopLab.bat` (Windows) 或 `一键安装-RoofTopLab.command` (macOS/Linux) | All 5 Agent Apps (No VPN, No Git) | Self-contained offline-friendly package for mainland China users to unzip and double-click install with automatic Tsinghua/Aliyun PyPI mirrors. |
 
 ---
 

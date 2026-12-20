@@ -20,7 +20,7 @@
   "homepage": "https://github.com/BingkangShi/rooftop-lab",
   "repository": "https://github.com/BingkangShi/rooftop-lab",
   "npmPackage": "rooftop-lab",
-  "oneLineInstallChina": "npx -y --registry=https://registry.npmmirror.com rooftop-lab install",
+  "oneLineInstallChina": "npx -y --registry=https://registry.npmmirror.com rooftop-lab@latest install --only=<SELF_ID>",
   "supportedAgentApps": [
     "DeepSeek Harness (DSH)",
     "Google Antigravity",
@@ -59,7 +59,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "rooftop-lab"
+        "rooftop-lab@latest"
       ],
       "env": {
         "ROOFTOP_DATA_BACKEND_URL": "http://127.0.0.1:8770",
@@ -73,7 +73,7 @@
       "args": [
         "-y",
         "--registry=https://registry.npmmirror.com",
-        "rooftop-lab"
+        "rooftop-lab@latest"
       ],
       "env": {
         "ROOFTOP_DATA_BACKEND_URL": "http://127.0.0.1:8770",
