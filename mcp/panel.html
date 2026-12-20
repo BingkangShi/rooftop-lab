@@ -1,152 +1,238 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RoofTop Lab · 投研可视化工作台</title>
+  <title>RoofTop Lab</title>
   <style>
+    /* 1:1 parity with DSH `dsh-plugin/src/client/styles.css` */
     :root {
-      --bg-primary: var(--color-background-primary, #0f172a);
-      --bg-secondary: var(--color-background-secondary, #1e293b);
-      --bg-tertiary: var(--color-background-tertiary, #334155);
-      --text-primary: var(--color-text-primary, #f8fafc);
-      --text-secondary: var(--color-text-secondary, #94a3b8);
-      --text-tertiary: var(--color-text-tertiary, #64748b);
-      --border-primary: var(--color-border-primary, #334155);
-      --accent: #38bdf8;
-      --accent-solid: #0284c7;
-      --accent-hover: #0369a1;
-      --up-color: #ef4444;
-      --down-color: #22c55e;
-      --warn-color: var(--color-text-warning, #f59e0b);
-      --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif);
+      --rt-bg-layer-1: #0d121c;
+      --rt-bg-layer-2: #0f1726;
+      --rt-border: rgba(148, 163, 184, 0.28);
+      --rt-border-strip: #2d3b54;
+      --rt-label-primary: #e6eef8;
+      --rt-label-strong: #f8fafc;
+      --rt-label-secondary: #cbd5e1;
+      --rt-label-tertiary: #94a3b8;
+      --rt-brand: #38bdf8;
+      --rt-hover: rgba(148, 163, 184, 0.14);
+      --rt-hover-soft: rgba(148, 163, 184, 0.1);
+      --rt-font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif);
     }
-    html[data-theme="light"] {
-      --bg-primary: var(--color-background-primary, #ffffff);
-      --bg-secondary: var(--color-background-secondary, #f8fafc);
-      --bg-tertiary: var(--color-background-tertiary, #f1f5f9);
-      --text-primary: var(--color-text-primary, #0f172a);
-      --text-secondary: var(--color-text-secondary, #475569);
-      --text-tertiary: var(--color-text-tertiary, #94a3b8);
-      --border-primary: var(--color-border-primary, #e2e8f0);
-      --accent: #0284c7;
+
+    * {
+      box-sizing: border-box;
     }
-    * { box-sizing: border-box; }
-    html, body {
+
+    html,
+    body {
       margin: 0;
       padding: 0;
-      background: var(--bg-primary);
-      color: var(--text-primary);
-      font-family: var(--font);
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--rt-bg-layer-1);
+      color: var(--rt-label-primary);
+      font-family: var(--rt-font);
       font-size: 13px;
-      line-height: 1.45;
+      line-height: 20px;
+      -webkit-font-smoothing: antialiased;
     }
-    .shell {
+
+    .rt-host {
+      box-sizing: border-box;
+      container-type: inline-size;
       display: flex;
       flex-direction: column;
-      min-height: 100vh;
-      padding: 10px 12px 14px;
-      gap: 10px;
+      width: 100%;
+      height: 100vh;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--rt-bg-layer-1);
+      color: var(--rt-label-primary);
     }
-    .topbar {
+
+    .rt-strip {
+      box-sizing: border-box;
+      min-height: 56px;
+      padding: 10px 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      min-height: 56px;
-      padding: 10px 16px;
       gap: 8px 10px;
-      flex-wrap: wrap;
-      border-bottom: 1px solid var(--border-primary);
-    }
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 700;
-      font-size: 14px;
-    }
-    .brand-icon {
-      width: 22px;
-      height: 22px;
-      border-radius: 6px;
-      background: #0f172a;
-      border: 1px solid var(--border-primary);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+      border-bottom: 1px solid var(--rt-border-strip);
+      background: var(--rt-bg-layer-2);
+      font-size: 13px;
+      line-height: 20px;
+      user-select: none;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
       flex-shrink: 0;
     }
-    .badge {
+
+    .rt-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .rt-strip-left,
+    .rt-strip-right,
+    .rt-strip-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .rt-brand {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 500;
-      background: var(--bg-tertiary);
-      color: var(--text-secondary);
+      gap: 7px;
+      font-weight: 600;
+      font-size: 15.5px;
+      color: var(--rt-label-strong);
+      padding-right: 4px;
+      white-space: nowrap;
     }
-    .badge.ok { background: rgba(34, 197, 94, 0.16); color: #22c55e; }
-    .badge.info { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
-    .badge.warn { background: rgba(245, 158, 11, 0.16); color: #f59e0b; }
-    .badge.err { background: rgba(239, 68, 68, 0.16); color: #ef4444; }
-    .top-tag-btn,
-    .status-tag {
-      appearance: none;
+
+    .rt-divider {
+      width: 1px;
+      height: 20px;
+      background: rgba(148, 163, 184, 0.25);
+      flex-shrink: 0;
+    }
+
+    .rt-pills,
+    .rt-nav-tabs {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 36px;
-      min-height: 36px;
-      padding: 0 13px;
+    }
+
+    .rt-pill {
+      appearance: none;
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
       border-radius: 9px;
-      border: 1px solid var(--border-primary);
-      background: var(--bg-secondary);
-      color: var(--text-primary);
-      font-family: inherit;
-      font-size: 12.5px;
-      font-weight: 500;
-      cursor: pointer;
+      height: 36px;
+      padding: 0 14px;
+      font: inherit;
+      font-size: 15.5px;
+      font-weight: 600;
+      line-height: 20px;
       white-space: nowrap;
+      flex-shrink: 0;
+      color: var(--rt-label-secondary);
+      background: transparent;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
     }
-    .top-tag-btn:hover {
-      border-color: var(--accent);
-      background: var(--bg-tertiary);
+
+    .rt-pill:hover {
+      background: var(--rt-hover);
+      color: var(--rt-label-strong);
     }
-    .top-tag-btn[data-tier="PERMANENT"] {
-      border-color: rgba(245, 158, 11, 0.45);
-      background: rgba(245, 158, 11, 0.14);
-      color: #fbbf24;
+
+    .rt-pill.is-active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--rt-brand);
+      font-weight: 700;
     }
-    .top-tag-btn[data-tier="MEMBER"] {
-      border-color: rgba(56, 189, 248, 0.45);
-      background: rgba(56, 189, 248, 0.14);
-      color: var(--accent);
-    }
-    .top-tag-btn[data-tier="UNPAID"] {
-      border-color: rgba(239, 68, 68, 0.45);
-      background: rgba(239, 68, 68, 0.14);
-      color: #f87171;
-    }
-    .tabs-spacer {
-      flex: 1 1 auto;
-    }
-    .dot {
+
+    .rt-dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: currentColor;
+      background: #f59e0b;
+      flex-shrink: 0;
       display: inline-block;
     }
-    .toolbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+
+    .rt-dot.is-ready {
+      background: #22c55e;
     }
-    .btn,
-    .action-btn {
+
+    .rt-dot.is-offline {
+      background: #ef4444;
+    }
+
+    .rt-btn {
+      appearance: none;
+      box-sizing: border-box;
+      border: 1px solid var(--rt-border);
+      border-radius: 9px;
+      height: 36px;
+      padding: 0 13px;
+      font: inherit;
+      font-size: 13px;
+      line-height: 20px;
+      font-weight: 500;
+      color: #e2e8f0;
+      background: transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .rt-btn:hover:not(:disabled) {
+      background: var(--rt-hover);
+    }
+
+    .rt-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .rt-btn-primary {
+      border-color: transparent;
+      background: #0284c7;
+      color: #ffffff;
+    }
+
+    .rt-btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      background: #0284c7;
+    }
+
+    .rt-btn-active {
+      border-color: var(--rt-brand);
+      color: var(--rt-brand);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .rt-find-btn {
+      gap: 6px;
+      padding: 0 13px;
+      white-space: nowrap;
+    }
+
+    .rt-find-icon {
+      flex-shrink: 0;
+      opacity: 0.86;
+    }
+
+    .rt-kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      line-height: 14px;
+      padding: 0 4px;
+      border-radius: 4px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: var(--rt-label-tertiary);
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    .rt-mcp-status-tag,
+    .rt-user-tag,
+    .rt-tier-tag {
+      box-sizing: border-box;
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -154,417 +240,315 @@
       min-height: 36px;
       padding: 0 13px;
       border-radius: 9px;
-      border: 1px solid var(--border-primary);
-      background: var(--bg-secondary);
-      color: var(--text-primary);
-      font-size: 13px;
+      font: inherit;
+      font-size: 12.5px;
       font-weight: 500;
-      cursor: pointer;
+      line-height: 20px;
       white-space: nowrap;
+      border: 1px solid var(--rt-border);
+      background: var(--rt-hover-soft);
+      color: var(--rt-label-secondary);
     }
-    .btn:hover:not(:disabled) { background: var(--bg-tertiary); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn.primary {
-      background: var(--accent-solid);
-      border-color: var(--accent-solid);
-      color: #ffffff;
+
+    .rt-mcp-status-tag.is-connected {
+      border-color: rgba(34, 197, 94, 0.35);
+      background: rgba(34, 197, 94, 0.1);
+      color: #e2e8f0;
     }
-    .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
-    .tabs {
-      display: flex;
-      align-items: center;
-      min-height: 56px;
-      padding: 10px 16px;
-      gap: 6px 8px;
-      border-bottom: 1px solid var(--border-primary);
-      overflow-x: auto;
+
+    .rt-mcp-status-tag.is-disconnected {
+      border-color: rgba(239, 68, 68, 0.38);
+      background: rgba(239, 68, 68, 0.12);
+      color: #fca5a5;
     }
-    .tab-btn,
-    .tab-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--text-secondary);
-      height: 36px;
-      min-height: 36px;
-      padding: 0 14px;
-      border-radius: 9px;
+
+    .rt-user-tag,
+    .rt-tier-tag {
+      appearance: none;
       cursor: pointer;
-      font-size: 15.5px;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .rt-user-tag:hover,
+    .rt-tier-tag:hover {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--rt-brand);
+      color: var(--rt-label-strong);
+    }
+
+    .rt-user-tag.is-active,
+    .rt-tier-tag.is-active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--rt-brand);
+      color: var(--rt-brand);
       font-weight: 600;
-      white-space: nowrap;
     }
-    .tab-btn:hover {
-      background: var(--bg-secondary);
-      color: var(--text-primary);
+
+    .rt-tier-tag[data-tier='PERMANENT'] {
+      border-color: rgba(245, 158, 11, 0.42);
+      background: rgba(245, 158, 11, 0.12);
+      color: #fbbf24;
     }
-    .tab-btn.active,
-    .tab-pill.active {
-      background: var(--bg-secondary);
-      color: var(--text-primary);
-      border-color: var(--accent);
-      font-weight: 700;
+
+    .rt-tier-tag[data-tier='MEMBER'] {
+      border-color: rgba(56, 189, 248, 0.4);
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--rt-brand);
     }
-    .stats-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
-      gap: 8px;
+
+    .rt-tier-tag[data-tier='TRIAL'] {
+      border-color: rgba(34, 197, 94, 0.38);
+      background: rgba(34, 197, 94, 0.1);
+      color: #4ade80;
     }
-    .stat-card {
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-primary);
-      border-radius: 8px;
-      padding: 8px 10px;
+
+    .rt-tier-tag[data-tier='UNPAID'] {
+      border-color: rgba(239, 68, 68, 0.42);
+      background: rgba(239, 68, 68, 0.12);
+      color: #f87171;
     }
-    .stat-label { font-size: 11px; color: var(--text-secondary); }
-    .stat-val {
-      font-size: 17px;
-      font-weight: 700;
-      margin-top: 2px;
-      font-variant-numeric: tabular-nums;
+
+    .rt-tag-icon {
+      flex-shrink: 0;
+      opacity: 0.88;
     }
-    .up { color: var(--up-color); }
-    .down { color: var(--down-color); }
-    .section-title {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text-secondary);
-      margin: 8px 0 6px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .grid-cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 8px;
-    }
-    .list-cards {
+
+    .rt-frame-stage {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      background: var(--rt-bg-layer-1);
     }
-    .card {
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-primary);
-      border-radius: 8px;
-      padding: 10px 12px;
-    }
-    .card-title {
-      font-weight: 600;
-      font-size: 13px;
-      margin: 0;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .card-sub {
-      font-size: 11px;
-      color: var(--text-secondary);
-      margin-top: 4px;
-    }
-    .card-actions {
-      display: flex;
-      gap: 6px;
-      margin-top: 8px;
-      flex-wrap: wrap;
-    }
-    .search-bar {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-bottom: 8px;
-    }
-    .input, .select {
-      padding: 6px 9px;
-      border-radius: 6px;
-      border: 1px solid var(--border-primary);
-      background: var(--bg-secondary);
-      color: var(--text-primary);
-      font-size: 12px;
-      font-family: inherit;
-    }
-    .input { flex: 1; min-width: 160px; }
-    .preview-box {
-      margin-top: 8px;
-      padding: 10px;
-      border-radius: 8px;
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-primary);
-      max-height: 260px;
-      overflow: auto;
-      font-size: 12px;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .iframe-wrap {
-      flex: 1;
-      min-height: 520px;
-      border: 1px solid var(--border-primary);
-      border-radius: 8px;
-      overflow: hidden;
-      background: var(--bg-secondary);
-      display: none;
-    }
-    .iframe-wrap.active { display: flex; flex-direction: column; }
-    .iframe-wrap iframe {
+
+    .rt-frame {
+      flex: 1 1 auto;
       width: 100%;
-      flex: 1;
-      min-height: 520px;
+      height: 100%;
+      min-height: 0;
       border: 0;
+      display: block;
+      background: var(--rt-bg-layer-1);
     }
-    .toast {
-      padding: 7px 10px;
-      border-radius: 6px;
-      border: 1px solid var(--accent);
-      background: var(--bg-secondary);
-      font-size: 12px;
-      display: none;
-    }
-    .toast.show { display: block; }
-    .empty {
-      padding: 16px 12px;
-      text-align: center;
-      color: var(--text-secondary);
-      border: 1px dashed var(--border-primary);
-      border-radius: 8px;
-      font-size: 12px;
-    }
-    code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: var(--bg-tertiary);
-    }
-    .rt-fullui-loading-overlay {
-      position: fixed;
+
+    .rt-offline-overlay {
+      position: absolute;
       inset: 0;
-      z-index: 9999;
+      z-index: 20;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(4, 9, 20, 0.72);
-      backdrop-filter: blur(2.5px);
-      -webkit-backdrop-filter: blur(2.5px);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.12s ease;
+      padding: 24px;
+      background: rgba(13, 18, 28, 0.94);
     }
-    .rt-fullui-loading-overlay.is-visible {
-      opacity: 1;
-      pointer-events: auto;
-    }
-    .rt-fullui-loading-overlay[hidden] {
+
+    .rt-offline-overlay[hidden] {
       display: none !important;
     }
-    :root[data-theme="light"] .rt-fullui-loading-overlay {
-      background: rgba(15, 23, 42, 0.56);
-    }
-    .rt-fullui-loading-card {
+
+    .rt-offline-card {
+      max-width: 440px;
+      width: 100%;
+      padding: 22px 24px;
+      border-radius: 14px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: #0f1726;
       display: flex;
       flex-direction: column;
-      align-items: center;
       gap: 12px;
-      min-width: 210px;
-      max-width: 320px;
-      padding: 20px 26px;
-      border-radius: 14px;
-      background: rgba(15, 23, 42, 0.94);
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
-      color: #f1f5f9;
-      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
-    :root[data-theme="light"] .rt-fullui-loading-card {
-      background: rgba(255, 255, 255, 0.96);
-      border-color: rgba(15, 23, 42, 0.14);
-      color: #0f172a;
+
+    .rt-offline-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: #f8fafc;
     }
-    .rt-fullui-spinner {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      border: 3.5px solid rgba(56, 189, 248, 0.22);
-      border-top-color: #38bdf8;
-      border-right-color: #22d3ee;
-      animation: rtFullUiSpin 0.78s linear infinite;
+
+    .rt-offline-desc {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #94a3b8;
     }
-    .rt-fullui-loading-label { font-size: 13px; font-weight: 600; }
-    .rt-fullui-loading-sub { font-size: 11px; color: #94a3b8; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    @keyframes rtFullUiSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    .rt-offline-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    @container (max-width: 1180px) {
+      .rt-strip {
+        flex-wrap: wrap;
+        min-height: auto;
+        padding: 8px 12px;
+        gap: 6px 10px;
+        overflow-x: visible;
+      }
+      .rt-strip-left,
+      .rt-strip-right,
+      .rt-strip-actions {
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
+        flex-shrink: 1;
+      }
+      .rt-pills,
+      .rt-nav-tabs {
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .rt-kbd {
+        display: none;
+      }
+      .rt-pill {
+        height: 32px;
+        padding: 0 10px;
+        font-size: 14px;
+      }
+      .rt-btn,
+      .rt-mcp-status-tag,
+      .rt-user-tag,
+      .rt-tier-tag {
+        height: 32px;
+        min-height: 32px;
+        padding: 0 10px;
+        font-size: 12px;
+      }
+    }
+
+    @container (max-width: 780px) {
+      .rt-brand > span {
+        display: none;
+      }
+      .rt-brand {
+        padding-right: 0;
+      }
+      .rt-divider {
+        display: none;
+      }
+    }
+
+    @media (max-width: 1180px) {
+      .rt-strip {
+        flex-wrap: wrap;
+        min-height: auto;
+        padding: 8px 12px;
+        gap: 6px 10px;
+        overflow-x: visible;
+      }
+      .rt-strip-left,
+      .rt-strip-right,
+      .rt-strip-actions,
+      .rt-pills,
+      .rt-nav-tabs {
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
+        flex-shrink: 1;
+      }
+      .rt-kbd {
+        display: none;
+      }
+      .rt-pill {
+        height: 32px;
+        padding: 0 10px;
+        font-size: 14px;
+      }
+      .rt-btn,
+      .rt-mcp-status-tag,
+      .rt-user-tag,
+      .rt-tier-tag {
+        height: 32px;
+        min-height: 32px;
+        padding: 0 10px;
+        font-size: 12px;
+      }
+    }
   </style>
 </head>
 <body>
-  <div id="rtFullUiLoadingOverlay" class="rt-fullui-loading-overlay" role="progressbar" aria-busy="true" aria-live="polite" hidden>
-    <div class="rt-fullui-loading-card">
-      <div class="rt-fullui-spinner" aria-hidden="true"></div>
-      <div id="rtFullUiLoadingLabel" class="rt-fullui-loading-label">正在加载完整历史数据…</div>
-      <div id="rtFullUiLoadingSub" class="rt-fullui-loading-sub" hidden></div>
-    </div>
-  </div>
-  <div class="shell">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 64 64" fill="none">
-            <path d="M16 14V46M16 22H22V38H16V22Z" stroke="#38BDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M29 18V50M26 26H32V40H26V26Z" stroke="#22C55E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="44" cy="24" r="5" fill="#F59E0B"/>
-            <circle cx="52" cy="16" r="4" fill="#38BDF8"/>
-            <path d="M32 34L44 24L52 16" stroke="#F59E0B" stroke-width="3.5" stroke-linecap="round"/>
+  <div class="rt-host">
+    <header class="rt-strip" role="toolbar" aria-label="RoofTop Lab">
+      <div class="rt-strip-left">
+        <span class="rt-brand">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 4v16M3 8h4v8H3zM12 6v14M10 10h4v6h-4zM18 9l3-3M18 9l3 7M18 9l-4 4" />
+            <circle cx="18" cy="9" r="2" />
           </svg>
+          <span>RoofTop Lab</span>
         </span>
-        <span>RoofTop Lab</span>
+        <span class="rt-divider" aria-hidden="true"></span>
+
+        <button type="button" id="btnBackToExtension" class="rt-btn rt-btn-active" hidden>← 返回扩展视图</button>
+
+        <nav id="navQuickViews" class="rt-pills rt-nav-tabs" aria-label="RoofTop Lab">
+          <button type="button" class="rt-pill is-active" data-view="overview" aria-pressed="true">总览</button>
+          <button type="button" class="rt-pill" data-view="strategyrefs" aria-pressed="false">因子&amp;策略市场</button>
+          <button type="button" class="rt-pill" data-view="strategy" aria-pressed="false">回测</button>
+          <button type="button" class="rt-pill" data-view="graphs" aria-pressed="false">事件预测</button>
+          <button type="button" class="rt-pill" data-view="reports" aria-pressed="false">财经资料库</button>
+        </nav>
       </div>
-      <div class="toolbar-actions">
-        <button type="button" class="btn action-btn" id="btn-toggle-embed" title="在面板内直接嵌入完整 K 线与因果事件图谱画布">🖥️ 内嵌完整交互画布</button>
-        <button type="button" class="btn primary action-btn" id="btn-open-full" title="在浏览器打开完整 K 线 / 事件图谱交互视图">📈 打开完整 K 线 / 事件图谱视图 ↗</button>
-        <button type="button" class="btn action-btn" id="btn-refresh">🔄 刷新</button>
+
+      <div class="rt-strip-right rt-strip-actions">
+        <button type="button" id="btnQuickFind" class="rt-btn rt-find-btn" title="快速查找页面与功能 (Ctrl+K)" aria-label="快速查找页面与功能 (Ctrl+K)">
+          <svg class="rt-find-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <span id="quickFindLabel" class="rt-find-label">查找</span>
+          <kbd class="rt-kbd">Ctrl K</kbd>
+        </button>
+
+        <span id="topMcpBackendTag" class="rt-mcp-status-tag" role="status" title="RoofTop MCP服务器：检测中…">
+          <span id="topMcpDot" class="rt-dot" aria-hidden="true"></span>
+          <span id="topMcpBackendText" class="rt-mcp-status-text">RoofTop MCP服务器：检测中…</span>
+        </span>
+
+        <button type="button" id="topUserNameTag" class="rt-user-tag" title="点击进入插件设置 · 用户信息" aria-label="点击进入插件设置 · 用户信息">
+          <svg class="rt-tag-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+          </svg>
+          <span id="topUserNameText" class="rt-user-tag-text">未登录</span>
+        </button>
+
+        <button type="button" id="topMemberTierTag" class="rt-tier-tag" data-tier="NONE" title="点击进入插件设置 · 会员管理" aria-label="点击进入插件设置 · 会员管理">
+          <svg class="rt-tag-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z" />
+          </svg>
+          <span id="topMemberTierText" class="rt-tier-tag-text">未开通会员</span>
+        </button>
+
+        <button type="button" id="btnPluginSettings" class="rt-btn" aria-pressed="false">⚙️ 插件设置</button>
       </div>
     </header>
 
-    <nav class="tabs" role="tablist" aria-label="RoofTop Lab 五视图导航">
-      <button type="button" class="tab-btn tab-pill active" data-view="overview">总览</button>
-      <button type="button" class="tab-btn tab-pill" data-view="strategyrefs">因子&amp;策略市场</button>
-      <button type="button" class="tab-btn tab-pill" data-view="strategy">回测</button>
-      <button type="button" class="tab-btn tab-pill" data-view="graphs">事件预测</button>
-      <button type="button" class="tab-btn tab-pill" data-view="reports">财经资料库</button>
-      <span class="tabs-spacer" aria-hidden="true"></span>
-      <button type="button" class="tab-btn tab-pill" data-view="search">查找</button>
-      <span id="topMcpBackendTag" class="badge info status-tag" role="status" title="RoofTop MCP 服务器与数据后端连接状态">
-        <span class="dot" aria-hidden="true"></span>
-        <span id="topMcpBackendText">RoofTop MCP服务器：检测中…</span>
-      </span>
-      <button type="button" id="topUserNameTag" class="top-tag-btn status-tag" title="点击进入插件设置 · 用户信息">
-        <span id="topUserNameText">用户加载中…</span>
-      </button>
-      <button type="button" id="topMemberTierTag" class="top-tag-btn status-tag" data-tier="NONE" title="点击进入插件设置 · 会员管理">
-        <span id="topMemberTierText">会员状态加载中…</span>
-      </button>
-      <button type="button" class="tab-btn tab-pill action-btn" data-view="plugin-settings">⚙️ 插件设置</button>
-    </nav>
+    <div class="rt-frame-stage">
+      <iframe id="live-iframe" class="rt-frame" title="RoofTop Lab" allow="clipboard-read; clipboard-write"></iframe>
 
-    <div id="toast" class="toast"></div>
-
-    <!-- Full Interactive Web Canvas Mode (K-line & Event Graph) -->
-    <div id="embed-container" class="iframe-wrap">
-      <iframe id="live-iframe" title="RoofTop Lab Interactive View"></iframe>
+      <div id="offlineOverlay" class="rt-offline-overlay" hidden>
+        <div class="rt-offline-card">
+          <h3 id="offlineTitle" class="rt-offline-title">正在连接 RoofTop Lab 本地工作台…</h3>
+          <p id="offlineDesc" class="rt-offline-desc">未能检测到本地 Sidecar 服务响应。点击下方按钮重新探测并加载完整五视图界面，或在浏览器中直接打开。</p>
+          <div class="rt-offline-actions">
+            <button type="button" id="btnRetryConnect" class="rt-btn rt-btn-primary">重新连接</button>
+            <button type="button" id="btnOpenExternal" class="rt-btn">在浏览器打开 ↗</button>
+          </div>
+        </div>
+      </div>
     </div>
-
-    <!-- Native MCP Dashboard Views -->
-    <main id="native-views">
-      <!-- 1. Overview (总览) -->
-      <section id="view-overview" class="view-pane">
-        <div class="stats-row">
-          <div class="stat-card">
-            <div class="stat-label">核心行情标的</div>
-            <div class="stat-val" id="stat-quotes-count">0</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">运行中盯盘策略</div>
-            <div class="stat-val" id="stat-watch-count">0</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">因果事件图谱</div>
-            <div class="stat-val" id="stat-graphs-count">0</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">财经资料库总量</div>
-            <div class="stat-val" id="stat-docs-count">0</div>
-          </div>
-        </div>
-
-        <div class="section-title">
-          <span>实时指数与核心 ETF 报价</span>
-          <div style="display:flex; gap:6px;">
-            <input id="quote-sym-input" class="input" style="min-width:130px; padding:3px 7px;" placeholder="输入代码如 512800,600519.SH" />
-            <button type="button" class="btn" id="btn-fetch-quote">查行情 / K线</button>
-          </div>
-        </div>
-        <div id="quotes-grid" class="grid-cards"></div>
-        <div id="kline-preview" class="preview-box" style="display:none;"></div>
-
-        <div class="section-title"><span>实盘交易时段盯盘策略</span></div>
-        <div id="watch-list" class="list-cards"></div>
-      </section>
-
-      <!-- 2. Factor & Strategy Market (因子&策略市场) -->
-      <section id="view-strategyrefs" class="view-pane" style="display:none;">
-        <div class="search-bar">
-          <input id="market-catalog-query" class="input" placeholder="检索官方推荐策略、每日更新策略或选股因子..." />
-          <button type="button" class="btn" id="btn-load-market-catalog">刷新市场目录</button>
-          <button type="button" class="btn primary" id="btn-open-market-canvas">🏪 打开完整因子&amp;策略市场 ↗</button>
-        </div>
-        <div class="section-title"><span>因子 &amp; 策略市场 · 官方推荐与每日更新</span></div>
-        <div id="market-catalog-list" class="list-cards"></div>
-      </section>
-
-      <!-- 3. Strategy & Backtest (回测) -->
-      <section id="view-strategy" class="view-pane" style="display:none;">
-        <div class="search-bar">
-          <input id="catalog-query" class="input" placeholder="筛选因子、官方策略或用户域异构 Skill..." />
-          <button type="button" class="btn" id="btn-load-catalog">加载市场目录</button>
-          <button type="button" class="btn" id="btn-load-skills">加载本地 Skills</button>
-          <button type="button" class="btn primary" id="btn-inspect-tutorial">🔍 检视异构教程 Skill</button>
-        </div>
-        <div class="section-title"><span>因子 & 策略市场 / 本地 Skills</span></div>
-        <div id="strategy-list" class="list-cards"></div>
-        <div id="strategy-output" class="preview-box" style="display:none;"></div>
-      </section>
-
-      <!-- 3. Event Forecast (事件预测) -->
-      <section id="view-graphs" class="view-pane" style="display:none;">
-        <div class="search-bar">
-          <button type="button" class="btn" id="btn-load-graphs">刷新因果图谱列表</button>
-          <button type="button" class="btn" id="btn-load-cases">查看历史截止日回溯案例</button>
-          <button type="button" class="btn primary" id="btn-open-graph-canvas">🕸️ 打开交互式事件图谱画布 ↗</button>
-        </div>
-        <div id="graphs-list" class="list-cards"></div>
-        <div id="graph-detail-box" class="preview-box" style="display:none;"></div>
-      </section>
-
-      <!-- 4. Finance Library (财经资料库) -->
-      <section id="view-reports" class="view-pane" style="display:none;">
-        <div class="search-bar">
-          <input id="lib-query" class="input" placeholder="检索研报、公司公告、宏观日历或创作者证据..." />
-          <select id="lib-mode" class="select">
-            <option value="exact">精确匹配 (Exact)</option>
-            <option value="semantic">向量语义 (Semantic)</option>
-          </select>
-          <button type="button" class="btn primary" id="btn-lib-search">检索资料库</button>
-        </div>
-        <div id="library-list" class="list-cards"></div>
-        <div id="doc-reader-box" class="preview-box" style="display:none;"></div>
-      </section>
-
-      <!-- 5. Global Search (查找) -->
-      <section id="view-search" class="view-pane" style="display:none;">
-        <div class="search-bar">
-          <input id="global-query" class="input" placeholder="跨策略市场、事件图谱与财经资料库联合查找..." />
-          <button type="button" class="btn primary" id="btn-global-search">立即查找</button>
-        </div>
-        <div id="global-results" class="list-cards">
-          <div class="empty">输入关键词可同时检索量化因子策略、事件预测图谱与财经资料证据。</div>
-        </div>
-      </section>
-
-      <!-- 6. Plugin Settings (插件设置) -->
-      <section id="view-plugin-settings" class="view-pane" style="display:none;">
-        <div class="card">
-          <h4 class="card-title">RoofTop Lab 运行环境与多智能体连接</h4>
-          <div class="card-sub" id="settings-runtime-info">Sidecar 地址: http://127.0.0.1:18765</div>
-          <div class="card-actions">
-            <button type="button" class="btn primary" id="btn-open-settings-web">⚙️ 打开完整插件设置（用户信息 / 盯盘通知 / 研究池同步 / 持仓管理）↗</button>
-            <button type="button" class="btn" id="btn-embed-settings">🖥️ 在当前面板内嵌插件设置</button>
-          </div>
-        </div>
-      </section>
-    </main>
   </div>
 
   <script>
@@ -572,364 +556,172 @@
       ? "__ROOFTOP_DEFAULT_SIDECAR_URL__"
       : "http://127.0.0.1:18765";
     const DEFAULT_AGENT_APP = "__ROOFTOP_AGENT_APP__".startsWith("__")
-      ? ""
+      ? "Google Antigravity"
       : "__ROOFTOP_AGENT_APP__";
 
-    let rpcId = 1;
-    const pending = new Map();
-    let mcpConnected = false;
-    let hostCapabilities = {};
-
     const UI_LANG_STORAGE_KEY = "rooftop-ui-lang";
-    function readInitialPanelLang() {
-      try {
-        return localStorage.getItem(UI_LANG_STORAGE_KEY) === "en" ? "en" : "zh";
-      } catch {
-        return "zh";
-      }
-    }
+    const STARTUP_GRACE_MS = 12000;
+    const FAST_RETRY_POLL_MS = 1800;
+    const STEADY_POLL_MS = 6000;
 
-    const TIER_LABEL_EN = {
+    const TEXT = {
+      zh: {
+        brandTitle: "RoofTop Lab",
+        "view.overview": "总览",
+        "view.strategyrefs": "因子&策略市场",
+        "view.strategy": "回测",
+        "view.graphs": "事件预测",
+        "view.reports": "财经资料库",
+        quickFindBtn: "查找",
+        quickFindTitle: "快速查找页面与功能 (Ctrl+K)",
+        mcpServerConnected: "RoofTop MCP服务器：连接正常",
+        mcpServerDisconnected: "RoofTop MCP服务器：连接异常",
+        mcpServerChecking: "RoofTop MCP服务器：检测中…",
+        userNotLoggedIn: "未登录",
+        usernamePrefix: "用户名：",
+        userManageTitle: "点击进入插件设置 · 用户信息",
+        tierNotActivated: "未开通会员",
+        tierManageTitle: "点击进入插件设置 · 会员管理",
+        pluginSettingsBtn: "⚙️ 插件设置",
+        backToExtension: "← 返回扩展视图",
+        offlineTitle: "本地 RoofTop Lab 工作台暂未就绪",
+        offlineDesc: "未能连接到本地 Sidecar 服务（127.0.0.1:18765）。请点击重试，或检查本地插件进程状态。",
+        retryConnect: "重新连接",
+        openExternal: "在浏览器打开 ↗",
+      },
+      en: {
+        brandTitle: "RoofTop Lab",
+        "view.overview": "Overview",
+        "view.strategyrefs": "Factor & Strategy Market",
+        "view.strategy": "Backtest",
+        "view.graphs": "Event Forecast",
+        "view.reports": "Finance Library",
+        quickFindBtn: "Find",
+        quickFindTitle: "Quick find views & features (Ctrl+K)",
+        mcpServerConnected: "RoofTop MCP Server: Connected",
+        mcpServerDisconnected: "RoofTop MCP Server: Disconnected",
+        mcpServerChecking: "RoofTop MCP Server: Checking…",
+        userNotLoggedIn: "Not Signed In",
+        usernamePrefix: "Username: ",
+        userManageTitle: "Open Plugin Settings · User Info",
+        tierNotActivated: "No Membership",
+        tierManageTitle: "Open Plugin Settings · Membership Management",
+        pluginSettingsBtn: "⚙️ Plugin Settings",
+        backToExtension: "← Back to Views",
+        offlineTitle: "RoofTop Lab Local Workbench Offline",
+        offlineDesc: "Could not reach the local RoofTop Lab sidecar (127.0.0.1:18765). Click Retry or open in browser.",
+        retryConnect: "Retry",
+        openExternal: "Open in Browser ↗",
+      },
+    };
+
+    const MEMBERSHIP_LABEL_EN = {
       "核心终端 (永久豁免)": "Core Terminal (Permanent)",
       "正式会员 (¥20/月)": "Member (¥20/mo)",
       "新用户2周免费体验": "2-Week Free Trial",
       "待立即付费 (¥20/月)": "Payment Required (¥20/mo)",
       "未开通会员": "No Membership",
-      "会员管理": "Membership",
     };
 
-    const PANEL_STRINGS = {
-      zh: {
-        docTitle: "RoofTop Lab · 投研可视化工作台",
-        navAria: "RoofTop Lab 五视图导航",
-        tab_overview: "总览",
-        tab_strategyrefs: "因子&策略市场",
-        tab_strategy: "回测",
-        tab_graphs: "事件预测",
-        tab_reports: "财经资料库",
-        tab_search: "查找",
-        tab_settings: "⚙️ 插件设置",
-        btnEmbedOff: "🖥️ 内嵌完整交互画布",
-        btnEmbedOn: "📋 切换轻量卡片视图",
-        btnEmbedTitle: "在面板内直接嵌入完整 K 线与因果事件图谱画布",
-        btnOpenFull: "📈 打开完整 K 线 / 事件图谱视图 ↗",
-        btnOpenFullTitle: "在浏览器打开完整 K 线 / 事件图谱交互视图",
-        btnRefresh: "🔄 刷新",
-        mcpConnected: "RoofTop MCP服务器：连接正常",
-        mcpDisconnected: "RoofTop MCP服务器：连接异常",
-        mcpChecking: "RoofTop MCP服务器：检测中…",
-        mcpTitle: "RoofTop MCP 服务器与数据后端连接状态",
-        userNotLoggedIn: "未登录",
-        userLoading: "用户加载中…",
-        userFallback: "用户信息",
-        userPrefix: "用户名：",
-        userTitle: "点击进入插件设置 · 用户信息",
-        tierNotActivated: "未开通会员",
-        tierUnpaid: "待立即付费 (¥20/月)",
-        tierMemberDefault: "正式会员 (¥20/月)",
-        tierLoading: "会员状态加载中…",
-        tierFallback: "会员管理",
-        tierTitle: "点击进入插件设置 · 会员管理",
-        statQuotes: "核心行情标的",
-        statWatch: "运行中盯盘策略",
-        statGraphs: "因果事件图谱",
-        statDocs: "财经资料库总量",
-        secRealtimeQuotes: "实时指数与核心 ETF 报价",
-        quotePlaceholder: "输入代码如 512800,600519.SH",
-        btnFetchQuote: "查行情 / K线",
-        secWatchList: "实盘交易时段盯盘策略",
-        marketQueryPh: "检索官方推荐策略、每日更新策略或选股因子...",
-        btnLoadMarketCatalog: "刷新市场目录",
-        btnOpenMarketCanvas: "🏪 打开完整因子&策略市场 ↗",
-        secMarketTitle: "因子 & 策略市场 · 官方推荐与每日更新",
-        catalogQueryPh: "筛选因子、官方策略或用户域异构 Skill...",
-        btnLoadCatalog: "加载市场目录",
-        btnLoadSkills: "加载本地 Skills",
-        btnInspectTutorial: "🔍 检视异构教程 Skill",
-        secBacktestTitle: "因子 & 策略市场 / 本地 Skills",
-        btnLoadGraphs: "刷新因果图谱列表",
-        btnLoadCases: "查看历史截止日回溯案例",
-        btnOpenGraphCanvas: "🕸️ 打开交互式事件图谱画布 ↗",
-        libQueryPh: "检索研报、公司公告、宏观日历或创作者证据...",
-        libModeExact: "精确匹配 (Exact)",
-        libModeSemantic: "向量语义 (Semantic)",
-        btnLibSearch: "检索资料库",
-        globalQueryPh: "跨策略市场、事件图谱与财经资料库联合查找...",
-        btnGlobalSearch: "立即查找",
-        globalEmptyHint: "输入关键词可同时检索量化因子策略、事件预测图谱与财经资料证据。",
-        settingsCardTitle: "RoofTop Lab 运行环境与多智能体连接",
-        btnOpenSettingsWeb: "⚙️ 打开完整插件设置（用户信息 / 盯盘通知 / 研究池同步 / 持仓管理）↗",
-        btnEmbedSettings: "🖥️ 在当前面板内嵌插件设置",
-        emptyQuotes: "暂无缓存行情，点击右上角「刷新」或输入标的代码查询实时行情与 K 线。",
-        emptyWatch: "当前暂无激活的实盘盯盘策略。可在「因子&策略市场」或「回测」中收藏并开启盯盘。",
-        emptyGraphs: "暂无本地事件图谱，点击上方「刷新因果图谱列表」或「查看历史截止日回溯案例」。",
-        emptyDocs: "暂无匹配的财经资料。输入关键词点击「检索资料库」查询研报、公告与多模态创作者证据。",
-        lastPrice: "最新价",
-        btnKlineSummary: "📊 查看 K 线摘要",
-        btnInteractiveKline: "📈 交互 K 线 ↗",
-        symbolLabel: "标的",
-        updatedAt: "更新于",
-        btnGraphSummary: "🔎 查看因果节点摘要",
-        btnOpenFullGraph: "🕸️ 打开完整图谱 ↗",
-        docLabel: "资料",
-        sourceLabel: "来源",
-        pubLabel: "发布",
-        btnReadDoc: "📄 调阅原文",
-      },
-      en: {
-        docTitle: "RoofTop Lab · Visual Research Workbench",
-        navAria: "RoofTop Lab 5-View Navigation",
-        tab_overview: "Overview",
-        tab_strategyrefs: "Factor & Strategy Market",
-        tab_strategy: "Backtest",
-        tab_graphs: "Event Forecast",
-        tab_reports: "Finance Library",
-        tab_search: "Find",
-        tab_settings: "⚙️ Plugin Settings",
-        btnEmbedOff: "🖥️ Embed Interactive Canvas",
-        btnEmbedOn: "📋 Switch to Card View",
-        btnEmbedTitle: "Embed the full interactive K-line and causal event graph canvas inside this panel",
-        btnOpenFull: "📈 Open Full K-Line / Event Graph ↗",
-        btnOpenFullTitle: "Open the full interactive K-line / Event Graph workspace in browser",
-        btnRefresh: "🔄 Refresh",
-        mcpConnected: "RoofTop MCP Server: Connected",
-        mcpDisconnected: "RoofTop MCP Server: Disconnected",
-        mcpChecking: "RoofTop MCP Server: Checking…",
-        mcpTitle: "RoofTop MCP Server & Data Backend connection status",
-        userNotLoggedIn: "Not Signed In",
-        userLoading: "Loading user…",
-        userFallback: "User Info",
-        userPrefix: "Username: ",
-        userTitle: "Open Plugin Settings · User Info",
-        tierNotActivated: "No Membership",
-        tierUnpaid: "Payment Required (¥20/mo)",
-        tierMemberDefault: "Member (¥20/mo)",
-        tierLoading: "Loading membership…",
-        tierFallback: "Membership",
-        tierTitle: "Open Plugin Settings · Membership Management",
-        statQuotes: "Core Market Symbols",
-        statWatch: "Running Watch Strategies",
-        statGraphs: "Causal Event Graphs",
-        statDocs: "Finance Library Docs",
-        secRealtimeQuotes: "Live Indices & Core ETF Quotes",
-        quotePlaceholder: "Enter symbols e.g. 512800,600519.SH",
-        btnFetchQuote: "Get Quote / K-Line",
-        secWatchList: "Live Trading-Hours Watch Strategies",
-        marketQueryPh: "Search official strategies, daily updates, or stock factors...",
-        btnLoadMarketCatalog: "Refresh Market Catalog",
-        btnOpenMarketCanvas: "🏪 Open Full Factor & Strategy Market ↗",
-        secMarketTitle: "Factor & Strategy Market · Official & Daily Updated",
-        catalogQueryPh: "Filter factors, official strategies, or local heterogeneous Skills...",
-        btnLoadCatalog: "Load Market Catalog",
-        btnLoadSkills: "Load Local Skills",
-        btnInspectTutorial: "🔍 Inspect Tutorial Skill",
-        secBacktestTitle: "Factor & Strategy Market / Local Skills",
-        btnLoadGraphs: "Refresh Causal Graphs",
-        btnLoadCases: "View Historical Cutoff Cases",
-        btnOpenGraphCanvas: "🕸️ Open Interactive Event Graph Canvas ↗",
-        libQueryPh: "Search research reports, filings, macro calendar, or creator evidence...",
-        libModeExact: "Exact Match",
-        libModeSemantic: "Vector Semantic",
-        btnLibSearch: "Search Library",
-        globalQueryPh: "Search across Strategy Market, Event Graphs & Finance Library...",
-        btnGlobalSearch: "Search Now",
-        globalEmptyHint: "Enter keywords to search quant strategies, event forecast graphs, and finance library documents.",
-        settingsCardTitle: "RoofTop Lab Runtime & Multi-Agent Connection",
-        btnOpenSettingsWeb: "⚙️ Open Full Plugin Settings (User Info / Watch Alerts / Pool Sync / Portfolio) ↗",
-        btnEmbedSettings: "🖥️ Embed Plugin Settings in Panel",
-        emptyQuotes: "No cached quotes yet. Click Refresh or enter a symbol to query live quotes & K-lines.",
-        emptyWatch: "No active watch strategies. Collect and start watch in Factor & Strategy Market or Backtest.",
-        emptyGraphs: "No local event graphs loaded. Click Refresh Causal Graphs or View Historical Cutoff Cases above.",
-        emptyDocs: "No matching documents. Enter keywords and click Search Library.",
-        lastPrice: "Last",
-        btnKlineSummary: "📊 K-Line Summary",
-        btnInteractiveKline: "📈 Interactive K-Line ↗",
-        symbolLabel: "Symbol",
-        updatedAt: "Updated",
-        btnGraphSummary: "🔎 Node Summary",
-        btnOpenFullGraph: "🕸️ Open Full Graph ↗",
-        docLabel: "Doc",
-        sourceLabel: "Source",
-        pubLabel: "Published",
-        btnReadDoc: "📄 Read Document",
-      }
+    const MEMBERSHIP_LABEL_ZH = {
+      "Core Terminal (Permanent)": "核心终端 (永久豁免)",
+      "Member (¥20/mo)": "正式会员 (¥20/月)",
+      "2-Week Free Trial": "新用户2周免费体验",
+      "Payment Required (¥20/mo)": "待立即付费 (¥20/月)",
+      "No Membership": "未开通会员",
     };
+
+    function normalizeUiLang(raw) {
+      if (typeof raw !== "string") return null;
+      const v = raw.trim().toLowerCase();
+      if (v === "en" || v.startsWith("en-")) return "en";
+      if (v === "zh" || v.startsWith("zh-")) return "zh";
+      return null;
+    }
+
+    function readStoredUiLang() {
+      try {
+        return normalizeUiLang(localStorage.getItem(UI_LANG_STORAGE_KEY));
+      } catch {
+        return null;
+      }
+    }
+
+    function writeStoredUiLang(lang) {
+      try {
+        localStorage.setItem(UI_LANG_STORAGE_KEY, lang);
+      } catch {}
+    }
+
+    function translateMembershipLabel(rawLabel, lang) {
+      const trimmed = String(rawLabel || "").trim();
+      if (!trimmed) return "";
+      if (lang === "en") return MEMBERSHIP_LABEL_EN[trimmed] || trimmed;
+      return MEMBERSHIP_LABEL_ZH[trimmed] || trimmed;
+    }
+
+    function normalizeQuickView(raw) {
+      const text = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+      if (text === "strategyrefs" || text === "market" || text === "catalog" || text === "factor-strategy-market") {
+        return "strategyrefs";
+      }
+      if (text === "strategy" || text === "backtest" || text === "models" || text === "dataskillbt" || text === "factorskillbt") {
+        return "strategy";
+      }
+      if (text === "graphs" || text === "events" || text === "event-forecast" || text === "forecast") {
+        return "graphs";
+      }
+      if (text === "reports" || text === "library" || text === "finance-library") {
+        return "reports";
+      }
+      return "overview";
+    }
 
     const state = {
-      lang: readInitialPanelLang(),
-      langExplicit: (() => { try { return Boolean(localStorage.getItem(UI_LANG_STORAGE_KEY)); } catch { return false; } })(),
-      mcpConnectedState: null,
-      loggedIn: false,
-      rawUsername: "",
-      rawTierLabel: "",
+      lang: readStoredUiLang() || "zh",
       sidecarUrl: DEFAULT_SIDECAR,
       agentApp: DEFAULT_AGENT_APP,
-      view: "overview",
-      embedMode: false,
-      quotes: [],
-      watchItems: [],
-      watchCount: 0,
-      graphs: [],
-      graphCount: 0,
-      documents: [],
-      libraryTotal: 0
+      activeView: "overview",
+      settingsMode: false,
+      settingsSubView: "",
+      settingsSection: "",
+      iframeLoaded: false,
+      mountedAt: Date.now(),
+      everResolvedBackend: false,
+      consecutiveFails: 0,
+      snapshot: {
+        backendConnected: null,
+        backendDetail: "",
+        isLoggedIn: false,
+        usernameLabel: "",
+        membershipTier: "NONE",
+        membershipLabel: "",
+      },
     };
 
+    let rpcId = 1;
+    const pendingRpc = new Map();
+    let mcpConnected = false;
+    let statusPollTimer = null;
+
     function tr(key) {
-      const pack = state.lang === "en" ? PANEL_STRINGS.en : PANEL_STRINGS.zh;
-      return pack[key] ?? PANEL_STRINGS.zh[key] ?? key;
+      const dict = state.lang === "en" ? TEXT.en : TEXT.zh;
+      return dict[key] || TEXT.zh[key] || key;
     }
 
-    function translateTier(label) {
-      const s = String(label || "").trim();
-      if (!s) return "";
-      return state.lang === "en" ? (TIER_LABEL_EN[s] || s) : s;
-    }
-
-    function paintTopbarStatusFromState() {
-      const mcpBadge = document.getElementById("topMcpBackendTag");
-      const mcpText = document.getElementById("topMcpBackendText");
-      const userBtn = document.getElementById("topUserNameTag");
-      const userText = document.getElementById("topUserNameText");
-      const tierBtn = document.getElementById("topMemberTierTag");
-      const tierText = document.getElementById("topMemberTierText");
-      if (!mcpBadge || !mcpText || !userBtn || !tierBtn) return;
-      mcpBadge.title = tr("mcpTitle");
-      if (state.mcpConnectedState === true) {
-        mcpBadge.className = "badge ok status-tag";
-        mcpText.textContent = tr("mcpConnected");
-      } else if (state.mcpConnectedState === false) {
-        mcpBadge.className = "badge err status-tag";
-        mcpText.textContent = tr("mcpDisconnected");
-      } else {
-        mcpBadge.className = "badge info status-tag";
-        mcpText.textContent = tr("mcpChecking");
-      }
-      if (state.loggedIn && state.rawUsername) {
-        userText.textContent = state.rawUsername;
-        userBtn.title = tr("userPrefix") + state.rawUsername;
-      } else {
-        userText.textContent = state.mcpConnectedState === null ? tr("userLoading") : tr("userNotLoggedIn");
-        userBtn.title = tr("userTitle");
-      }
-      tierBtn.title = tr("tierTitle");
-      if (state.rawTierLabel) {
-        tierText.textContent = translateTier(state.rawTierLabel);
-      } else {
-        tierText.textContent = state.mcpConnectedState === null ? tr("tierLoading") : tr("tierNotActivated");
-      }
-    }
-
-    function applyPanelLang(nextLang, persistLocal = true) {
-      const norm = nextLang === "en" ? "en" : nextLang === "zh" ? "zh" : null;
-      if (!norm) return;
-      state.lang = norm;
-      state.langExplicit = true;
-      if (persistLocal) {
-        try { localStorage.setItem(UI_LANG_STORAGE_KEY, norm); } catch {}
-      }
-      document.documentElement.lang = norm === "en" ? "en" : "zh-CN";
-      document.title = tr("docTitle");
-      const navEl = document.querySelector("nav.tabs");
-      if (navEl) navEl.setAttribute("aria-label", tr("navAria"));
-
-      const tabMap = {
-        overview: "tab_overview",
-        strategyrefs: "tab_strategyrefs",
-        strategy: "tab_strategy",
-        graphs: "tab_graphs",
-        reports: "tab_reports",
-        search: "tab_search",
-        "plugin-settings": "tab_settings",
-      };
-      document.querySelectorAll(".tab-btn[data-view]").forEach((btn) => {
-        const k = tabMap[btn.getAttribute("data-view")];
-        if (k) btn.textContent = tr(k);
-      });
-
-      const embedBtn = document.getElementById("btn-toggle-embed");
-      if (embedBtn) {
-        embedBtn.textContent = state.embedMode ? tr("btnEmbedOn") : tr("btnEmbedOff");
-        embedBtn.title = tr("btnEmbedTitle");
-      }
-      const openFullBtn = document.getElementById("btn-open-full");
-      if (openFullBtn) {
-        openFullBtn.textContent = tr("btnOpenFull");
-        openFullBtn.title = tr("btnOpenFullTitle");
-      }
-      const refreshBtn = document.getElementById("btn-refresh");
-      if (refreshBtn) refreshBtn.textContent = tr("btnRefresh");
-
-      const statLabels = document.querySelectorAll("#view-overview .stat-card .stat-label");
-      if (statLabels[0]) statLabels[0].textContent = tr("statQuotes");
-      if (statLabels[1]) statLabels[1].textContent = tr("statWatch");
-      if (statLabels[2]) statLabels[2].textContent = tr("statGraphs");
-      if (statLabels[3]) statLabels[3].textContent = tr("statDocs");
-      const ovSecTitles = document.querySelectorAll("#view-overview .section-title > span:first-child");
-      if (ovSecTitles[0]) ovSecTitles[0].textContent = tr("secRealtimeQuotes");
-      if (ovSecTitles[1]) ovSecTitles[1].textContent = tr("secWatchList");
-
-      const setTxt = (id, key) => { const el = document.getElementById(id); if (el) el.textContent = tr(key); };
-      const setPh = (id, key) => { const el = document.getElementById(id); if (el) el.placeholder = tr(key); };
-      setPh("quote-sym-input", "quotePlaceholder");
-      setTxt("btn-fetch-quote", "btnFetchQuote");
-      setPh("market-catalog-query", "marketQueryPh");
-      setTxt("btn-load-market-catalog", "btnLoadMarketCatalog");
-      setTxt("btn-open-market-canvas", "btnOpenMarketCanvas");
-      const mkTitle = document.querySelector("#view-strategyrefs .section-title span");
-      if (mkTitle) mkTitle.textContent = tr("secMarketTitle");
-      setPh("catalog-query", "catalogQueryPh");
-      setTxt("btn-load-catalog", "btnLoadCatalog");
-      setTxt("btn-load-skills", "btnLoadSkills");
-      setTxt("btn-inspect-tutorial", "btnInspectTutorial");
-      const btTitle = document.querySelector("#view-strategy .section-title span");
-      if (btTitle) btTitle.textContent = tr("secBacktestTitle");
-      setTxt("btn-load-graphs", "btnLoadGraphs");
-      setTxt("btn-load-cases", "btnLoadCases");
-      setTxt("btn-open-graph-canvas", "btnOpenGraphCanvas");
-      setPh("lib-query", "libQueryPh");
-      const libMode = document.getElementById("lib-mode");
-      if (libMode && libMode.options.length >= 2) {
-        libMode.options[0].textContent = tr("libModeExact");
-        libMode.options[1].textContent = tr("libModeSemantic");
-      }
-      setTxt("btn-lib-search", "btnLibSearch");
-      setPh("global-query", "globalQueryPh");
-      setTxt("btn-global-search", "btnGlobalSearch");
-      const gEmpty = document.querySelector("#global-results > .empty");
-      if (gEmpty && !document.getElementById("global-query")?.value) gEmpty.textContent = tr("globalEmptyHint");
-      const scTitle = document.querySelector("#view-plugin-settings .card-title");
-      if (scTitle) scTitle.textContent = tr("settingsCardTitle");
-      setTxt("btn-open-settings-web", "btnOpenSettingsWeb");
-      setTxt("btn-embed-settings", "btnEmbedSettings");
-
-      paintTopbarStatusFromState();
-      renderOverview();
-      renderGraphsList();
-      renderDocumentsList();
-    }
-
-    function escapeHtml(val) {
-      return String(val ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function sendRpc(method, params, timeoutMs = 15000) {
+    function sendRpc(method, params, timeoutMs = 8000) {
       if (window.parent === window) {
-        return Promise.reject(new Error("Standalone browser mode"));
+        return Promise.reject(new Error("Standalone window"));
       }
       const id = rpcId++;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
-          pending.delete(id);
-          reject(new Error(`RPC timeout: ${method}`));
+          pendingRpc.delete(id);
+          reject(new Error("RPC timeout: " + method));
         }, timeoutMs);
-        pending.set(id, {
+        pendingRpc.set(id, {
           resolve: (v) => { clearTimeout(timer); resolve(v); },
-          reject: (e) => { clearTimeout(timer); reject(e); }
+          reject: (e) => { clearTimeout(timer); reject(e); },
         });
         window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
       });
@@ -940,140 +732,418 @@
       window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
     }
 
-    function applyHostTheme(ctx) {
-      if (!ctx) return;
-      if (ctx.theme) {
-        document.documentElement.setAttribute("data-theme", ctx.theme);
-      }
-      if (ctx.styles && ctx.styles.variables) {
-        for (const [k, v] of Object.entries(ctx.styles.variables)) {
-          if (v) document.documentElement.style.setProperty(k, v);
-        }
-      }
-    }
-
-    function reportSize() {
-      const h = document.documentElement.scrollHeight || document.body.scrollHeight || 420;
+    function reportInlineSize() {
       sendNotification("ui/notifications/size-changed", {
-        width: document.documentElement.clientWidth || 640,
-        height: Math.min(Math.max(h + 10, 280), 780)
+        width: Math.max(document.documentElement.clientWidth || 960, 680),
+        height: 780,
       });
     }
 
-    function showToast(msg, isErr = false) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.style.borderColor = isErr ? "#ef4444" : "var(--accent)";
-      el.classList.add("show");
-      reportSize();
-      setTimeout(() => {
-        el.classList.remove("show");
-        reportSize();
-      }, 4200);
-    }
-
-    function buildLiveViewUrl(view, settingsSubView = "userinfo", settingsSection = "") {
+    function buildSidecarUrl(route, extra = {}) {
       const qs = new URLSearchParams();
-      if (view === "plugin-settings") {
+      if (extra.mode === "plugin-settings") {
         qs.set("mode", "plugin-settings");
-        qs.set("view", settingsSubView || "userinfo");
-        if (settingsSection) qs.set("section", settingsSection);
-      } else if (view === "search") {
-        qs.set("view", "reports");
+        qs.set("view", route || "userinfo");
+        if (extra.section) qs.set("section", extra.section);
       } else {
-        qs.set("view", view);
+        qs.set("view", route || "overview");
       }
-      if (state.agentApp) {
-        qs.set("agent_app", state.agentApp);
-      }
+      if (extra.asset) qs.set("asset", extra.asset);
+      if (extra.query) qs.set("query", extra.query);
+      if (state.agentApp) qs.set("agent_app", state.agentApp);
       return `${state.sidecarUrl}/?${qs.toString()}`;
     }
 
-    function openPluginSettingsSection(subView = "userinfo", section = "profile") {
-      state.view = "plugin-settings";
-      document.querySelectorAll(".tab-btn").forEach((btn) => {
-        btn.classList.toggle("active", btn.getAttribute("data-view") === "plugin-settings");
-      });
-      document.querySelectorAll(".view-pane").forEach((sec) => {
-        sec.style.display = sec.id === "view-plugin-settings" ? "block" : "none";
-      });
-      const targetUrl = buildLiveViewUrl("plugin-settings", subView, section);
-      if (!state.embedMode) {
-        toggleEmbedMode(true);
-      }
-      const iframe = document.getElementById("live-iframe");
-      if (iframe) {
-        if (iframe.src && iframe.src.startsWith(state.sidecarUrl)) {
-          try {
-            iframe.contentWindow.postMessage({ type: "rooftop-lab:navigate-settings", view: subView, section }, "*");
-            if (!iframe.src.includes("mode=plugin-settings")) {
-              iframe.src = targetUrl;
-            }
-          } catch {
-            iframe.src = targetUrl;
-          }
-        } else {
-          iframe.src = targetUrl;
-        }
-      }
-      reportSize();
+    function getIframe() {
+      return document.getElementById("live-iframe");
     }
 
-    async function refreshTopbarStatus(mcpToolHealthy = null) {
-      const mcpBadge = document.getElementById("topMcpBackendTag");
-      const mcpText = document.getElementById("topMcpBackendText");
-      const userBtn = document.getElementById("topUserNameTag");
-      const userText = document.getElementById("topUserNameText");
-      const tierBtn = document.getElementById("topMemberTierTag");
-      const tierText = document.getElementById("topMemberTierText");
-      if (!mcpBadge || !mcpText || !userBtn || !tierBtn) return;
-
+    function postToIframe(message) {
+      const frame = getIframe();
+      if (!frame || !frame.contentWindow) return false;
       try {
-        const [dbRes, authRes, profRes, prefRes] = await Promise.all([
-          fetch(`${state.sidecarUrl}/api/data-backend/status`, { cache: "no-store" }).then(r => r.json()).catch(() => null),
-          fetch(`${state.sidecarUrl}/api/auth/status`, { cache: "no-store" }).then(r => r.json()).catch(() => null),
-          fetch(`${state.sidecarUrl}/api/account/profile`, { cache: "no-store" }).then(r => r.json()).catch(() => null),
-          fetch(`${state.sidecarUrl}/api/ui-preferences`, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null)
-        ]);
-        const serverLang = (prefRes && (prefRes.lang === "en" || prefRes.lang === "zh") ? prefRes.lang : null)
-          || (authRes && (authRes.ui_lang === "en" || authRes.ui_lang === "zh") ? authRes.ui_lang : null);
-        if (serverLang && serverLang !== state.lang) {
-          applyPanelLang(serverLang, true);
+        frame.contentWindow.postMessage(message, "*");
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function renderChrome() {
+      document.documentElement.lang = state.lang === "en" ? "en" : "zh-CN";
+      document.title = tr("brandTitle");
+
+      const backBtn = document.getElementById("btnBackToExtension");
+      const navQuick = document.getElementById("navQuickViews");
+      if (backBtn && navQuick) {
+        backBtn.hidden = !state.settingsMode;
+        backBtn.textContent = tr("backToExtension");
+        navQuick.hidden = state.settingsMode;
+      }
+
+      document.querySelectorAll("#navQuickViews .rt-pill").forEach((pill) => {
+        const viewId = pill.getAttribute("data-view") || "overview";
+        pill.textContent = tr("view." + viewId);
+        const isActive = !state.settingsMode && state.activeView === viewId;
+        pill.classList.toggle("is-active", isActive);
+        pill.setAttribute("aria-pressed", isActive ? "true" : "false");
+      });
+
+      const findBtn = document.getElementById("btnQuickFind");
+      const findLbl = document.getElementById("quickFindLabel");
+      if (findBtn) {
+        findBtn.title = tr("quickFindTitle");
+        findBtn.setAttribute("aria-label", tr("quickFindTitle"));
+      }
+      if (findLbl) findLbl.textContent = tr("quickFindBtn");
+
+      const { backendConnected, backendDetail, isLoggedIn, usernameLabel, membershipTier, membershipLabel } = state.snapshot;
+      const mcpTag = document.getElementById("topMcpBackendTag");
+      const mcpDot = document.getElementById("topMcpDot");
+      const mcpTextEl = document.getElementById("topMcpBackendText");
+      const mcpText = backendConnected === true
+        ? tr("mcpServerConnected")
+        : backendConnected === false
+          ? tr("mcpServerDisconnected")
+          : tr("mcpServerChecking");
+      if (mcpTag) {
+        mcpTag.classList.toggle("is-connected", backendConnected === true);
+        mcpTag.classList.toggle("is-disconnected", backendConnected === false);
+        mcpTag.title = backendDetail || mcpText;
+      }
+      if (mcpDot) {
+        mcpDot.classList.toggle("is-ready", backendConnected === true);
+        mcpDot.classList.toggle("is-offline", backendConnected === false);
+      }
+      if (mcpTextEl) mcpTextEl.textContent = mcpText;
+
+      const userBtn = document.getElementById("topUserNameTag");
+      const userTextEl = document.getElementById("topUserNameText");
+      const userTooltip = isLoggedIn && usernameLabel ? `${tr("usernamePrefix")}${usernameLabel}` : tr("userManageTitle");
+      if (userBtn) {
+        const isUserActive = state.settingsMode && state.settingsSubView === "userinfo" && state.settingsSection !== "membership";
+        userBtn.classList.toggle("is-active", isUserActive);
+        userBtn.title = userTooltip;
+        userBtn.setAttribute("aria-label", userTooltip);
+      }
+      if (userTextEl) {
+        userTextEl.textContent = isLoggedIn && usernameLabel ? usernameLabel : tr("userNotLoggedIn");
+      }
+
+      const tierBtn = document.getElementById("topMemberTierTag");
+      const tierTextEl = document.getElementById("topMemberTierText");
+      const localizedTier = translateMembershipLabel(membershipLabel, state.lang);
+      if (tierBtn) {
+        const isTierActive = state.settingsMode && state.settingsSubView === "userinfo" && state.settingsSection === "membership";
+        tierBtn.classList.toggle("is-active", isTierActive);
+        tierBtn.setAttribute("data-tier", membershipTier || "NONE");
+        tierBtn.title = tr("tierManageTitle");
+        tierBtn.setAttribute("aria-label", tr("tierManageTitle"));
+      }
+      if (tierTextEl) {
+        tierTextEl.textContent = localizedTier || tr("tierNotActivated");
+      }
+
+      const settingsBtn = document.getElementById("btnPluginSettings");
+      if (settingsBtn) {
+        settingsBtn.textContent = tr("pluginSettingsBtn");
+        settingsBtn.classList.toggle("rt-btn-active", state.settingsMode);
+        settingsBtn.setAttribute("aria-pressed", state.settingsMode ? "true" : "false");
+      }
+
+      const offTitle = document.getElementById("offlineTitle");
+      const offDesc = document.getElementById("offlineDesc");
+      const retryBtn = document.getElementById("btnRetryConnect");
+      const extBtn = document.getElementById("btnOpenExternal");
+      if (offTitle) offTitle.textContent = tr("offlineTitle");
+      if (offDesc) offDesc.textContent = tr("offlineDesc");
+      if (retryBtn) retryBtn.textContent = tr("retryConnect");
+      if (extBtn) extBtn.textContent = tr("openExternal");
+    }
+
+    function applyLang(candidate, persist = true) {
+      const norm = normalizeUiLang(candidate);
+      if (!norm) return;
+      state.lang = norm;
+      if (persist) writeStoredUiLang(norm);
+      renderChrome();
+    }
+
+    function navigateExtensionView(viewId, context = {}, forceReload = false) {
+      const normalized = normalizeQuickView(viewId);
+      state.activeView = normalized;
+      state.lastManualNavView = normalized;
+      state.lastManualNavAt = Date.now();
+      state.settingsMode = false;
+      state.settingsSubView = "";
+      state.settingsSection = "";
+      renderChrome();
+
+      // Exact DSH route mapping: "回测" opens Strategy Backtest ("models") first.
+      const targetRoute = (normalized === "overview" && context.asset)
+        ? "marketquote"
+        : (normalized === "strategy" ? "models" : normalized);
+
+      const frame = getIframe();
+      if (!frame) return;
+      const targetUrl = buildSidecarUrl(targetRoute, {
+        asset: context.asset || "",
+        query: context.query || "",
+      });
+
+      if (!forceReload && state.iframeLoaded && frame.src && frame.src.startsWith(state.sidecarUrl)) {
+        const sent = postToIframe({
+          type: "rooftop-lab:navigate",
+          view: targetRoute,
+          context: context || {},
+        });
+        if (sent) return;
+      }
+      frame.src = targetUrl;
+    }
+
+    function openPluginSettingsView(subView = "userinfo", section = "") {
+      const targetView = String(subView || "userinfo").trim() || "userinfo";
+      const lowerTarget = targetView.toLowerCase();
+      if (
+        lowerTarget === "strategyrefs" ||
+        lowerTarget === "market" ||
+        lowerTarget === "catalog" ||
+        lowerTarget === "factor-strategy-market"
+      ) {
+        navigateExtensionView("strategyrefs");
+        return;
+      }
+      state.settingsMode = true;
+      state.settingsSubView = targetView;
+      state.settingsSection = String(section || "").trim();
+      renderChrome();
+
+      const context = state.settingsSection ? { section: state.settingsSection } : {};
+      const frame = getIframe();
+      if (!frame) return;
+      const targetUrl = buildSidecarUrl(targetView, {
+        mode: "plugin-settings",
+        section: state.settingsSection,
+      });
+
+      if (state.iframeLoaded && frame.src && frame.src.startsWith(state.sidecarUrl)) {
+        const sent = postToIframe({
+          type: "rooftop-lab:navigate-settings",
+          view: targetView,
+          section: state.settingsSection,
+          context,
+        });
+        if (sent) return;
+      }
+      frame.src = targetUrl;
+    }
+
+    function togglePluginSettings() {
+      if (state.settingsMode) {
+        navigateExtensionView(state.activeView);
+      } else {
+        openPluginSettingsView("userinfo", "profile");
+      }
+    }
+
+    function openQuickFind() {
+      const frame = getIframe();
+      try { frame?.focus(); } catch {}
+      postToIframe({ type: "rooftop-lab:quick-open" });
+    }
+
+    function applyTopbarStatusObject(data, sidecarReachable = true) {
+      if (!data || typeof data !== "object") return;
+      if (typeof data.sidecarUrl === "string" && data.sidecarUrl.startsWith("http")) {
+        const changed = data.sidecarUrl !== state.sidecarUrl;
+        state.sidecarUrl = data.sidecarUrl;
+        if (changed && !state.iframeLoaded) {
+          navigateExtensionView(state.activeView, {}, true);
         }
-        if (dbRes || authRes || profRes) {
-          const connected = Boolean(
-            dbRes && (dbRes.status === "CONNECTED" || dbRes.connected === true || dbRes.reachable === true || (dbRes.backend && dbRes.backend.status === "ok"))
-          );
-          state.mcpConnectedState = connected;
-          const rawUser = String((profRes && profRes.username) || (authRes && authRes.username) || "").trim();
-          const loggedIn = Boolean(((authRes && authRes.registered) || rawUser) && rawUser);
-          state.loggedIn = loggedIn;
-          state.rawUsername = loggedIn ? rawUser : "";
-          const blacklisted = Boolean((authRes && authRes.mac_blacklisted) || (profRes && profRes.mac_blacklisted));
-          const tierCode = loggedIn
-            ? String((profRes && profRes.membership_tier) || (authRes && authRes.membership_tier) || "MEMBER").toUpperCase()
-            : (blacklisted ? "UNPAID" : "NONE");
-          const tierLabel = loggedIn
-            ? ((profRes && profRes.membership_label) || (authRes && authRes.membership_label) || "正式会员 (¥20/月)")
-            : (blacklisted ? ((authRes && authRes.membership_label) || "待立即付费 (¥20/月)") : "未开通会员");
-          state.rawTierLabel = tierLabel;
-          tierBtn.setAttribute("data-tier", tierCode);
-          paintTopbarStatusFromState();
-          return;
+      }
+      const isConnected = data.backendConnected === true;
+      if (isConnected) {
+        state.everResolvedBackend = true;
+        state.consecutiveFails = 0;
+      } else {
+        state.consecutiveFails += 1;
+      }
+      const withinGrace = !state.everResolvedBackend && (Date.now() - state.mountedAt < STARTUP_GRACE_MS);
+      const transientBlip = !isConnected && state.everResolvedBackend && state.consecutiveFails < 2;
+      const resolvedBackend = isConnected
+        ? true
+        : transientBlip
+          ? true
+          : (!sidecarReachable && withinGrace)
+            ? null
+            : false;
+
+      if (data.lang) {
+        applyLang(data.lang, true);
+      }
+
+      state.snapshot = {
+        backendConnected: resolvedBackend,
+        backendDetail: String(data.backendDetail || ""),
+        isLoggedIn: Boolean(data.isLoggedIn),
+        usernameLabel: String(data.usernameLabel || ""),
+        membershipTier: String(data.membershipTier || "NONE").toUpperCase(),
+        membershipLabel: String(data.membershipLabel || ""),
+      };
+
+      const offlineEl = document.getElementById("offlineOverlay");
+      if (offlineEl) {
+        offlineEl.hidden = sidecarReachable || withinGrace;
+      }
+      renderChrome();
+    }
+
+    async function fetchStatusViaDirectHttp() {
+      const fetchJson = (path) =>
+        fetch(`${state.sidecarUrl}${path}`, { cache: "no-store" }).then(async (r) => ({
+          ok: r.ok,
+          status: r.status,
+          data: await r.json().catch(() => null),
+        }));
+
+      const [dbRes, authRes, profRes, prefRes] = await Promise.allSettled([
+        fetchJson("/api/data-backend/status"),
+        fetchJson("/api/auth/status"),
+        fetchJson("/api/account/profile"),
+        fetchJson("/api/ui-preferences"),
+      ]);
+
+      const anyFulfilled = [dbRes, authRes, profRes, prefRes].some(
+        (r) => r.status === "fulfilled" && r.value && r.value.status > 0,
+      );
+      if (!anyFulfilled) return null;
+
+      const dbPayload = dbRes.status === "fulfilled" && dbRes.value.ok ? dbRes.value.data : null;
+      const authPayload = authRes.status === "fulfilled" && authRes.value.ok ? authRes.value.data : null;
+      const profPayload = profRes.status === "fulfilled" && profRes.value.ok ? profRes.value.data : null;
+      const prefPayload = prefRes.status === "fulfilled" && prefRes.value.ok ? prefRes.value.data : null;
+
+      const dbBackend = dbPayload && typeof dbPayload.backend === "object" ? dbPayload.backend : null;
+      const backendConnected = Boolean(
+        dbPayload && (
+          dbPayload.status === "CONNECTED" ||
+          dbPayload.connected === true ||
+          dbPayload.reachable === true ||
+          (dbBackend && dbBackend.status === "ok")
+        ),
+      );
+      const backendDetail = typeof dbPayload?.base_url === "string" && dbPayload.base_url
+        ? `${dbPayload.base_url}${backendConnected ? " (CONNECTED)" : ""}`
+        : (typeof dbPayload?.error === "string" ? dbPayload.error : "");
+
+      const rawUser = String(
+        (profPayload && profPayload.username) ||
+        (authPayload && authPayload.username) ||
+        "",
+      ).trim();
+      const isLoggedIn = Boolean(((authPayload && authPayload.registered === true) || rawUser) && rawUser);
+      const blacklisted = Boolean((authPayload && authPayload.mac_blacklisted) || (profPayload && profPayload.mac_blacklisted));
+      const membershipTier = isLoggedIn
+        ? String((profPayload && profPayload.membership_tier) || (authPayload && authPayload.membership_tier) || "MEMBER").trim().toUpperCase()
+        : (blacklisted ? "UNPAID" : "NONE");
+      const membershipLabel = isLoggedIn
+        ? String((profPayload && profPayload.membership_label) || (authPayload && authPayload.membership_label) || "").trim()
+        : (blacklisted ? String((authPayload && authPayload.membership_label) || "待立即付费 (¥20/月)").trim() : "");
+      const lang = (prefPayload && prefPayload.lang) || (authPayload && authPayload.ui_lang) || "";
+
+      return {
+        sidecarUrl: state.sidecarUrl,
+        backendConnected,
+        backendDetail,
+        isLoggedIn,
+        usernameLabel: isLoggedIn ? rawUser : "",
+        membershipTier,
+        membershipLabel,
+        lang,
+      };
+    }
+
+    async function fetchStatusViaMcpRpc() {
+      if (!mcpConnected) return null;
+      try {
+        const res = await sendRpc("tools/call", { name: "rooftop_panel_status", arguments: {} }, 6000);
+        if (res && !res.isError && res.structuredContent && typeof res.structuredContent === "object") {
+          return res.structuredContent;
+        }
+        if (res && !res.isError && res.content && res.content[0] && res.content[0].text) {
+          return JSON.parse(res.content[0].text);
         }
       } catch {}
-
-      if (mcpToolHealthy === true) {
-        state.mcpConnectedState = true;
-      } else if (mcpToolHealthy === false) {
-        state.mcpConnectedState = false;
-      }
-      paintTopbarStatusFromState();
-      if (userText.textContent === tr("userLoading")) userText.textContent = tr("userFallback");
-      if (tierText.textContent === tr("tierLoading")) tierText.textContent = tr("tierFallback");
+      return null;
     }
 
-    function openExternalLink(url) {
+    async function refreshTopbarStatus() {
+      let data = null;
+      try {
+        data = await fetchStatusViaDirectHttp();
+      } catch {}
+      if (!data) {
+        data = await fetchStatusViaMcpRpc();
+      }
+      if (data) {
+        applyTopbarStatusObject(data, true);
+      } else {
+        applyTopbarStatusObject({ backendConnected: false }, false);
+      }
+      scheduleNextPoll();
+    }
+
+    function scheduleNextPoll() {
+      if (statusPollTimer) clearTimeout(statusPollTimer);
+      const interval = state.snapshot.backendConnected === true ? STEADY_POLL_MS : FAST_RETRY_POLL_MS;
+      statusPollTimer = setTimeout(() => {
+        void refreshTopbarStatus();
+      }, interval);
+    }
+
+    function handleIncomingToolArgs(args) {
+      if (!args || typeof args !== "object") return;
+      const rawView = typeof args.view === "string" ? args.view.trim().toLowerCase() : "";
+      const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
+      const query = typeof args.query === "string" ? args.query.trim() : "";
+      if (rawView === "plugin-settings" || rawView === "settings") {
+        openPluginSettingsView("userinfo", "profile");
+        return;
+      }
+      if (rawView === "search" || rawView === "find") {
+        openQuickFind();
+        return;
+      }
+      if (rawView || symbol || query) {
+        navigateExtensionView(rawView || state.activeView, { asset: symbol, query });
+      }
+    }
+
+    function handleIncomingStructuredContent(sc) {
+      if (!sc || typeof sc !== "object") return;
+      if (typeof sc.sidecarUrl === "string" && sc.sidecarUrl.startsWith("http")) {
+        state.sidecarUrl = sc.sidecarUrl;
+      }
+      if (sc.topbarStatus && typeof sc.topbarStatus === "object") {
+        applyTopbarStatusObject(sc.topbarStatus, true);
+      }
+      const rawView = typeof sc.view === "string" ? sc.view.trim().toLowerCase() : "";
+      const symbol = typeof sc.symbol === "string" ? sc.symbol.trim() : "";
+      const query = typeof sc.query === "string" ? sc.query.trim() : "";
+      if (rawView === "plugin-settings" || rawView === "settings") {
+        openPluginSettingsView("userinfo", "profile");
+      } else if (rawView === "search" || rawView === "find") {
+        if (!state.iframeLoaded) navigateExtensionView("overview", {}, true);
+        setTimeout(() => openQuickFind(), 250);
+      } else if (rawView || symbol || query) {
+        navigateExtensionView(rawView || "overview", { asset: symbol, query });
+      } else if (!state.iframeLoaded) {
+        navigateExtensionView("overview", {}, true);
+      }
+    }
+
+    function openExternal(url) {
       if (!url) return;
       if (mcpConnected) {
         sendRpc("ui/open-link", { url }, 3000).catch(() => window.open(url, "_blank", "noopener"));
@@ -1082,650 +1152,73 @@
       }
     }
 
-    // Call MCP tool first; fallback to direct local sidecar HTTP API if standalone
-    async function callRoofTopTool(toolName, args = {}) {
-      if (mcpConnected) {
-        const res = await sendRpc("tools/call", { name: toolName, arguments: args }, 35000);
-        if (res && res.isError) {
-          const txt = (res.content && res.content[0] && res.content[0].text) || "Tool error";
-          throw new Error(txt);
-        }
-        if (res && res.structuredContent) return res.structuredContent;
-        if (res && res.content && res.content[0] && res.content[0].text) {
-          try { return JSON.parse(res.content[0].text); } catch { return { text: res.content[0].text }; }
-        }
-        return res;
-      }
-
-      const routeMap = {
-        rooftop_quant_lab: "/api/tools/quant-lab",
-        rooftop_event_forecast: "/api/tools/event-forecast",
-        rooftop_finance_library: "/api/tools/finance-library"
-      };
-      if (toolName === "rooftop_open_panel") {
-        const [q, g, l] = await Promise.all([
-          fetch(`${state.sidecarUrl}/api/tools/quant-lab`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ operation: "quotes" })
-          }).then(r => r.json()).catch(() => ({})),
-          fetch(`${state.sidecarUrl}/api/tools/event-forecast`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ operation: "graphs_list" })
-          }).then(r => r.json()).catch(() => ({})),
-          fetch(`${state.sidecarUrl}/api/tools/finance-library`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ operation: "list_documents", limit: 8 })
-          }).then(r => r.json()).catch(() => ({}))
-        ]);
-        return {
-          ok: true,
-          sidecarUrl: state.sidecarUrl,
-          view: args.view || state.view,
-          overviewSnapshot: {
-            quotes: q.quotes || q.items || [],
-            watchCount: 0,
-            watchItems: [],
-            graphCount: g.count || (g.graphs || []).length,
-            graphs: (g.graphs || []).slice(0, 6),
-            libraryTotal: l.library_total || (l.documents || []).length,
-            recentDocuments: (l.documents || []).slice(0, 8)
-          }
-        };
-      }
-      const endpoint = routeMap[toolName];
-      if (!endpoint) throw new Error("Unsupported tool in standalone mode: " + toolName);
-      const r = await fetch(`${state.sidecarUrl}${endpoint}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ operation: args.action || args.operation, ...args })
-      });
-      return r.json();
-    }
-
-    function normalizeView(rawView) {
-      const v = String(rawView || "").trim().toLowerCase();
-      if (v === "strategyrefs" || v === "market" || v === "catalog" || v === "factor-strategy-market") return "strategyrefs";
-      if (v === "strategy" || v === "backtest" || v === "models" || v === "dataskillbt" || v === "factorskillbt") return "strategy";
-      if (v === "graphs" || v === "events" || v === "event-forecast" || v === "forecast") return "graphs";
-      if (v === "reports" || v === "library" || v === "finance-library") return "reports";
-      if (v === "search" || v === "find") return "search";
-      if (v === "plugin-settings" || v === "settings") return "plugin-settings";
-      return "overview";
-    }
-
-    function setActiveTab(view, syncIframe = true) {
-      const normalized = normalizeView(view);
-      state.view = normalized;
-
-      document.querySelectorAll(".tab-btn").forEach((btn) => {
-        btn.classList.toggle("active", btn.getAttribute("data-view") === normalized);
-      });
-
-      document.querySelectorAll(".view-pane").forEach((sec) => {
-        sec.style.display = sec.id === `view-${normalized}` ? "block" : "none";
-      });
-
-      if (state.embedMode && syncIframe) {
-        const iframe = document.getElementById("live-iframe");
-        const targetUrl = buildLiveViewUrl(normalized);
-        if (normalized !== "plugin-settings" && iframe.src && iframe.src.startsWith(state.sidecarUrl) && !iframe.src.includes("mode=plugin-settings")) {
-          try {
-            iframe.contentWindow.postMessage({ type: "rooftop-lab:navigate", view: normalized === "search" ? "reports" : normalized }, "*");
-          } catch {
-            iframe.src = targetUrl;
-          }
-        } else {
-          iframe.src = targetUrl;
-        }
-      }
-
-      if (!state.embedMode) {
-        if (normalized === "strategyrefs" && !document.getElementById("market-catalog-list").children.length) {
-          void loadMarketCatalog();
-        } else if (normalized === "strategy" && !document.getElementById("strategy-list").children.length) {
-          void loadCatalog();
-        } else if (normalized === "graphs") {
-          renderGraphsList();
-        } else if (normalized === "reports") {
-          renderDocumentsList();
-        }
-      }
-      reportSize();
-    }
-
-    function toggleEmbedMode(forceState) {
-      state.embedMode = typeof forceState === "boolean" ? forceState : !state.embedMode;
-      const embedWrap = document.getElementById("embed-container");
-      const nativeMain = document.getElementById("native-views");
-      const btn = document.getElementById("btn-toggle-embed");
-      const iframe = document.getElementById("live-iframe");
-
-      if (state.embedMode) {
-        embedWrap.classList.add("active");
-        nativeMain.style.display = "none";
-        btn.textContent = tr("btnEmbedOn");
-        iframe.src = buildLiveViewUrl(state.view);
-      } else {
-        embedWrap.classList.remove("active");
-        nativeMain.style.display = "block";
-        btn.textContent = tr("btnEmbedOff");
-      }
-      reportSize();
-    }
-
-    function formatPct(val) {
-      if (val === null || val === undefined || val === "" || Number.isNaN(Number(val))) return "--";
-      const n = Number(val);
-      const sign = n > 0 ? "+" : "";
-      const cls = n > 0 ? "up" : n < 0 ? "down" : "";
-      return `<span class="${cls}">${sign}${n.toFixed(2)}%</span>`;
-    }
-
-    function renderOverview() {
-      document.getElementById("stat-quotes-count").textContent = String(state.quotes.length);
-      document.getElementById("stat-watch-count").textContent = String(state.watchCount);
-      document.getElementById("stat-graphs-count").textContent = String(state.graphCount);
-      document.getElementById("stat-docs-count").textContent = String(state.libraryTotal);
-
-      document.getElementById("settings-runtime-info").textContent = state.lang === "en"
-        ? `Local Sidecar URL: ${state.sidecarUrl} · Supports K-line backtest, causal graphs & finance library search`
-        : `本地 Sidecar 地址: ${state.sidecarUrl} · 支持 K 线回测、因果图谱与财经资料检索`;
-
-      const qGrid = document.getElementById("quotes-grid");
-      if (!state.quotes.length) {
-        qGrid.innerHTML = `<div class="empty">${escapeHtml(tr("emptyQuotes"))}</div>`;
-      } else {
-        qGrid.innerHTML = state.quotes.map((q) => `
-          <div class="card">
-            <div class="card-title">
-              <span>${escapeHtml(q.name || q.symbol)}</span>
-              <span>${formatPct(q.change_pct)}</span>
-            </div>
-            <div class="card-sub">
-              <code>${escapeHtml(q.symbol)}</code> · ${escapeHtml(tr("lastPrice"))}: <b>${q.price ?? "--"}</b>
-            </div>
-            <div class="card-actions">
-              <button type="button" class="btn" onclick="window.__loadKline('${escapeHtml(q.symbol)}')">${escapeHtml(tr("btnKlineSummary"))}</button>
-              <button type="button" class="btn" onclick="window.__openSymbolChart('${escapeHtml(q.symbol)}')">${escapeHtml(tr("btnInteractiveKline"))}</button>
-            </div>
-          </div>
-        `).join("");
-      }
-
-      const wList = document.getElementById("watch-list");
-      if (!state.watchItems.length) {
-        wList.innerHTML = `<div class="empty">${escapeHtml(tr("emptyWatch"))}</div>`;
-      } else {
-        wList.innerHTML = state.watchItems.map((w) => `
-          <div class="card">
-            <div class="card-title">
-              <span>${escapeHtml(w.title || w.id)}</span>
-              <span class="badge info">${escapeHtml(w.status || "ACTIVE")}</span>
-            </div>
-            <div class="card-sub">${escapeHtml(tr("symbolLabel"))}: <code>${escapeHtml(w.symbol || "--")}</code> · ID: <code>${escapeHtml(w.id)}</code></div>
-          </div>
-        `).join("");
-      }
-    }
-
-    function renderGraphsList() {
-      const box = document.getElementById("graphs-list");
-      if (!state.graphs.length) {
-        box.innerHTML = `<div class="empty">${escapeHtml(tr("emptyGraphs"))}</div>`;
-        return;
-      }
-      box.innerHTML = state.graphs.map((g) => `
-        <div class="card">
-          <div class="card-title">
-            <span>${escapeHtml(g.title)}</span>
-            <span class="badge info">${escapeHtml(g.status || "GRAPH")}</span>
-          </div>
-          <div class="card-sub">Key: <code>${escapeHtml(g.graph_key || g.id)}</code> ${g.updated_at ? `· ${escapeHtml(tr("updatedAt"))} ${escapeHtml(g.updated_at)}` : ""}</div>
-          <div class="card-actions">
-            <button type="button" class="btn" onclick="window.__inspectGraph('${escapeHtml(String(g.id ?? g.graph_key))}')">${escapeHtml(tr("btnGraphSummary"))}</button>
-            <button type="button" class="btn primary" onclick="window.__openFullView('graphs')">${escapeHtml(tr("btnOpenFullGraph"))}</button>
-          </div>
-        </div>
-      `).join("");
-    }
-
-    function renderDocumentsList() {
-      const box = document.getElementById("library-list");
-      if (!state.documents.length) {
-        box.innerHTML = `<div class="empty">${escapeHtml(tr("emptyDocs"))}</div>`;
-        return;
-      }
-      box.innerHTML = state.documents.map((d) => `
-        <div class="card">
-          <div class="card-title">
-            <span>${escapeHtml(d.title || `${tr("docLabel")} #${d.id}`)}</span>
-            <span class="badge">${escapeHtml(d.document_type || tr("docLabel"))}</span>
-          </div>
-          <div class="card-sub">
-            ID: <code>#${escapeHtml(d.id)}</code>
-            ${d.source_name ? ` · ${escapeHtml(tr("sourceLabel"))}: ${escapeHtml(d.source_name)}` : ""}
-            ${d.published_at ? ` · ${escapeHtml(tr("pubLabel"))}: ${escapeHtml(d.published_at)}` : ""}
-          </div>
-          ${d.id ? `<div class="card-actions"><button type="button" class="btn" onclick="window.__readDoc(${Number(d.id)})">${escapeHtml(tr("btnReadDoc"))}</button></div>` : ""}
-        </div>
-      `).join("");
-    }
-
-    let receivedInitialSnapshot = false;
-
-    function normalizeQuoteItem(q) {
-      if (!q || typeof q !== "object") return { symbol: "", name: "", price: null, change_pct: null };
-      const symbol = q.symbol || q.asset_symbol || q.code || "";
-      const name = q.name || q.asset_name || q.title || symbol || "";
-      return {
-        symbol,
-        name,
-        price: q.price ?? q.close ?? q.last ?? null,
-        change_pct: q.change_pct ?? q.pct_chg ?? q.changePercent ?? null
-      };
-    }
-
-    function applyStructuredSnapshot(sc) {
-      if (!sc || typeof sc !== "object") return;
-      receivedInitialSnapshot = true;
-      if (sc.sidecarUrl) state.sidecarUrl = sc.sidecarUrl;
-      const snap = sc.overviewSnapshot;
-      if (snap && typeof snap === "object") {
-        if (Array.isArray(snap.quotes)) state.quotes = snap.quotes.map(normalizeQuoteItem);
-        if (typeof snap.watchCount === "number") state.watchCount = snap.watchCount;
-        if (Array.isArray(snap.watchItems)) state.watchItems = snap.watchItems;
-        if (typeof snap.graphCount === "number") state.graphCount = snap.graphCount;
-        if (Array.isArray(snap.graphs)) state.graphs = snap.graphs;
-        if (typeof snap.libraryTotal === "number") state.libraryTotal = snap.libraryTotal;
-        if (Array.isArray(snap.recentDocuments)) state.documents = snap.recentDocuments;
-      }
-      renderOverview();
-      renderGraphsList();
-      renderDocumentsList();
-      if (sc.view) setActiveTab(sc.view, true);
-      void refreshTopbarStatus(true);
-      reportSize();
-    }
-
-    async function fetchOverviewSnapshotSafe() {
-      // IMPORTANT: Never call `rooftop_open_panel` from inside panel.html!
-      // Hosts like WorkBuddy intercept `rooftop_open_panel` (_meta.ui) and remount a brand-new panel instance,
-      // causing an infinite reload/flicker loop. Fetch data via direct loopback sidecar or non-UI MCP data tools.
-      const defaultSymbols = ["000001.SH", "399001.SZ", "510300", "512800"];
-      const postLocal = async (path, body) => {
-        const r = await fetch(`${state.sidecarUrl}${path}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
-        });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      };
-
-      try {
-        const [q, w, g, l] = await Promise.all([
-          postLocal("/api/tools/quant-lab", { operation: "quotes", symbols: defaultSymbols }),
-          postLocal("/api/tools/quant-lab", { operation: "watch_list" }).catch(() => ({})),
-          postLocal("/api/tools/event-forecast", { operation: "graphs_list" }).catch(() => ({})),
-          postLocal("/api/tools/finance-library", { operation: "list_documents", limit: 8 }).catch(() => ({}))
-        ]);
-        const watchItems = Array.isArray(w.strategies) ? w.strategies : Array.isArray(w.items) ? w.items : [];
-        const graphs = Array.isArray(g.graphs) ? g.graphs : [];
-        const docs = Array.isArray(l.documents) ? l.documents : [];
-        return {
-          ok: true,
-          sidecarUrl: state.sidecarUrl,
-          view: state.view,
-          overviewSnapshot: {
-            quotes: (q.quotes || q.items || []).slice(0, 8).map(normalizeQuoteItem),
-            watchCount: watchItems.length,
-            watchItems: watchItems.slice(0, 6),
-            graphCount: typeof g.count === "number" ? g.count : graphs.length,
-            graphs: graphs.slice(0, 6),
-            libraryTotal: typeof l.library_total === "number" ? l.library_total : docs.length,
-            recentDocuments: docs.slice(0, 8)
-          }
-        };
-      } catch {
-        // Fallback when host CSP blocks direct localhost fetch: call non-UI MCP data tools (no _meta.ui!)
-        const [qRes, wRes, gRes, lRes] = await Promise.allSettled([
-          callRoofTopTool("rooftop_quant_lab", { action: "quotes", symbols: defaultSymbols }),
-          callRoofTopTool("rooftop_quant_lab", { action: "watch_list" }),
-          callRoofTopTool("rooftop_event_forecast", { action: "graphs_list" }),
-          callRoofTopTool("rooftop_finance_library", { action: "list_documents", limit: 8 })
-        ]);
-        const q = qRes.status === "fulfilled" && qRes.value ? qRes.value : {};
-        const w = wRes.status === "fulfilled" && wRes.value ? wRes.value : {};
-        const g = gRes.status === "fulfilled" && gRes.value ? gRes.value : {};
-        const l = lRes.status === "fulfilled" && lRes.value ? lRes.value : {};
-        const watchItems = Array.isArray(w.strategies) ? w.strategies : Array.isArray(w.items) ? w.items : [];
-        const graphs = Array.isArray(g.graphs) ? g.graphs : [];
-        const docs = Array.isArray(l.documents) ? l.documents : [];
-        return {
-          ok: true,
-          sidecarUrl: state.sidecarUrl,
-          view: state.view,
-          overviewSnapshot: {
-            quotes: (q.quotes || q.items || []).slice(0, 8).map(normalizeQuoteItem),
-            watchCount: watchItems.length,
-            watchItems: watchItems.slice(0, 6),
-            graphCount: typeof g.count === "number" ? g.count : graphs.length,
-            graphs: graphs.slice(0, 6),
-            libraryTotal: typeof l.library_total === "number" ? l.library_total : docs.length,
-            recentDocuments: docs.slice(0, 8)
-          }
-        };
-      }
-    }
-
-    async function refreshDashboard() {
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Loading RoofTop Lab overview…" : "正在加载总览行情与投研数据…"
-      );
-      try {
-        const sc = await fetchOverviewSnapshotSafe();
-        applyStructuredSnapshot(sc);
-      } catch (err) {
-        void refreshTopbarStatus(false);
-        showToast("加载总览失败: " + (err.message || String(err)), true);
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-    }
-
-    async function renderCatalogCardsInto(boxId, queryInputId) {
-      const qEl = document.getElementById(queryInputId);
-      const q = qEl ? qEl.value.trim() : "";
-      const box = document.getElementById(boxId);
-      if (!box) return;
-      box.innerHTML = `<div class="empty">正在读取因子与策略市场目录...</div>`;
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Loading Factor & Strategy Market…" : "正在加载因子&策略市场目录…",
-        q || ""
-      );
-      const extractRows = (res) => {
-        if (!res || typeof res !== "object") return [];
-        const rows = []
-          .concat(res.market_items || [])
-          .concat(res.official_strategies || [])
-          .concat(res.executable_strategies || [])
-          .concat(res.classic_strategies || [])
-          .concat(res.market_factors || [])
-          .concat(res.factors || [])
-          .concat(res.items || []);
-        const seen = new Set();
-        return rows.filter((r) => {
-          if (!r || typeof r !== "object") return false;
-          const k = r.item_id || r.skill_id || r.key || r.title;
-          if (!k || seen.has(k)) return false;
-          seen.add(k);
-          return true;
-        });
-      };
-      try {
-        let res = null;
-        let unique = [];
-        try {
-          res = await callRoofTopTool("rooftop_quant_lab", { action: "catalog_list", query: q });
-          unique = extractRows(res);
-        } catch (mcpErr) {
-          res = null;
-          unique = [];
-        }
-        if (!unique.length) {
-          const fallbackResp = await fetch(`${state.sidecarUrl}/api/tools/quant-lab`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ operation: "catalog_list", query: q })
-          });
-          if (fallbackResp.ok) {
-            res = await fallbackResp.json();
-            unique = extractRows(res);
-          }
-        }
-        unique = unique.slice(0, 30);
-
-        if (!unique.length) {
-          box.innerHTML = `<div class="empty">未找到匹配的因子或策略条目。</div>`;
-          return;
-        }
-        box.innerHTML = unique.map((item) => `
-          <div class="card">
-            <div class="card-title">
-              <span>${escapeHtml(item.title || item.name || item.item_id || item.key)}</span>
-              <span class="badge info">${escapeHtml(item.paradigm_label || item.item_kind || item.skill_category || item.family || "策略")}</span>
-            </div>
-            <div class="card-sub">${escapeHtml((item.thesis || item.description || item.summary || "").slice(0, 140))}</div>
-          </div>
-        `).join("");
-      } catch (err) {
-        box.innerHTML = `<div class="empty">加载失败: ${escapeHtml(err.message)}</div>`;
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-      reportSize();
-    }
-
-    async function loadMarketCatalog() {
-      return renderCatalogCardsInto("market-catalog-list", "market-catalog-query");
-    }
-
-    async function loadCatalog() {
-      return renderCatalogCardsInto("strategy-list", "catalog-query");
-    }
-
-    async function loadLocalSkills() {
-      const q = document.getElementById("catalog-query").value.trim();
-      const box = document.getElementById("strategy-list");
-      box.innerHTML = `<div class="empty">正在读取本地用户域 Skills...</div>`;
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Loading local Skills…" : "正在加载本地用户域 Skills…"
-      );
-      try {
-        const res = await callRoofTopTool("rooftop_quant_lab", { action: "user_skills_list", query: q });
-        const items = Array.isArray(res.items) ? res.items : [];
-        if (!items.length) {
-          box.innerHTML = `<div class="empty">用户域暂无自定义 Skill，可点击右侧「检视异构教程 Skill」查看内置 L0/L1/L2 异构 Skill。</div>`;
-          return;
-        }
-        box.innerHTML = items.slice(0, 16).map((sk) => `
-          <div class="card">
-            <div class="card-title">
-              <span>${escapeHtml(sk.title || sk.name)}</span>
-              <span class="badge">${escapeHtml(sk.category || "skill")}</span>
-            </div>
-            <div class="card-sub"><code>${escapeHtml(sk.name)}</code> · ${escapeHtml((sk.description || "").slice(0, 100))}</div>
-            <div class="card-actions">
-              <button type="button" class="btn" onclick="window.__inspectSkill('${escapeHtml(sk.name)}')">🔍 检视结构</button>
-            </div>
-          </div>
-        `).join("");
-      } catch (err) {
-        box.innerHTML = `<div class="empty">读取失败: ${escapeHtml(err.message)}</div>`;
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-      reportSize();
-    }
-
-    window.__inspectSkill = async (target) => {
-      const out = document.getElementById("strategy-output");
-      out.style.display = "block";
-      out.textContent = `正在检视 Skill: ${target} ...`;
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Inspecting Skill topology…" : "正在检视 Skill 异构拓扑…",
-        String(target || "")
-      );
-      try {
-        const res = await callRoofTopTool("rooftop_quant_lab", { action: "skill_inspect", target });
-        const lines = [
-          `Skill: ${res.skill_title || res.skill_name} (${res.skill_name})`,
-          `异构多节点 Skill: ${res.is_heterogeneous ? "是 (L0/L1/L2 DAG)" : "否 (单文件 SKILL.md)"}`,
-          `节点数: ${res.node_count ?? 1} | 有向依赖边: ${res.edge_count ?? 0}`,
-        ];
-        if (res.visualization && res.visualization.svg_path) {
-          lines.push(`生成 SVG 路径: ${res.visualization.svg_path}`);
-          lines.push("", res.visualization.topology_summary || "");
-        }
-        out.textContent = lines.join("\n");
-      } catch (err) {
-        out.textContent = "检视失败: " + (err.message || String(err));
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-      reportSize();
-    };
-
-    const PanelUiLoading = (() => {
-      let seq = 0;
-      const active = new Map();
-      function sync() {
-        const el = document.getElementById("rtFullUiLoadingOverlay");
-        if (!el) return;
-        let latest = null;
-        for (const v of active.values()) latest = v;
-        if (latest) {
-          const lbl = document.getElementById("rtFullUiLoadingLabel");
-          const sub = document.getElementById("rtFullUiLoadingSub");
-          if (lbl) lbl.textContent = latest.label || (state.lang === "en" ? "Loading complete historical data…" : "正在加载完整历史数据…");
-          if (sub) {
-            if (latest.sublabel) { sub.textContent = latest.sublabel; sub.hidden = false; }
-            else { sub.textContent = ""; sub.hidden = true; }
-          }
-          el.hidden = false;
-          el.classList.add("is-visible");
-        } else {
-          el.classList.remove("is-visible");
-          el.hidden = true;
-        }
-      }
-      function begin(label, sublabel = "") {
-        const tok = ++seq;
-        const timer = setTimeout(() => end(tok), 25000);
-        active.set(tok, { label, sublabel, timer });
-        sync();
-        return tok;
-      }
-      function end(tok) {
-        const item = active.get(tok);
-        if (!item) return;
-        clearTimeout(item.timer);
-        active.delete(tok);
-        sync();
-      }
-      return { begin, end };
-    })();
-
-    window.__loadKline = async (symbol) => {
-      const box = document.getElementById("kline-preview");
-      box.style.display = "block";
-      box.textContent = `正在加载 ${symbol} 日 K 线数据...`;
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Loading complete K-line history…" : "正在加载完整历史 K 线数据…",
-        String(symbol || "")
-      );
-      try {
-        const res = await callRoofTopTool("rooftop_quant_lab", { action: "kline", symbol, period: "1d" });
-        const bars = Array.isArray(res.bars) ? res.bars : Array.isArray(res.kline) ? res.kline : Array.isArray(res.candles) ? res.candles : [];
-        const tail = bars.slice(-5);
-        box.textContent = tail.length
-          ? `${symbol} 最近 ${tail.length} 根日 K 线:\n` + tail.map(b => `${b.date || b.time || ""}  开:${b.open} 高:${b.high} 低:${b.low} 收:${b.close}`).join("\n")
-          : JSON.stringify(res, null, 2).slice(0, 900);
-      } catch (err) {
-        box.textContent = `加载 K 线失败: ${err.message}`;
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-      reportSize();
-    };
-
-    window.__openSymbolChart = (symbol) => {
-      openExternalLink(`${state.sidecarUrl}/?view=marketquote&asset=${encodeURIComponent(symbol)}`);
-    };
-
-    window.__openFullView = (view) => {
-      openExternalLink(buildLiveViewUrl(view || state.view));
-    };
-
-    window.__inspectGraph = async (graphId) => {
-      const box = document.getElementById("graph-detail-box");
-      box.style.display = "block";
-      box.textContent = `正在调阅因果事件图谱 ${graphId} ...`;
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Loading complete event forecast graph…" : "正在加载完整事件预测图谱…",
-        String(graphId || "")
-      );
-      try {
-        const res = await callRoofTopTool("rooftop_event_forecast", { action: "graph_detail", graph_id: graphId });
-        const nodes = Array.isArray(res.nodes) ? res.nodes : [];
-        const edges = Array.isArray(res.edges) ? res.edges : [];
-        const title = (res.graph && res.graph.title) || graphId;
-        box.textContent = [
-          `图谱: ${title}`,
-          `节点总数: ${nodes.length} | 因果传导边: ${edges.length}`,
-          "核心节点摘录:",
-          ...nodes.slice(0, 8).map(n => `  • [${n.node_type || "node"}] ${n.label || ""}`)
-        ].join("\n");
-      } catch (err) {
-        box.textContent = "加载图谱详情失败: " + err.message;
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-      reportSize();
-    };
-
-    window.__readDoc = async (docId) => {
-      const box = document.getElementById("doc-reader-box");
-      box.style.display = "block";
-      box.textContent = `正在读取资料 #${docId} ...`;
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Loading Finance Library document…" : "正在读取财经资料正文…",
-        `#${docId}`
-      );
-      try {
-        const res = await callRoofTopTool("rooftop_finance_library", { action: "read_document", document_id: docId });
-        const doc = res.document || res;
-        box.textContent = [
-          `标题: ${doc.title || ""}`,
-          `来源: ${doc.source_name || doc.author || ""} · 时间: ${doc.published_at || ""}`,
-          "",
-          String(doc.content || doc.summary || JSON.stringify(doc, null, 2)).slice(0, 2000)
-        ].join("\n");
-      } catch (err) {
-        box.textContent = "读取原文失败: " + err.message;
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-      reportSize();
-    };
-
-    // Register postMessage listener BEFORE sending ui/initialize
+    // Listen to BOTH iframe messages (from app/static/app.js) AND MCP host JSON-RPC messages
     window.addEventListener("message", (event) => {
       const msg = event.data;
       if (!msg || typeof msg !== "object") return;
 
-      if (msg.type === "rooftop-lab:lang-changed" && (msg.lang === "en" || msg.lang === "zh")) {
-        applyPanelLang(msg.lang, true);
+      // 1. Messages from embedded RoofTop Lab web workbench (127.0.0.1:18765)
+      if (msg.type === "rooftop-lab:lang-changed") {
+        applyLang(msg.lang, true);
         return;
       }
       if (msg.type === "rooftop-lab:auth-changed") {
         void refreshTopbarStatus();
         return;
       }
-      if ((msg.type === "rooftop-lab:view-changed" || msg.type === "rooftop-lab:open-extension") && msg.view) {
-        setActiveTab(String(msg.view), false);
+      if (msg.type === "rooftop-lab:open-settings") {
+        const sub = typeof msg.view === "string" ? msg.view.trim() : "userinfo";
+        const lowerSub = sub.toLowerCase();
+        if (
+          lowerSub === "strategyrefs" ||
+          lowerSub === "market" ||
+          lowerSub === "catalog" ||
+          lowerSub === "factor-strategy-market"
+        ) {
+          state.activeView = "strategyrefs";
+          state.settingsSubView = "";
+          state.settingsSection = "";
+          state.settingsMode = false;
+          renderChrome();
+          return;
+        }
+        const sec = typeof msg.section === "string"
+          ? msg.section.trim()
+          : (msg.context && typeof msg.context.section === "string" ? msg.context.section.trim() : "");
+        state.settingsSubView = sub;
+        state.settingsSection = sec;
+        state.settingsMode = true;
+        renderChrome();
+        return;
+      }
+      if (msg.type === "rooftop-lab:close-settings" || msg.type === "rooftop-lab:open-extension") {
+        if (msg.view) state.activeView = normalizeQuickView(msg.view);
+        state.settingsSubView = "";
+        state.settingsSection = "";
+        state.settingsMode = false;
+        renderChrome();
+        return;
+      }
+      if (msg.type === "rooftop-lab:view-changed") {
+        const nextView = normalizeQuickView(msg.view ?? msg.route);
+        if (state.lastManualNavAt && (Date.now() - state.lastManualNavAt) < 500 && nextView !== state.lastManualNavView) {
+          return;
+        }
+        state.activeView = nextView;
+        state.settingsMode = false;
+        state.settingsSubView = "";
+        state.settingsSection = "";
+        renderChrome();
         return;
       }
 
+      // 2. MCP Apps JSON-RPC 2.0 host bridge
       if (msg.jsonrpc !== "2.0") return;
 
       if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined)) {
-        const entry = pending.get(msg.id);
+        const entry = pendingRpc.get(msg.id);
         if (entry) {
-          pending.delete(msg.id);
+          pendingRpc.delete(msg.id);
           if (msg.error) entry.reject(msg.error);
           else entry.resolve(msg.result);
         }
@@ -1737,199 +1230,94 @@
         return;
       }
 
-      if (msg.method === "ui/notifications/host-context-changed") {
-        applyHostTheme(msg.params);
-      } else if (msg.method === "ui/notifications/tool-input") {
-        const args = msg.params && msg.params.arguments;
-        if (args && args.view) setActiveTab(args.view, true);
+      if (msg.method === "ui/notifications/tool-input") {
+        handleIncomingToolArgs(msg.params && msg.params.arguments);
       } else if (msg.method === "ui/notifications/tool-result") {
-        const sc = msg.params && msg.params.structuredContent;
-        if (sc) applyStructuredSnapshot(sc);
+        handleIncomingStructuredContent(msg.params && msg.params.structuredContent);
+      } else if (msg.method === "ui/notifications/host-context-changed") {
+        // RoofTop Lab defaults to DSH Dark theme; keep consistent visual legibility across charts & DAGs.
       }
     });
 
-    // Bind UI controls
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => setActiveTab(btn.getAttribute("data-view"), true));
+    // Bind top strip controls (exact DSH behavior)
+    document.querySelectorAll("#navQuickViews .rt-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        navigateExtensionView(pill.getAttribute("data-view") || "overview");
+      });
     });
-
-    document.getElementById("btn-toggle-embed").addEventListener("click", () => toggleEmbedMode());
-    document.getElementById("btn-open-full").addEventListener("click", () => openExternalLink(buildLiveViewUrl(state.view)));
-    document.getElementById("btn-refresh").addEventListener("click", () => void refreshDashboard());
-
-    document.getElementById("btn-fetch-quote").addEventListener("click", async () => {
-      const raw = document.getElementById("quote-sym-input").value.trim();
-      if (!raw) {
-        void refreshDashboard();
-        return;
-      }
-      try {
-        const res = await callRoofTopTool("rooftop_quant_lab", { action: "quotes", symbols: raw.split(/[,;\s]+/).filter(Boolean) });
-        state.quotes = (res.quotes || res.items || []).map(normalizeQuoteItem);
-        renderOverview();
-        const firstSym = raw.split(/[,;\s]+/).filter(Boolean)[0];
-        if (firstSym) void window.__loadKline(firstSym);
-      } catch (err) {
-        showToast("行情查询失败: " + err.message, true);
-      }
+    document.getElementById("btnBackToExtension").addEventListener("click", () => {
+      navigateExtensionView(state.activeView);
     });
+    document.getElementById("btnQuickFind").addEventListener("click", () => openQuickFind());
+    document.getElementById("topUserNameTag").addEventListener("click", () => openPluginSettingsView("userinfo", "profile"));
+    document.getElementById("topMemberTierTag").addEventListener("click", () => openPluginSettingsView("userinfo", "membership"));
+    document.getElementById("btnPluginSettings").addEventListener("click", () => togglePluginSettings());
 
-    document.getElementById("btn-load-market-catalog").addEventListener("click", () => void loadMarketCatalog());
-    document.getElementById("btn-open-market-canvas").addEventListener("click", () => openExternalLink(buildLiveViewUrl("strategyrefs")));
-    document.getElementById("btn-load-catalog").addEventListener("click", () => void loadCatalog());
-    document.getElementById("btn-load-skills").addEventListener("click", () => void loadLocalSkills());
-    document.getElementById("btn-inspect-tutorial").addEventListener("click", () => void window.__inspectSkill("rooftop-lab-tutorial"));
-
-    document.getElementById("btn-load-graphs").addEventListener("click", async () => {
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Loading complete event forecast graphs…" : "正在加载完整事件预测图谱目录…"
-      );
-      try {
-        const res = await callRoofTopTool("rooftop_event_forecast", { action: "graphs_list" });
-        state.graphs = Array.isArray(res.graphs) ? res.graphs : [];
-        state.graphCount = typeof res.count === "number" ? res.count : state.graphs.length;
-        renderGraphsList();
-      } catch (err) {
-        showToast("刷新图谱失败: " + err.message, true);
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-    });
-
-    document.getElementById("btn-load-cases").addEventListener("click", async () => {
-      const box = document.getElementById("graph-detail-box");
-      box.style.display = "block";
-      box.textContent = "正在读取历史截止日回溯评测案例...";
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Loading historical cutoff cases…" : "正在加载历史截止日回溯评测案例…"
-      );
-      try {
-        const res = await callRoofTopTool("rooftop_event_forecast", { action: "cases_list" });
-        const cases = Array.isArray(res.cases) ? res.cases : [];
-        box.textContent = cases.length
-          ? "历史截止日案例库:\n" + cases.map(c => `  • [${c.case_key || c.id || ""}] ${c.title || ""} (cutoff: ${c.cutoff || "--"})`).join("\n")
-          : JSON.stringify(res, null, 2);
-      } catch (err) {
-        box.textContent = "读取历史案例失败: " + err.message;
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-      reportSize();
-    });
-
-    document.getElementById("btn-open-graph-canvas").addEventListener("click", () => openExternalLink(buildLiveViewUrl("graphs")));
-
-    document.getElementById("btn-lib-search").addEventListener("click", async () => {
-      const query = document.getElementById("lib-query").value.trim();
-      const mode = document.getElementById("lib-mode").value;
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Searching Finance Library…" : "正在检索财经资料库…",
-        query || ""
-      );
-      try {
-        const res = await callRoofTopTool("rooftop_finance_library", {
-          action: query ? "search" : "list_documents",
-          query,
-          mode,
-          limit: 20
-        });
-        state.documents = res.results || res.documents || res.library_matches || [];
-        renderDocumentsList();
-      } catch (err) {
-        showToast("检索失败: " + err.message, true);
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-    });
-
-    document.getElementById("btn-global-search").addEventListener("click", async () => {
-      const q = document.getElementById("global-query").value.trim();
-      const out = document.getElementById("global-results");
-      if (!q) return;
-      out.innerHTML = `<div class="empty">正在联合检索 "${escapeHtml(q)}" ...</div>`;
-      const tok = PanelUiLoading.begin(
-        state.lang === "en" ? "Searching across strategies & library…" : "正在全局联合检索…",
-        q
-      );
-      try {
-        const [catRes, libRes] = await Promise.all([
-          callRoofTopTool("rooftop_quant_lab", { action: "catalog_list", query: q }),
-          callRoofTopTool("rooftop_finance_library", { action: "search", query: q, mode: "exact", limit: 10 })
-        ]);
-        const stratHits = (catRes.items || catRes.official_strategies || []).slice(0, 4);
-        const docHits = (libRes.results || libRes.library_matches || []).slice(0, 6);
-        const cards = [];
-        for (const s of stratHits) {
-          cards.push(`<div class="card"><div class="card-title"><span>[量化策略/因子] ${escapeHtml(s.title || s.item_id)}</span></div><div class="card-sub">${escapeHtml((s.thesis || "").slice(0, 120))}</div></div>`);
-        }
-        for (const d of docHits) {
-          cards.push(`<div class="card"><div class="card-title"><span>[财经资料] ${escapeHtml(d.title || `#${d.id}`)}</span></div><div class="card-sub">${escapeHtml(d.source_name || "")} ${escapeHtml(d.published_at || "")}</div></div>`);
-        }
-        out.innerHTML = cards.length ? cards.join("") : `<div class="empty">未找到与 "${escapeHtml(q)}" 相关的策略或财经资料。</div>`;
-      } catch (err) {
-        out.innerHTML = `<div class="empty">查找失败: ${escapeHtml(err.message)}</div>`;
-      } finally {
-        PanelUiLoading.end(tok);
-      }
-      reportSize();
-    });
-
-    document.getElementById("topUserNameTag").addEventListener("click", () => openPluginSettingsSection("userinfo", "profile"));
-    document.getElementById("topMemberTierTag").addEventListener("click", () => openPluginSettingsSection("userinfo", "membership"));
-    document.getElementById("btn-open-settings-web").addEventListener("click", () => openExternalLink(buildLiveViewUrl("plugin-settings")));
-    document.getElementById("btn-embed-settings").addEventListener("click", () => {
-      setActiveTab("plugin-settings", false);
-      toggleEmbedMode(true);
-    });
-
-    setInterval(() => {
+    document.getElementById("btnRetryConnect").addEventListener("click", () => {
+      state.mountedAt = Date.now();
+      document.getElementById("offlineOverlay").hidden = true;
+      navigateExtensionView(state.activeView, {}, true);
       void refreshTopbarStatus();
-    }, 8000);
+    });
+    document.getElementById("btnOpenExternal").addEventListener("click", () => {
+      const targetRoute = state.activeView === "strategy" ? "models" : state.activeView;
+      openExternal(buildSidecarUrl(targetRoute));
+    });
+
+    const iframeEl = getIframe();
+    if (iframeEl) {
+      iframeEl.addEventListener("load", () => {
+        state.iframeLoaded = true;
+        document.getElementById("offlineOverlay").hidden = true;
+      });
+    }
+
+    window.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        openQuickFind();
+      }
+    });
 
     window.addEventListener("storage", (ev) => {
       if (ev && ev.key === UI_LANG_STORAGE_KEY && (ev.newValue === "en" || ev.newValue === "zh")) {
-        applyPanelLang(ev.newValue, false);
+        applyLang(ev.newValue, false);
       }
     });
 
-    // Boot MCP Apps postMessage handshake (ui/initialize -> ui/notifications/initialized)
+    // Bootstrap immediately: paint DSH chrome, mount live full-bleed workbench iframe, connect MCP App bridge
     (async function bootstrap() {
-      applyPanelLang(state.lang, false);
-      const urlView = new URLSearchParams(window.location.search).get("view");
-      if (urlView) setActiveTab(urlView, false);
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlView = urlParams.get("view");
+      const urlMode = urlParams.get("mode");
+      const urlAsset = urlParams.get("asset") || "";
+      const urlQuery = urlParams.get("query") || "";
+
+      renderChrome();
+
+      if (urlMode === "plugin-settings" || urlView === "plugin-settings" || urlView === "settings") {
+        openPluginSettingsView(urlView && urlView !== "plugin-settings" && urlView !== "settings" ? urlView : "userinfo", urlParams.get("section") || "profile");
+      } else {
+        navigateExtensionView(urlView || "overview", { asset: urlAsset, query: urlQuery }, true);
+      }
 
       try {
         const initRes = await sendRpc("ui/initialize", {
           protocolVersion: "2025-03-26",
-          appInfo: { name: "RoofTop Lab", version: "0.6.0" },
-          appCapabilities: {}
+          appInfo: { name: "RoofTop Lab", version: "0.6.2" },
+          appCapabilities: {},
         }, 2500);
         mcpConnected = true;
-        if (initRes) {
-          hostCapabilities = initRes.hostCapabilities || {};
-          if (initRes.hostInfo && typeof initRes.hostInfo.name === "string" && initRes.hostInfo.name.trim()) {
-            state.agentApp = initRes.hostInfo.name.trim();
-          }
-          applyHostTheme(initRes.hostContext);
+        if (initRes && initRes.hostInfo && typeof initRes.hostInfo.name === "string" && initRes.hostInfo.name.trim()) {
+          state.agentApp = initRes.hostInfo.name.trim();
         }
         sendNotification("ui/notifications/initialized", {});
+        reportInlineSize();
       } catch {
         mcpConnected = false;
       }
 
-      if (mcpConnected && !receivedInitialSnapshot) {
-        // Give the host a brief window to deliver its bootstrap ui/notifications/tool-result before fetching.
-        for (let i = 0; i < 8 && !receivedInitialSnapshot; i++) {
-          await new Promise((r) => setTimeout(r, 50));
-        }
-      }
-
-      if (!receivedInitialSnapshot && !state.quotes.length && !state.graphs.length && !state.documents.length) {
-        await refreshDashboard();
-      } else {
-        void refreshTopbarStatus(true);
-      }
-      reportSize();
+      void refreshTopbarStatus();
     })();
   </script>
 </body>

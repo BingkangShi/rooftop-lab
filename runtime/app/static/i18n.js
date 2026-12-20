@@ -116,6 +116,8 @@
     ["RoofTop Lab 并行内核状态（多线程 + 多进程隔离）", "RoofTop Lab Parallel Kernel Status (Multi-Thread + Multi-Process Isolation)"],
     ["外观与涨跌配色", "Appearance & Gain/Loss Colors"],
     ["外观与涨跌配色 · 主题、语言与 K 线红绿涨跌配色", "Appearance & Gain/Loss Colors · Theme, Language & K-Line Colors"],
+    ["版本与更新", "Updates"],
+    ["版本与更新 · RoofTop Lab 插件自动更新与多端同步", "Updates · RoofTop Lab Auto-Update & Multi-Host Sync"],
     ["切换 RoofTop Lab 扩展界面的显示语言（英文模式下事件预测图同步切换为英文，保留原始中文新闻与财报正文）。", "Switch RoofTop Lab UI language (Event Prediction Graphs switch to English while preserving original Chinese news and report texts)."],
     ["应用于总览与独立 K 线的价格图、指标与涨跌数值。自动保存到当前浏览器。", "Applied to Overview and Full K-Line price charts, indicators, and change figures. Saved automatically in this browser."],
     ["跳到页面内容", "Skip to content"],

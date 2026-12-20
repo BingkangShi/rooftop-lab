@@ -118,13 +118,13 @@ def generate_target_weights(
     vol_df: pd.DataFrame,
     params: dict,
 ) -> pd.DataFrame:
-    """策略范式6：财报基本面 · 估值透支上限剪枝与长期结构上升趋势缩量回踩低吸 (newest 敏捷演进参数, 透支线=0.175, 严格因果 <= t)."""
+    """策略范式6：财报基本面 · 估值透支上限剪枝与长期结构上升趋势缩量回踩低吸 (original 稳健基线参数, 透支线=0.145, 严格因果 <= t)."""
     if close_df.shape[1] == 0:
         return pd.DataFrame(0.0, index=close_df.index, columns=close_df.columns, dtype=float)
     eps = 1e-8
     p = params if isinstance(params, dict) else {}
-    max_gross = float(min(0.98, max(0.25, p.get("max_gross_exposure", 0.92))))
-    single_cap = float(min(0.42, max(0.15, p.get("single_sector_cap", 0.35))))
+    max_gross = float(min(0.98, max(0.25, p.get("max_gross_exposure", 0.88))))
+    single_cap = float(min(0.42, max(0.15, p.get("single_sector_cap", 0.32))))
     stop_loss_pct = float(min(0.25, max(0.03, p.get("stop_loss_pct", 0.08))))
 
     ret_1d = close_df.pct_change(1).fillna(0.0)
@@ -132,7 +132,7 @@ def generate_target_weights(
     std_20 = close_df.rolling(20, min_periods=4).std().fillna(close_df * 0.02)
     ma_60 = close_df.rolling(60, min_periods=10).mean()
     ma_120 = close_df.rolling(120, min_periods=20).mean()
-    ret_long = close_df.pct_change(38).fillna(close_df.pct_change(20).fillna(0.0))
+    ret_long = close_df.pct_change(50).fillna(close_df.pct_change(20).fillna(0.0))
     rvol_30 = ret_1d.rolling(30, min_periods=5).std().clip(lower=0.0055).fillna(0.015)
 
     # 1) 长期结构基本面上升趋势健康门控：MA60 >= 0.995 * MA120、均线向上且中期趋势风险收益比为正
@@ -141,18 +141,18 @@ def generate_target_weights(
     no_struct = (struct_health.sum(axis=1) < 0.5).astype(float)
     health_gate = struct_health + ((close_df >= ma_60).astype(float) * 0.30).mul(no_struct, axis=0)
 
-    # 2) Bear Valuation Auditor: 当 (Close - MA60)/MA60 > 0.175 时判定估值透支提前止盈剪枝
+    # 2) Bear Valuation Auditor: 当 (Close - MA60)/MA60 > 0.145 时判定估值透支提前止盈剪枝
     stretch_60 = (close_df - ma_60) / (ma_60 + eps)
     overdraft_veto = pd.DataFrame(
-        np.where(stretch_60 > 0.175, 0.0, 1.0),
+        np.where(stretch_60 > 0.145, 0.0, 1.0),
         index=close_df.index,
         columns=close_df.columns,
     )
 
-    # 3) Bull Value Buyer: 上升趋势龙头缩量回踩 MA20/MA60 甜蜜区 z_20 in [-0.45, 1.30] (剔除深破均线飞刀)
+    # 3) Bull Value Buyer: 上升趋势龙头缩量回踩 MA20/MA60 甜蜜区 z_20 in [-0.55, 1.15] (剔除深破均线飞刀)
     z_20 = ((close_df - ma_20) / (std_20 + eps)).clip(lower=-3.0, upper=3.0)
-    in_sweet_band = ((z_20 >= -0.45) & (z_20 <= 1.30) & (close_df >= 0.99 * ma_60)).astype(float)
-    pullback_bell = np.exp(-((z_20 - (0.22)) ** 2) / (2.0 * (0.68 ** 2)))
+    in_sweet_band = ((z_20 >= -0.55) & (z_20 <= 1.15) & (close_df >= 0.99 * ma_60)).astype(float)
+    pullback_bell = np.exp(-((z_20 - (0.05)) ** 2) / (2.0 * (0.68 ** 2)))
 
     vol_5 = vol_df.rolling(5, min_periods=2).mean()
     vol_20 = vol_df.rolling(20, min_periods=4).mean()
@@ -172,7 +172,7 @@ def generate_target_weights(
 
     value_score = health_gate * in_sweet_band * pullback_bell * shrink_vol_ok * stabilize_confirm * trend_quality * overdraft_veto * stop_gate
     empty_row = (value_score.sum(axis=1) < 1e-8).astype(float)
-    safe_fallback = ((close_df >= ma_60) & (stretch_60 <= 0.175)).astype(float) * (1.0 / (rvol_30 + 0.004)) * 0.25
+    safe_fallback = ((close_df >= ma_60) & (stretch_60 <= 0.145)).astype(float) * (1.0 / (rvol_30 + 0.004)) * 0.25
     eff_score = value_score + safe_fallback.mul(empty_row, axis=0)
 
     raw_w = (eff_score ** 1.75).clip(lower=0.0).fillna(0.0)

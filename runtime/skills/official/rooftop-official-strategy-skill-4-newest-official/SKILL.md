@@ -2,12 +2,12 @@
 name: rooftop-official-strategy-skill-4-newest
 title: "RoofTop官方推荐策略skill-4-newest"
 base_skill_name: "rooftop-official-strategy-skill-4-original"
-version_tag: "20261214_0300"
+version_tag: "20261220_0300"
 description: 7-Layer cognitive portfolio architecture and 4-dimensional structured investment methodology (Macro-Geopolitics, US Treasury Liquidity, Precious Metals, Energy & Cross-Market Strategy).
-version: "2.3.0-20261214_0300"
+version: "2.3.0-20261220_0300"
 architecture: "宏观跨资产 · 历史错题反事实比对与尾部风控"
 pit_cutoff: "2026-09-15"
-updated_at: "2026-12-14 03:00:18+08:00"
+updated_at: "2026-12-20 03:00:21+08:00"
 reasoning_effort: "xhigh"
 thinking_mode: "enabled"
 backtest_policy: "client_side_only"
@@ -79,14 +79,14 @@ backtest_policy: "client_side_only"
 - **CB-2 [Single-Theme Concentration Cap]: Combined semiconductor & AI hardware exposure (ARCHETYPE_AI_SEMI_HARDWARE) cannot exceed 40% of total NAV.**
 - **CB-3 [Reward-to-Risk Gate]: Block new long entries when price is within 3.5% below major multi-month resistance.**
 
-## 5. 每日最新投研规则增量快照 (`20261214_0300` · 截止 `2026-12-14`)
+## 5. 每日最新投研规则增量快照 (`20261220_0300` · 截止 `2026-12-20`)
 
 - **投研更新引擎**: `RoofTop官方投研更新引擎`（宏观跨资产 · 历史错题反事实比对与尾部风控）
 - **策略研发团队**: `RoofTop官方投研`
-- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-4-original` -> 最新每日更新版 `rooftop-official-strategy-skill-4-newest`（版本标识 `20261214_0300`）
+- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-4-original` -> 最新每日更新版 `rooftop-official-strategy-skill-4-newest`（版本标识 `20261220_0300`）
 - **更新模型与思考强度**: `quant-rule-compiler` · 思考强度 `xhigh (thinking=enabled)`
 - **回测执行说明**: 数据后端仅执行每日策略规则增量更新与归档；策略回测由客户端用户在客户端回测沙箱中自主执行。
-- **更新时间 (北京时间)**: `2026-12-14 03:00:18+08:00`
+- **更新时间 (北京时间)**: `2026-12-20 03:00:21+08:00`
 - **语料参考水位线**: 新增文档 `0` 篇（参考窗口 `6` 篇 + 已预提炼结构化方法 `12` 条）
 
 ### 5.1 最新投研语料增量规则

@@ -13,13 +13,13 @@
   "attempts": 1,
   "smoke_source": "sqlite:market_intelligence.db",
   "smoke_shape": [
-    120,
+    216,
     8
   ],
   "max_prefix_diff": 0.0,
   "custom_instruction": "",
-  "verified_at": "2026-12-13T19:00:18Z",
-  "total_duration_ms": 81.2,
+  "verified_at": "2026-12-19T19:00:21Z",
+  "total_duration_ms": 56.57,
   "invocation_trace": [
     {
       "step": 1,
@@ -31,7 +31,7 @@
       "step": 2,
       "stage": "domain_compiler_and_causal_gate",
       "detail": "领域规则编译 `generated_strategy.py` 并通过 AST 沙箱 + SQLite 冒烟 (sqlite:market_intelligence.db) + 因果前缀一致性核验 (diff=0.00e+00)",
-      "duration_ms": 81.11
+      "duration_ms": 56.54
     },
     {
       "step": 3,

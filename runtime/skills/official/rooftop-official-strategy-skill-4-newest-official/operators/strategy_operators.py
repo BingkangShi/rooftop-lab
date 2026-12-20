@@ -1,4 +1,4 @@
-"""Deterministic Strategy Operators for RoofTop官方投研 (official_macro) — Strictly Scale-Invariant & PIT."""
+"""Deterministic Strategy Operators for 官方投研团队 (official_macro) — Strictly Scale-Invariant & PIT."""
 
 def calc_us10y_three_factor_regime(nominal_10y: float, tips_10y: float, breakeven_10y: float) -> dict:
     implied_breakeven = round(nominal_10y - tips_10y, 4)
@@ -97,13 +97,13 @@ def generate_target_weights(
     vol_df: pd.DataFrame,
     params: dict,
 ) -> pd.DataFrame:
-    """策略范式4：宏观跨资产 · 反事实诱多陷阱削减 + 左尾压力体制主动避险资产轮动 (newest 敏捷演进参数, 严格因果 <= t)."""
+    """策略范式4：宏观跨资产 · 反事实诱多陷阱削减 + 左尾压力体制主动避险资产轮动 (original 稳健基线参数, 严格因果 <= t)."""
     if close_df.shape[1] == 0:
         return pd.DataFrame(0.0, index=close_df.index, columns=close_df.columns, dtype=float)
     eps = 1e-8
     p = params if isinstance(params, dict) else {}
-    max_gross = float(min(0.98, max(0.25, p.get("max_gross_exposure", 0.92))))
-    single_cap = float(min(0.42, max(0.15, p.get("single_sector_cap", 0.35))))
+    max_gross = float(min(0.98, max(0.25, p.get("max_gross_exposure", 0.89))))
+    single_cap = float(min(0.42, max(0.15, p.get("single_sector_cap", 0.33))))
     stop_loss_pct = float(min(0.25, max(0.03, p.get("stop_loss_pct", 0.075))))
 
     ret_1d = close_df.pct_change(1).fillna(0.0)
@@ -136,7 +136,7 @@ def generate_target_weights(
     )
 
     # 2) 平静/多头期稳健动量袖套
-    ret_m = close_df.pct_change(14).fillna(0.0)
+    ret_m = close_df.pct_change(20).fillna(0.0)
     calm_mom = ((ret_m / (rvol_30 + 0.004)).clip(lower=0.0) * (close_df >= 0.985 * ma_60).astype(float))
     calm_sleeve = (calm_mom ** 1.65) * trap_haircut * stop_gate
     calm_norm = calm_sleeve.div(calm_sleeve.sum(axis=1).replace(0.0, np.nan), axis=0).fillna(0.0)
@@ -154,8 +154,8 @@ def generate_target_weights(
     mkt_5d = mkt_1d.rolling(5, min_periods=2).sum().fillna(0.0)
     mkt_vf = mkt_1d.rolling(5, min_periods=2).std().fillna(0.01)
     mkt_vs = mkt_1d.rolling(30, min_periods=6).std().fillna(0.01)
-    tail_stress = ((mkt_5d < -0.017) | ((mkt_vf / (mkt_vs + eps)) > 1.23)).astype(float)
-    stress_weight = (0.18 + (0.82 - 0.18) * tail_stress).clip(0.15, 0.90)
+    tail_stress = ((mkt_5d < -0.022) | ((mkt_vf / (mkt_vs + eps)) > 1.30)).astype(float)
+    stress_weight = (0.18 + (0.74 - 0.18) * tail_stress).clip(0.15, 0.90)
 
     blended = calm_norm.mul(1.0 - stress_weight, axis=0) + haven_norm.mul(stress_weight, axis=0)
     target_gross = pd.Series(np.where(tail_stress > 0.5, 0.78 * max_gross, max_gross), index=close_df.index)

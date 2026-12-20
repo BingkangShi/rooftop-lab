@@ -1708,7 +1708,7 @@ function bindNavigation() {
     const psNav = $('#pluginSettingsNav');
     const psBackBtn = $('#psBackToExtensionBtn');
     if (psHeader) psHeader.hidden = !isPluginSettingsMode;
-    if (psBackBtn) psBackBtn.hidden = !isPluginSettingsMode || (bootedInPluginSettings && window.parent !== window);
+    if (psBackBtn) psBackBtn.hidden = !isPluginSettingsMode || window.parent !== window;
     if (isPluginSettingsMode && psNav) {
       const en = Boolean(window.RoofTopI18n?.isEn?.());
       psNav.innerHTML = PLUGIN_SETTINGS_TABS.map(([key, label, _title, labelEn]) => (

@@ -31,18 +31,21 @@
   const dialog = document.createElement('dialog');
   dialog.className = 'workspace-command-dialog';
   dialog.setAttribute('aria-labelledby', 'workspaceCommandTitle');
-  dialog.innerHTML = '<header class="workspace-command-head"><h2 id="workspaceCommandTitle">Find</h2><button type="button" aria-label="关闭 Find 搜索">×</button></header><input type="search" aria-label="Find 页面与功能" placeholder="Find：输入总览、因子&amp;策略市场、回测、事件预测、财经资料库、插件设置…" autocomplete="off"><div class="workspace-command-results"></div>';
+  dialog.innerHTML = '<header class="workspace-command-head"><h2 id="workspaceCommandTitle">快速查找</h2><button type="button" aria-label="关闭快速查找">×</button></header><input type="search" aria-label="快速查找页面与功能" placeholder="输入总览、因子&amp;策略市场、回测、事件预测、财经资料库、插件设置…" autocomplete="off"><div class="workspace-command-results"></div>';
   document.body.append(dialog);
+  const titleEl = dialog.querySelector('#workspaceCommandTitle');
   const input = dialog.querySelector('input');
   const results = dialog.querySelector('.workspace-command-results');
 
   function render() {
     results.replaceChildren();
+    const isEn = Boolean(window.RoofTopI18n?.isEn?.());
+    if (titleEl) titleEl.textContent = isEn ? 'Find' : '快速查找';
     const settingsActive = isSettingsMode();
     const list = settingsActive ? pluginSettingsDestinations : extensionDestinations;
     input.placeholder = settingsActive
-      ? 'Find：输入用户信息、会员管理、盯盘通知、研究池、持仓、Skills、外观…'
-      : 'Find：输入总览、因子&策略市场、回测、事件预测、财经资料库、插件设置…';
+      ? (isEn ? 'Find: User Info, Membership, Alerts, Research Pool, Portfolio, Skills, Appearance…' : '查找：输入用户信息、会员管理、盯盘通知、研究池、持仓、Skills、外观…')
+      : (isEn ? 'Find: Overview, Market, Backtest, Event Forecast, Finance Library, Plugin Settings…' : '查找：输入总览、因子&策略市场、回测、事件预测、财经资料库、插件设置…');
     const query = input.value.trim().toLocaleLowerCase();
     const trText = s => (typeof window.RoofTopI18n?.translateText === 'function' ? window.RoofTopI18n.translateText(s) : '');
     for (const [route, label, section] of list.filter(row => `${row.join(' ')} ${trText(row[1])} ${trText(row[2])}`.toLocaleLowerCase().includes(query))) {

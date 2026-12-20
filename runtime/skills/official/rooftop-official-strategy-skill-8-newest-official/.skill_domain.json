@@ -9,8 +9,8 @@
   "variant": "newest",
   "base_skill_name": "rooftop-official-strategy-skill-8-original",
   "base_strategy_id": "rooftop_official_strategy_skill_8_original",
-  "version_tag": "20261214_0300",
-  "date_key": "20261214",
+  "version_tag": "20261220_0300",
+  "date_key": "20261220",
   "is_daily_recommended": true,
   "title": "RoofTop官方推荐策略skill-8-newest",
   "description": "财报基本面 · 财务陷阱反事实拦截与红利防守风控：专门针对A股常见的“价值陷阱”设计：内置了“越跌市盈率反而越贵（利润暴跌）”、“把主业连续恶化当成淡季去抄底”、“下游高价囤货滞销”等典型错题库，100%提前避开问题股，并在市场过热时强制锁死高股息红利底仓。",
@@ -21,5 +21,5 @@
   "backtest_id": "rooftop_official_strategy_skill_8_newest",
   "backtest_label": "前往「策略回测」",
   "source_kind": "recommended_strategy_daily",
-  "pushed_at": "2026-12-13T20:20:44.690733+00:00"
+  "pushed_at": "2026-12-20T09:01:27.899856+00:00"
 }

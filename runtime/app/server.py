@@ -709,6 +709,21 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print("[%s] %s" % (self.log_date_time_string(), fmt % args))
 
+    def _send_cors_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        self.send_header(
+            "Access-Control-Allow-Headers",
+            "Content-Type, Authorization, X-Rooftop-Agent-App, X-Rooftop-Endpoint-Kind, Cache-Control",
+        )
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+
+    def do_OPTIONS(self):
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self._send_cors_headers()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _json(self, payload, status=HTTPStatus.OK, extra_headers=None):
         accept_enc = (self.headers.get("Accept-Encoding") or "").lower()
         wants_gzip = "gzip" in accept_enc
@@ -725,6 +740,7 @@ class Handler(BaseHTTPRequestHandler):
                 gz_body = _gzip.compress(raw_body, compresslevel=4)
         body = gz_body if gz_body is not None else raw_body
         self.send_response(status)
+        self._send_cors_headers()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         if gz_body is not None:
             self.send_header("Content-Encoding", "gzip")
@@ -757,6 +773,7 @@ class Handler(BaseHTTPRequestHandler):
         body = resolved.read_bytes()
         content_type = mimetypes.guess_type(str(resolved))[0] or "application/octet-stream"
         self.send_response(HTTPStatus.OK)
+        self._send_cors_headers()
         self.send_header("Content-Type", content_type + ("; charset=utf-8" if content_type.startswith("text/") else ""))
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
