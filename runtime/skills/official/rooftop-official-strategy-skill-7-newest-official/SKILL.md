@@ -2,13 +2,13 @@
 name: rooftop-official-strategy-skill-7-newest
 title: "RoofTop官方推荐策略skill-7-newest"
 base_skill_name: "rooftop-official-strategy-skill-7-original"
-version_tag: "20261220_0300"
+version_tag: "20261214_0300"
 description: Multimodal triple-aligned strategy compilation (Visual Cues + Logical Triggers + 量化算子 Python Operators) orchestrated via 分层能力树 recursive capability tree (Financial Statement Forensics, Forward PE Implied Years, Retail Crowding (L1-L5) & Dividend-Tech Barbell).
-version: "2.3.0-20261220_0300"
+version: "2.3.0-20261214_0300"
 architecture: "财报基本面 · 分层财报排雷树与确定性规则执行"
 pit_cutoff: "2026-09-15"
 compiled_units_count: 6
-updated_at: "2026-12-20 03:00:18+08:00"
+updated_at: "2026-12-14 03:00:20+08:00"
 reasoning_effort: "xhigh"
 thinking_mode: "enabled"
 backtest_policy: "client_side_only"
@@ -142,15 +142,15 @@ def calc_cyclical_and_bank_valuation_gate(forward_pe: float, stock_vs_gold_sprea
   - **Consolidated Rule**: When index price falls but constituent earnings revisions cause weighted PE to rise above its 25x business-model ceiling while retail ETF shares hit all-time highs, block contrarian bottom-fishing.
   - **Pruned Misconception**: Pruned price-only drawdown buying on platform indices without checking denominator EPS erosion.
 
-## 5. 每日最新投研规则增量快照 (`20261220_0300` · 截止 `2026-12-20`)
+## 5. 每日最新投研规则增量快照 (`20261214_0300` · 截止 `2026-12-14`)
 
 - **投研更新引擎**: `RoofTop官方投研更新引擎`（财报基本面 · 分层财报排雷树与确定性规则执行）
 - **策略研发团队**: `RoofTop官方投研`
-- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-7-original` -> 最新每日更新版 `rooftop-official-strategy-skill-7-newest`（版本标识 `20261220_0300`）
+- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-7-original` -> 最新每日更新版 `rooftop-official-strategy-skill-7-newest`（版本标识 `20261214_0300`）
 - **更新模型与思考强度**: `quant-rule-compiler` · 思考强度 `xhigh (thinking=enabled)`
 - **回测执行说明**: 数据后端仅执行每日策略规则增量更新与归档；策略回测由客户端用户在客户端回测沙箱中自主执行。
-- **更新时间 (北京时间)**: `2026-12-20 03:00:18+08:00`
-- **语料参考水位线**: 新增文档 `3` 篇（参考窗口 `3` 篇 + 已预提炼结构化方法 `6` 条）
+- **更新时间 (北京时间)**: `2026-12-14 03:00:20+08:00`
+- **语料参考水位线**: 新增文档 `1` 篇（参考窗口 `1` 篇 + 已预提炼结构化方法 `6` 条）
 
 ### 5.1 最新投研语料增量规则
 - **[2026-10-13] ETF放量对账与真国家队三判据（已核验结构化方法）**: 执行步骤：先按“不看阳线看资金”判断：ETF托底资金与主力回补至少来一个，两个都不来则V是画的。 -> 拉平8月中旬以来10只宽基ETF日成交序列，统计30天内显著放量事件并逐次对账后续指数表现。 -> 用今日成交÷近15个交易日日均成交计算放量倍数，并与10/9对比。 -> 用真国家队三指纹复核：公告/官方表态、单日净流入量级与单只ETF放量倍数及四只沪深300是否同步、次日是否多数明确反弹且出手在趋势末端。；失效边界：作者称ETF成交放量≠净申购，份额变动T+1披露，相关判断待明晚数据验证修正；升级为反转还要明天对账。。
@@ -158,6 +158,4 @@ def calc_cyclical_and_bank_valuation_gate(forward_pe: float, stock_vs_gold_sprea
 - **[2026-10-13] 韭菜指数L1-L5情绪采样（已核验结构化方法）**: 执行步骤：从股吧/东财评论/微博公开讨论按板块采样，每板块≥15条。 -> 将发言分为L1小白/韭菜、L2入门、L3经验、L4进阶、L5专业。 -> 计算L1+L2占比作为韭菜浓度。 -> 计算相对热度=板块讨论热度÷全市场平均（1.0x=平均线）。；失效边界：作者称该指标为收盘后快照、非精确统计，每板块≥15条样本。。
 - **[2026-10-13] 征集情绪用于量化分析回测（已核验结构化方法）**: 执行步骤：向投资科技的水友询问当前情绪 -> 请他们说出对后面行情的心里话 -> 将收集到的情绪和观点用于量化分析回测；失效边界：未说明。
 - **[2026-10-13] 越涨越卖并休息（已核验结构化方法）**: 执行步骤：在持仓上涨过程中逐步卖出 -> 卖出后休息或停止操作；失效边界：未说明。
-- **[2026-12-18] 12.18国家队的筹码搜集接近尾声。（最新投研语料增量规则）**: 之前的策略是：买大盘/创业板/科创50去稳指数 最近十多个交易日的策略，更多转向“补全最后一块拼图”，更多在中证1000/2000下文章；不能把话说的太满，容易被回旋镖，但是小盘股一般是干嘛的，大家应该都明白
-- **[2026-12-18] 创科100/深沪500的大幅低估已修复（最新投研语料增量规则）**: 但也并未到常规合理区间，之前低估可以1.5~2x定投，现阶段依旧1x定投是最好的；说这个风险有点大，不过我也是希望帮助到更多的人，定投就好了，加油陌生人
-- **[2026-12-18] 12.17国家队+59亿持仓继续创新高（最新投研语料增量规则）**: 确实有点猛了，今天上午看了下，缩量好严重但指数也没怎么跌，现在控盘这么厉害的吗；美股大涨，我们还绿了哈哈，真是无奈
+- **[2026-12-13] A股国家队筹码跟踪：12月13日（最新投研语料增量规则）**: 队长持仓报告（以下算法有统计口径上的不同，但大差不差）： 创业板越跌越买，浮亏10.8% 大概170亿 沪深300越跌越买，浮亏2% 大概77亿 科创50越跌越买，浮亏2.8% 大概50亿 不同算法下，全市场国家队浮亏大概300~500亿，最大亏损来自创业板，也就是说，你现在买创业板是直接抄底国家队

@@ -263,7 +263,7 @@ html[data-theme="dark"] .design-workspace #chatView #sendChatButton:hover:not(:d
 .workspace-command-head h2 {margin:0;font-size:18px}
 .workspace-command-head button {border:0;background:transparent;color:inherit;font-size:20px;padding:3px 8px}
 .workspace-command-dialog input {display:block;width:calc(100% - 40px);margin:18px 20px;padding:12px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-ground);color:inherit}
-.workspace-command-results {padding:0 10px 12px;max-height:45vh;overflow:auto}
+.workspace-command-results {padding:0 10px 12px;max-height:min(58vh,520px);overflow:auto}
 .workspace-command-results button {display:flex;justify-content:space-between;align-items:center;gap:15px;width:100%;padding:12px 14px;border:0;background:transparent;color:inherit;text-align:left;border-radius:5px}
 .workspace-command-results button span {white-space:nowrap;flex-shrink:0}
 .workspace-command-results button:hover,.workspace-command-results button:focus {background:var(--ui-soft)}

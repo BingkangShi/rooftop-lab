@@ -531,7 +531,15 @@
       card.classList.remove('is-section-focused');
       void card.offsetWidth;
       card.classList.add('is-section-focused');
-      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (clean === 'profile') {
+        try {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        } catch {
+          window.scrollTo(0, 0);
+        }
+      } else {
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     });
   }
 

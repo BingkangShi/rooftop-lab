@@ -1,4 +1,4 @@
-"""Deterministic Strategy Operators for 官方投研团队 (official_macro) — Strictly Scale-Invariant & PIT."""
+"""Deterministic Strategy Operators for RoofTop官方投研 (official_macro) — Strictly Scale-Invariant & PIT."""
 
 def calc_us10y_three_factor_regime(nominal_10y: float, tips_10y: float, breakeven_10y: float) -> dict:
     implied_breakeven = round(nominal_10y - tips_10y, 4)
@@ -97,19 +97,19 @@ def generate_target_weights(
     vol_df: pd.DataFrame,
     params: dict,
 ) -> pd.DataFrame:
-    """策略范式3：宏观跨资产 · 确定性三级分层决策树 (L1广度闸门 -> L2突破过滤 -> L3凸性龙头集中与硬止损, original 稳健基线参数, 严格因果 <= t)."""
+    """策略范式3：宏观跨资产 · 确定性三级分层决策树 (L1广度闸门 -> L2突破过滤 -> L3凸性龙头集中与硬止损, newest 敏捷演进参数, 严格因果 <= t)."""
     if close_df.shape[1] == 0:
         return pd.DataFrame(0.0, index=close_df.index, columns=close_df.columns, dtype=float)
     eps = 1e-8
     p = params if isinstance(params, dict) else {}
-    max_gross = float(min(0.98, max(0.25, p.get("max_gross_exposure", 0.94))))
-    single_cap = float(min(0.45, max(0.15, p.get("single_sector_cap", 0.35))))
+    max_gross = float(min(0.98, max(0.25, p.get("max_gross_exposure", 0.97))))
+    single_cap = float(min(0.45, max(0.15, p.get("single_sector_cap", 0.38))))
     stop_loss_pct = float(min(0.25, max(0.03, p.get("stop_loss_pct", 0.075))))
 
     ret_1d = close_df.pct_change(1).fillna(0.0)
-    ma_mid = close_df.rolling(20, min_periods=4).mean()
+    ma_mid = close_df.rolling(14, min_periods=4).mean()
     ma_60 = close_df.rolling(60, min_periods=10).mean()
-    high_ref = high_df.rolling(45, min_periods=6).max()
+    high_ref = high_df.rolling(32, min_periods=6).max()
 
     # Layer 1: 宏观市场广度体制闸门 -> 决定目标总敞口档位 (0.40 / 0.72 / 0.98)
     breadth = (ma_mid >= ma_60).mean(axis=1).fillna(0.5)
@@ -125,7 +125,7 @@ def generate_target_weights(
     l2_pass = (
         (close_df >= ma_mid)
         & (ma_mid >= 0.995 * ma_60)
-        & (close_df >= 0.925 * high_ref)
+        & (close_df >= 0.942 * high_ref)
     ).astype(float)
 
     # 极端熊市兜底：若当日无标的满足硬突破，仅保留相对60日均线最强且未破位的防御种子
@@ -134,25 +134,25 @@ def generate_target_weights(
     no_pass = (l2_pass.sum(axis=1) < 0.5).astype(float)
     effective_gate = l2_pass + fallback_seed.mul(no_pass, axis=0)
 
-    # Layer 3: 凸性龙头幂次集中 (score^2.25) + 15日峰值回撤硬剪枝
-    ret_mid = close_df.pct_change(20).fillna(0.0)
+    # Layer 3: 凸性龙头幂次集中 (score^2.60) + 15日峰值回撤硬剪枝
+    ret_mid = close_df.pct_change(14).fillna(0.0)
     ret_fast = close_df.pct_change(5).fillna(0.0)
-    rvol = ret_1d.rolling(20, min_periods=4).std().clip(lower=0.004).fillna(0.015)
+    rvol = ret_1d.rolling(14, min_periods=4).std().clip(lower=0.004).fillna(0.015)
     breakout_strength = (
         (ret_mid / (rvol + 0.003)).clip(lower=0.0)
-        + 0.00 * (ret_fast / (rvol + 0.003)).clip(lower=0.0)
+        + 0.35 * (ret_fast / (rvol + 0.003)).clip(lower=0.0)
         + 0.35 * (close_df / (high_ref + eps)).clip(0.0, 1.05)
     ).clip(lower=0.0)
 
     roll_pk_15 = close_df.rolling(15, min_periods=2).max()
     dd_15 = (roll_pk_15 - close_df) / (roll_pk_15 + eps)
     hard_prune = pd.DataFrame(
-        np.where((close_df < 0.956 * roll_pk_15) | (dd_15 >= stop_loss_pct), 0.0, 1.0),
+        np.where((close_df < 0.963 * roll_pk_15) | (dd_15 >= stop_loss_pct), 0.0, 1.0),
         index=close_df.index,
         columns=close_df.columns,
     )
 
-    raw_w = ((breakout_strength ** 2.25) * effective_gate * atr_expand * hard_prune).clip(lower=0.0).fillna(0.0)
+    raw_w = ((breakout_strength ** 2.60) * effective_gate * atr_expand * hard_prune).clip(lower=0.0).fillna(0.0)
 
     row_sum = raw_w.sum(axis=1)
     norm_w = raw_w.div(row_sum.replace(0.0, np.nan), axis=0).fillna(0.0)

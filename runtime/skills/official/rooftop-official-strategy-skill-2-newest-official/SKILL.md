@@ -2,14 +2,14 @@
 name: rooftop-official-strategy-skill-2-newest
 title: "RoofTop官方推荐策略skill-2-newest"
 base_skill_name: "rooftop-official-strategy-skill-2-original"
-version_tag: "20261220_0300"
+version_tag: "20261214_0300"
 description: Atomic dependency-ordered sub-skill routing and pre-delivery verification system (Macro-Geopolitics, US Treasury Liquidity, Precious Metals, Energy & Cross-Market Strategy).
-version: "2.3.0-20261220_0300"
+version: "2.3.0-20261214_0300"
 architecture: "宏观跨资产 · 多角色协同分析与多空辩论风控"
 pit_cutoff: "2026-09-15"
 selected_subskills: 6
 token_reduction_pct: 56.76
-updated_at: "2026-12-20 03:00:20+08:00"
+updated_at: "2026-12-14 03:00:24+08:00"
 reasoning_effort: "xhigh"
 thinking_mode: "enabled"
 backtest_policy: "client_side_only"
@@ -128,14 +128,14 @@ backtest_policy: "client_side_only"
   - [x] [M_R03_GOLD_CB_FLOOR_AND_2Y_PIVOT] 确认贵金属价格输入已按60日均线归一化（消除绝对价格水平锚定偏差）
   - [x] [M_R03_GOLD_CB_FLOOR_AND_2Y_PIVOT] 区分单针探底插针与反抽不过的有效跌破
 
-## 5. 每日最新投研规则增量快照 (`20261220_0300` · 截止 `2026-12-20`)
+## 5. 每日最新投研规则增量快照 (`20261214_0300` · 截止 `2026-12-14`)
 
 - **投研更新引擎**: `RoofTop官方投研更新引擎`（宏观跨资产 · 多角色协同分析与多空辩论风控）
 - **策略研发团队**: `RoofTop官方投研`
-- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-2-original` -> 最新每日更新版 `rooftop-official-strategy-skill-2-newest`（版本标识 `20261220_0300`）
+- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-2-original` -> 最新每日更新版 `rooftop-official-strategy-skill-2-newest`（版本标识 `20261214_0300`）
 - **更新模型与思考强度**: `quant-rule-compiler` · 思考强度 `xhigh (thinking=enabled)`
 - **回测执行说明**: 数据后端仅执行每日策略规则增量更新与归档；策略回测由客户端用户在客户端回测沙箱中自主执行。
-- **更新时间 (北京时间)**: `2026-12-20 03:00:20+08:00`
+- **更新时间 (北京时间)**: `2026-12-14 03:00:24+08:00`
 - **语料参考水位线**: 新增文档 `0` 篇（参考窗口 `6` 篇 + 已预提炼结构化方法 `12` 条）
 
 ### 5.1 最新投研语料增量规则

@@ -1,4 +1,4 @@
-"""Deterministic Strategy Operators for 官方投研团队 (official_macro) — Strictly Scale-Invariant & PIT."""
+"""Deterministic Strategy Operators for RoofTop官方投研 (official_macro) — Strictly Scale-Invariant & PIT."""
 
 def calc_us10y_three_factor_regime(nominal_10y: float, tips_10y: float, breakeven_10y: float) -> dict:
     implied_breakeven = round(nominal_10y - tips_10y, 4)
@@ -97,20 +97,20 @@ def generate_target_weights(
     vol_df: pd.DataFrame,
     params: dict,
 ) -> pd.DataFrame:
-    """策略范式2：宏观跨资产 · 看多/看空多角色辩论共识 + 全天候下行半波动风险平价配权 (original 稳健基线参数, 严格因果 <= t)."""
+    """策略范式2：宏观跨资产 · 看多/看空多角色辩论共识 + 全天候下行半波动风险平价配权 (newest 敏捷演进参数, 严格因果 <= t)."""
     if close_df.shape[1] == 0:
         return pd.DataFrame(0.0, index=close_df.index, columns=close_df.columns, dtype=float)
     eps = 1e-8
     p = params if isinstance(params, dict) else {}
-    max_gross = float(min(0.98, max(0.25, p.get("max_gross_exposure", 0.90))))
-    single_cap = float(min(0.42, max(0.15, p.get("single_sector_cap", 0.32))))
+    max_gross = float(min(0.98, max(0.25, p.get("max_gross_exposure", 0.93))))
+    single_cap = float(min(0.42, max(0.15, p.get("single_sector_cap", 0.35))))
     stop_loss_pct = float(min(0.25, max(0.03, p.get("stop_loss_pct", 0.08))))
 
     ret_1d = close_df.pct_change(1).fillna(0.0)
-    ma_mid = close_df.rolling(20, min_periods=4).mean()
-    ma_slow = close_df.rolling(60, min_periods=8).mean()
-    ret_mid = close_df.pct_change(20).fillna(0.0)
-    ret_slow = close_df.pct_change(60).fillna(ret_mid)
+    ma_mid = close_df.rolling(14, min_periods=4).mean()
+    ma_slow = close_df.rolling(43, min_periods=8).mean()
+    ret_mid = close_df.pct_change(14).fillna(0.0)
+    ret_slow = close_df.pct_change(43).fillna(ret_mid)
 
     # 1) Bull Agent: 中期均线多头排列 + 趋势动量确认 + OBV能量潮资金净流入斜率
     ma_align = (
@@ -120,16 +120,16 @@ def generate_target_weights(
     )
     signed_vol = np.sign(ret_1d) * vol_df
     obv_slope = (
-        signed_vol.rolling(20, min_periods=4).sum()
-        / (vol_df.rolling(20, min_periods=4).sum() + eps)
+        signed_vol.rolling(14, min_periods=4).sum()
+        / (vol_df.rolling(14, min_periods=4).sum() + eps)
     ).clip(lower=-0.5, upper=0.8)
     bull_score = ((ma_align + 0.42 * obv_slope) * (ret_slow > -0.01).astype(float)).clip(lower=0.0, upper=2.2)
 
-    # 2) Bear Agent Veto: 14日RSI过热 + 40日前高长上影受阻 + 连续放量下跌一票否决
-    gain = ret_1d.clip(lower=0.0).rolling(14, min_periods=3).mean()
-    loss = (-ret_1d.clip(upper=0.0)).rolling(14, min_periods=3).mean()
+    # 2) Bear Agent Veto: 10日RSI过热 + 40日前高长上影受阻 + 连续放量下跌一票否决
+    gain = ret_1d.clip(lower=0.0).rolling(10, min_periods=3).mean()
+    loss = (-ret_1d.clip(upper=0.0)).rolling(10, min_periods=3).mean()
     rsi = 100.0 - (100.0 / (1.0 + gain / (loss + eps)))
-    rsi_overheat = ((rsi - 75.5) / 18.0).clip(lower=0.0, upper=1.2)
+    rsi_overheat = ((rsi - 73.0) / 18.0).clip(lower=0.0, upper=1.2)
 
     prev_c = close_df.shift(1).fillna(close_df)
     bar_rng = (high_df - low_df).clip(lower=close_df * 1e-4 + eps)
@@ -144,7 +144,7 @@ def generate_target_weights(
     bear_veto = rsi_overheat + pd.DataFrame(wick_reject + drop_veto, index=close_df.index, columns=close_df.columns)
 
     # 3) 多空辩论净确信度 + 全天候30日下行半波动率风险平价 (1 / DownsideVol_30^1.25)
-    net_debate = (bull_score - 1.10 * bear_veto).clip(lower=0.0)
+    net_debate = (bull_score - 1.18 * bear_veto).clip(lower=0.0)
     cs_q60 = net_debate.quantile(0.55, axis=1)
     consensus = pd.DataFrame(
         np.where((net_debate >= 0.22) & net_debate.ge(cs_q60, axis=0), net_debate, 0.0),
@@ -164,7 +164,7 @@ def generate_target_weights(
         columns=close_df.columns,
     )
 
-    raw_w = (inv_down_parity * (consensus ** 1.45) * stop_gate).clip(lower=0.0).fillna(0.0)
+    raw_w = (inv_down_parity * (consensus ** 1.75) * stop_gate).clip(lower=0.0).fillna(0.0)
     pass_ratio = (consensus > 0.0).mean(axis=1).fillna(0.3)
     target_gross = (0.58 + 0.42 * (pass_ratio * 1.8).clip(0.0, 1.0)) * max_gross
 

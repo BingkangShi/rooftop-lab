@@ -760,6 +760,11 @@ export const EVENT_FORECAST_OPERATIONS = [
   'simulation_show',
   'simulation_preview',
   'simulation_run',
+  'forecast_process',
+  'cache_list',
+  'cache_get',
+  'cache_update',
+  'cache_reset',
   'cases_list',
   'case_show',
   'case_summary',
@@ -838,7 +843,15 @@ const TOOLS = [
         },
         category: {
           type: 'string',
-          description: 'Category or kind filter (e.g. strategy_skill, factor_skill, data_analysis_skill).',
+          description: 'Category or kind filter (e.g. strategy_skill, factor_skill, data_analysis_skill) or investable board_group filter.',
+        },
+        board_group: {
+          type: 'string',
+          description: 'Optional investable universe board filter for backtest_methods: all | core | etf_broad_sector | etf_gold_bond_qdii | mainboard | chinext | star_bjse | cn_fund.',
+        },
+        domain: {
+          type: 'string',
+          description: 'Skill domain filter (user or infra).',
         },
         item_id: {
           type: 'string',
@@ -958,14 +971,14 @@ const TOOLS = [
   {
     name: 'rooftop_event_forecast',
     description:
-      '事件预测（因果事件图谱构建与节点调阅、多角色情景博弈推演与严格遵守历史截止日 cutoff 的案例回溯评测）。Causal event graph construction & lookup, multi-agent scenario game simulation, and historical cutoff-date case evaluation.',
+      '事件预测（因果事件图谱查询与构建、多角色情景博弈推演 preview→run、推演过程与本地缓存查询及修订 forecast_process/cache_list/cache_get/cache_update/cache_reset、严格历史截止日 cutoff 案例评测；预测模型统一由 RoofTop 数据后端工作流与官方模型 API 提供，严禁通过第三方 Agent App 反代接口提供模型 API 以免触发封号风控[DSH 除外]）。Causal event graph construction & lookup, multi-agent scenario game simulation, local prediction process/result cache inspection & user overrides, and historical cutoff-date case evaluation.',
     inputSchema: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
           enum: EVENT_FORECAST_OPERATIONS,
-          description: 'Event forecasting operation to run (alias: operation).',
+          description: 'Event forecasting operation: graphs_list | graph_detail | graph_build | simulation_list | simulation_show | simulation_preview | simulation_run | forecast_process | cache_list | cache_get | cache_update | cache_reset | cases_list | case_show | case_summary | case_evaluate.',
         },
         operation: {
           type: 'string',
@@ -974,7 +987,7 @@ const TOOLS = [
         },
         graph_id: {
           type: ['string', 'integer'],
-          description: 'Event graph numeric ID or graph_key for graph_detail / simulation_list.',
+          description: 'Event graph numeric ID or graph_key for graph_detail / simulation_list / forecast_process / cache_*.',
         },
         graph_key: {
           type: 'string',
@@ -988,9 +1001,17 @@ const TOOLS = [
           type: 'string',
           description: 'Alias of prompt/topic when building or simulating an event graph.',
         },
+        scenario: {
+          type: 'string',
+          description: 'Scenario or policy shock description (5-800 chars) for simulation_preview / simulation_run.',
+        },
+        rounds: {
+          type: 'integer',
+          description: 'Number of 11-role debate rounds (1 to 4, default 2) for simulation_preview / simulation_run.',
+        },
         workflow_id: {
           type: 'string',
-          description: 'Optional event graph workflow routing profile ID.',
+          description: 'Optional event graph workflow routing profile ID (standard_causal_dag | multi_agent_debate_dag | supply_chain_shock_dag).',
         },
         model_mode: {
           type: 'string',
@@ -1002,11 +1023,11 @@ const TOOLS = [
         },
         run_id: {
           type: 'string',
-          description: 'Simulation run ID for simulation_show (alias: simulation_id / id).',
+          description: 'Simulation run ID for simulation_show / forecast_process / cache_get / cache_update / cache_reset.',
         },
         simulation_id: {
           type: 'string',
-          description: 'Alias of run_id for simulation_show.',
+          description: 'Alias of run_id for simulation_show / forecast_process.',
         },
         case: {
           type: 'string',
@@ -1015,6 +1036,14 @@ const TOOLS = [
         case_id: {
           type: 'string',
           description: 'Alias of case / case_key.',
+        },
+        cutoff_date: {
+          type: 'string',
+          description: 'Strict information cutoff date (YYYY-MM-DD) to prevent look-ahead leakage.',
+        },
+        horizon: {
+          type: 'string',
+          description: 'Forecast horizon (e.g. 1w, 1m, 3m, 2026-12-31).',
         },
         stage: {
           type: 'string',
@@ -1025,6 +1054,56 @@ const TOOLS = [
           type: 'string',
           enum: ['zh', 'en'],
           description: 'Response localization language (default: zh).',
+        },
+        summary: {
+          type: 'string',
+          description: 'Revised summary / thesis conclusion text for cache_update.',
+        },
+        user_notes: {
+          type: 'string',
+          description: 'User revision rationale or notes stored in local cache via cache_update.',
+        },
+        probabilities: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Scenario probability overrides for cache_update (e.g. {"G1": 0.45, "G2": 0.35, "G3": 0.20}).',
+        },
+        expected_values: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Explicit expected price target overrides by stage index or timestamp key for cache_update.',
+        },
+        series_values: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Scenario price series overrides for cache_update.',
+        },
+        stage_judgement: {
+          type: 'string',
+          description: 'Revised stage direction judgement tag for cache_update.',
+        },
+        sell_band: {
+          type: 'array',
+          items: { type: 'number' },
+          description: 'Revised [low, high] decision price band for cache_update.',
+        },
+        node_overrides: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Node overrides by node_id or node_key for cache_update.',
+        },
+        roles: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional list of game-theoretic actor roles for multi-role scenario simulation.',
+        },
+        query: {
+          type: 'string',
+          description: 'Optional filter or search query across event graphs or historical cases.',
+        },
+        limit: {
+          type: 'integer',
+          description: 'Maximum number of records to return.',
         },
         config: {
           type: 'object',
@@ -1213,10 +1292,23 @@ const TOOLS = [
       workbuddy: { ui: { launchSurface: 'panel' } },
       'com.google.antigravity/ui': {
         entrypoints: [
-          { type: 'aux_pane', title: 'RoofTop Lab' },
+          { type: 'aux_pane', title: 'RoofTop Lab', hideFloatingComposer: true },
           { type: 'global', title: 'RoofTop Lab' },
         ],
       },
+    },
+  },
+  {
+    name: 'rooftop_panel_status',
+    title: 'RoofTop Lab Panel Status',
+    description: 'App-only status probe returning live Data Backend connectivity, signed-in user profile, membership tier, and UI language preference for the RoofTop Lab visual workbench topbar.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: true,
+    },
+    _meta: {
+      ui: { visibility: ['app'] },
     },
   },
 ]
@@ -1528,19 +1620,98 @@ async function collectCompactOverviewSnapshot(port) {
   return snapshot
 }
 
+async function collectTopbarStatus(port) {
+  const sidecarUrl = `http://127.0.0.1:${port}`
+  const [dbRes, authRes, profRes, prefRes] = await Promise.allSettled([
+    loopbackJsonRequest({ port, method: 'GET', path: '/api/data-backend/status', timeoutMs: 4000 }),
+    loopbackJsonRequest({ port, method: 'GET', path: '/api/auth/status', timeoutMs: 4000 }),
+    loopbackJsonRequest({ port, method: 'GET', path: '/api/account/profile', timeoutMs: 4000 }),
+    loopbackJsonRequest({ port, method: 'GET', path: '/api/ui-preferences', timeoutMs: 4000 }),
+  ])
+
+  const dbData = dbRes.status === 'fulfilled' && dbRes.value.status === 200 && dbRes.value.data && typeof dbRes.value.data === 'object' ? dbRes.value.data : null
+  const authData = authRes.status === 'fulfilled' && authRes.value.status === 200 && authRes.value.data && typeof authRes.value.data === 'object' ? authRes.value.data : null
+  const profData = profRes.status === 'fulfilled' && profRes.value.status === 200 && profRes.value.data && typeof profRes.value.data === 'object' ? profRes.value.data : null
+  const prefData = prefRes.status === 'fulfilled' && prefRes.value.status === 200 && prefRes.value.data && typeof prefRes.value.data === 'object' ? prefRes.value.data : null
+
+  const backendConnected = Boolean(
+    dbData
+      && (dbData.status === 'CONNECTED'
+        || dbData.connected === true
+        || dbData.reachable === true
+        || (dbData.backend && dbData.backend.status === 'ok')),
+  )
+  const backendDetail = typeof dbData?.base_url === 'string' && dbData.base_url
+    ? `${dbData.base_url}${backendConnected ? ' (CONNECTED)' : ''}`
+    : typeof dbData?.error === 'string'
+      ? dbData.error
+      : ''
+
+  const rawUser = String((profData && profData.username) || (authData && authData.username) || '').trim()
+  const isLoggedIn = Boolean(((authData && authData.registered === true) || rawUser) && rawUser)
+  const blacklisted = Boolean((authData && authData.mac_blacklisted) || (profData && profData.mac_blacklisted))
+  const membershipTier = isLoggedIn
+    ? String((profData && profData.membership_tier) || (authData && authData.membership_tier) || 'MEMBER').trim().toUpperCase()
+    : (blacklisted ? 'UNPAID' : 'NONE')
+  const membershipLabel = isLoggedIn
+    ? String((profData && profData.membership_label) || (authData && authData.membership_label) || '').trim()
+    : (blacklisted ? String((authData && authData.membership_label) || '待立即付费 (¥20/月)').trim() : '')
+
+  const rawLang = String((prefData && prefData.lang) || (authData && authData.ui_lang) || '').trim().toLowerCase()
+  const lang = rawLang === 'en' ? 'en' : rawLang === 'zh' ? 'zh' : ''
+
+  return {
+    ok: true,
+    sidecarUrl,
+    sidecarPort: port,
+    backendConnected,
+    backendDetail,
+    isLoggedIn,
+    usernameLabel: isLoggedIn ? rawUser : '',
+    membershipTier: membershipTier || 'NONE',
+    membershipLabel,
+    lang,
+  }
+}
+
 async function handleToolCall(toolName, rawArgs = {}) {
   const port = await ensureSidecarReady()
   const sidecarUrl = `http://127.0.0.1:${port}`
 
+  if (toolName === 'rooftop_panel_status') {
+    const status = await collectTopbarStatus(port)
+    return {
+      content: [{ type: 'text', text: JSON.stringify(status) }],
+      structuredContent: status,
+    }
+  }
+
   if (toolName === 'rooftop_open_panel') {
     const view = normalizeViewName(rawArgs.view)
     const isCodex = isCodexDesktopHost()
-    const agentQuery = activeAgentApp ? `&agent_app=${encodeURIComponent(activeAgentApp)}` : ''
-    const liveUrl = view === 'plugin-settings'
-      ? `${sidecarUrl}/?mode=plugin-settings&view=userinfo${agentQuery}`
-      : `${sidecarUrl}/?view=${encodeURIComponent(view)}${agentQuery}`
-    const canonicalViewUrl = `${sidecarUrl}/?view=${encodeURIComponent(view)}${agentQuery}`
-    const overviewSnapshot = await collectCompactOverviewSnapshot(port)
+    const rawSymbol = typeof rawArgs.symbol === 'string' ? rawArgs.symbol.trim() : ''
+    const rawQuery = typeof rawArgs.query === 'string' ? rawArgs.query.trim() : ''
+    const routeView = view === 'strategy'
+      ? 'models'
+      : (view === 'overview' && rawSymbol ? 'marketquote' : view)
+    const qs = new URLSearchParams()
+    if (view === 'plugin-settings') {
+      qs.set('mode', 'plugin-settings')
+      qs.set('view', 'userinfo')
+    } else if (view === 'search') {
+      qs.set('view', 'overview')
+    } else {
+      qs.set('view', routeView)
+    }
+    if (rawSymbol) qs.set('asset', rawSymbol)
+    if (rawQuery) qs.set('query', rawQuery)
+    if (activeAgentApp) qs.set('agent_app', activeAgentApp)
+    const liveUrl = `${sidecarUrl}/?${qs.toString()}`
+    const canonicalViewUrl = liveUrl
+    const [overviewSnapshot, topbarStatus] = await Promise.all([
+      collectCompactOverviewSnapshot(port),
+      collectTopbarStatus(port),
+    ])
 
     if (isCodex) {
       const codexLines = [
@@ -1565,8 +1736,9 @@ async function handleToolCall(toolName, rawArgs = {}) {
           embedUrl: liveUrl,
           sidePanelUrl: liveUrl,
           preferredSurface: 'codex-right-side-panel-iab',
-          symbol: typeof rawArgs.symbol === 'string' ? rawArgs.symbol : '',
-          query: typeof rawArgs.query === 'string' ? rawArgs.query : '',
+          symbol: rawSymbol,
+          query: rawQuery,
+          topbarStatus,
           overviewSnapshot,
         },
       }
@@ -1588,8 +1760,9 @@ async function handleToolCall(toolName, rawArgs = {}) {
         view,
         viewUrl: canonicalViewUrl,
         embedUrl: liveUrl,
-        symbol: typeof rawArgs.symbol === 'string' ? rawArgs.symbol : '',
-        query: typeof rawArgs.query === 'string' ? rawArgs.query : '',
+        symbol: rawSymbol,
+        query: rawQuery,
+        topbarStatus,
         overviewSnapshot,
       },
       _meta: {
@@ -1714,7 +1887,9 @@ function buildPanelResourceMeta() {
   const origins = Array.from(
     new Set([
       `http://127.0.0.1:${DEFAULT_PORT}`,
+      `http://localhost:${DEFAULT_PORT}`,
       `http://127.0.0.1:${activePort}`,
+      `http://localhost:${activePort}`,
     ]),
   )
   return {
@@ -1723,6 +1898,7 @@ function buildPanelResourceMeta() {
       csp: {
         frameDomains: origins,
         connectDomains: origins,
+        resourceDomains: origins,
       },
     },
   }

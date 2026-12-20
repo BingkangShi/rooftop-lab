@@ -387,7 +387,7 @@
       display: none !important;
     }
 
-    @container (max-width: 1180px) {
+    @container (max-width: 1320px) {
       .rt-strip {
         flex-wrap: wrap;
         min-height: auto;
@@ -439,7 +439,7 @@
       }
     }
 
-    @media (max-width: 1180px) {
+    @media (max-width: 1320px) {
       .rt-strip {
         flex-wrap: wrap;
         min-height: auto;
@@ -1192,7 +1192,12 @@
         return;
       }
       if (msg.type === "rooftop-lab:close-settings" || msg.type === "rooftop-lab:open-extension") {
-        if (msg.view) state.activeView = normalizeQuickView(msg.view);
+        if (msg.view) {
+          const nextView = normalizeQuickView(msg.view);
+          if (!(state.lastManualNavAt && (Date.now() - state.lastManualNavAt) < 1200 && nextView !== state.lastManualNavView)) {
+            state.activeView = nextView;
+          }
+        }
         state.settingsSubView = "";
         state.settingsSection = "";
         state.settingsMode = false;
@@ -1201,7 +1206,7 @@
       }
       if (msg.type === "rooftop-lab:view-changed") {
         const nextView = normalizeQuickView(msg.view ?? msg.route);
-        if (state.lastManualNavAt && (Date.now() - state.lastManualNavAt) < 500 && nextView !== state.lastManualNavView) {
+        if (state.lastManualNavAt && (Date.now() - state.lastManualNavAt) < 1200 && nextView !== state.lastManualNavView) {
           return;
         }
         state.activeView = nextView;
