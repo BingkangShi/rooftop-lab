@@ -85,5 +85,29 @@
       "file": "subskills/L2_F_R06_CYCLICAL_BANK_GATE.md"
     }
   ],
-  "operators_file": "operators/strategy_operators.py"
+  "operators_file": "operators/strategy_operators.py",
+  "execution_policy": {
+    "bar_granularity": "1d",
+    "supported_granularities": [
+      "1d",
+      "5m",
+      "15m",
+      "30m",
+      "60m"
+    ],
+    "execution_timing": "pre_close",
+    "supported_timings": [
+      "pre_close",
+      "next_open"
+    ],
+    "pre_close_window": "14:45-14:57",
+    "pre_close_lead_minutes": 15,
+    "rebalance_days": 5,
+    "rebalance_bars": 1,
+    "unconfirmed_resend_interval_seconds": 180,
+    "intraday_risk_monitoring": true,
+    "max_exposure_pct": 100.0,
+    "max_drawdown_pct": 15.0,
+    "max_daily_loss_pct": 5.0
+  }
 }
