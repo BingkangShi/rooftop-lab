@@ -29,6 +29,7 @@
     "GET /api/overview/strategies",
     "GET /api/overview/strategy-chart",
     "POST /api/overview/strategies/watch",
+    "POST /api/overview/watch/start",
     "POST /api/overview/strategies/evaluate",
     "POST /api/overview/strategies/archive",
     "POST /api/risk/evaluate",

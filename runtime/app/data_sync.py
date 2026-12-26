@@ -735,7 +735,7 @@ class SyncService(threading.Thread):
         from . import remote_market
         if read_only() and remote_market.enabled() and config['network_enabled']:
             mono=time.monotonic()
-            quote_interval=max(2.0, float(config.get('poll_seconds', 2) or 2))
+            quote_interval=max(5.0, float(config.get('poll_seconds', 5) or 5))
             if mono-self.last_quote_sync>=quote_interval:
                 self.last_quote_sync=mono
                 try:
@@ -765,7 +765,7 @@ class SyncService(threading.Thread):
         with closing(connect()) as db:
             job=db.execute("SELECT * FROM market_sync_jobs WHERE status IN ('QUEUED','PLANNING','RUNNING') ORDER BY created_at LIMIT 1").fetchone()
         if not job:
-            self.record_results(self.batch.close());return
+            self.record_results(self.batch.close());return False
         job=dict(job)
         if self.cancelled(job['id']):
             self.record_results(self.batch.close())
@@ -774,14 +774,14 @@ class SyncService(threading.Thread):
                 db.execute("UPDATE market_sync_tasks SET status='CANCELLED' WHERE job_id=? AND status='QUEUED'",(job['id'],))
             return
         if job['status']=='QUEUED':
-            if self.plan_future is not None and not self.plan_future.done():return
+            if self.plan_future is not None and not self.plan_future.done():return True
             with closing(connect()) as db,db: db.execute("UPDATE market_sync_jobs SET status='PLANNING',started_at=? WHERE id=?",(now(),job['id']))
             if self.planner is None:self.planner=ThreadPoolExecutor(max_workers=1,thread_name_prefix='sync-local-plan')
             self.plan_job_id=job['id'];self.plan_future=self.planner.submit(self.prepare,job)
-            return
+            return True
         if job['status']=='PLANNING':
             if self.plan_future is None or self.plan_job_id!=job['id']:raise RuntimeError('MISSING_PLAN')
-            if not self.plan_future.done():return
+            if not self.plan_future.done():return True
             saved,tasks=self.plan_future.result();self.plan_future=None
             with closing(connect()) as db,db:
                 db.executemany('INSERT INTO market_sync_tasks(job_id,spec_json) VALUES(?,?)',[(job['id'],dumps(t)) for t in tasks])
@@ -798,6 +798,8 @@ class SyncService(threading.Thread):
             # Parallel minute requests may finish before their official daily
             # reference. Re-evaluate only affected partial tasks, offline.
             recheck_job(job['id'],index_partials_only=True)
+            return False
+        return True
 
     def run(self):
         # Old jobs do not silently restart or replay after a process restart.
@@ -809,7 +811,9 @@ class SyncService(threading.Thread):
             pass
         try:
             while not self.stop_event.is_set():
-                try:self.tick()
+                busy = False
+                try:
+                    busy = bool(self.tick())
                 except Exception as exc:
                     try:self.record_results(self.batch.close())
                     except Exception:pass
@@ -824,7 +828,7 @@ class SyncService(threading.Thread):
                             db.execute("UPDATE market_sync_jobs SET status='FAILED',finished_at=?,error=? WHERE status IN ('PLANNING','RUNNING')",(now(),message))
                     except Exception:
                         pass
-                self.wake.wait(.1);self.wake.clear()
+                self.wake.wait(0.25 if busy else 2.0);self.wake.clear()
         finally:
             try:self.record_results(self.batch.close())
             except Exception:pass

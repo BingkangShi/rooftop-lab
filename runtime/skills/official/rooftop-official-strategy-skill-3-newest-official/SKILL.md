@@ -2,13 +2,13 @@
 name: rooftop-official-strategy-skill-3-newest
 title: "RoofTop官方推荐策略skill-3-newest"
 base_skill_name: "rooftop-official-strategy-skill-3-original"
-version_tag: "20261214_0300"
+version_tag: "20261225_0300"
 description: Multimodal triple-aligned strategy compilation (Visual Cues + Logical Triggers + 量化算子 Python Operators) orchestrated via 分层能力树 recursive capability tree (Macro-Geopolitics, US Treasury Liquidity, Precious Metals, Energy & Cross-Market Strategy).
-version: "2.3.0-20261214_0300"
+version: "2.3.0-20261225_0300"
 architecture: "宏观跨资产 · 分层决策树与确定性规则执行"
 pit_cutoff: "2026-09-15"
 compiled_units_count: 6
-updated_at: "2026-12-14 03:00:21+08:00"
+updated_at: "2026-12-25 03:00:20+08:00"
 reasoning_effort: "xhigh"
 thinking_mode: "enabled"
 backtest_policy: "client_side_only"
@@ -140,14 +140,14 @@ def calc_macro_portfolio_allocation(tightening_alert: bool, gold_signal: float, 
   - **Consolidated Rule**: Distinguish restock-driven crude rallies (1.08 <= Crude_To_Marginal_Cost_Ratio <= 1.25) from prolonged shipping blockades (> 1.35x marginal cost) that starve Asian exporters of USD liquidity and break oil-gold positive correlation.
   - **Pruned Misconception**: Pruned linear extrapolation of crude prices during late-cycle demand slowdowns.
 
-## 5. 每日最新投研规则增量快照 (`20261214_0300` · 截止 `2026-12-14`)
+## 5. 每日最新投研规则增量快照 (`20261225_0300` · 截止 `2026-12-25`)
 
 - **投研更新引擎**: `RoofTop官方投研更新引擎`（宏观跨资产 · 分层决策树与确定性规则执行）
 - **策略研发团队**: `RoofTop官方投研`
-- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-3-original` -> 最新每日更新版 `rooftop-official-strategy-skill-3-newest`（版本标识 `20261214_0300`）
+- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-3-original` -> 最新每日更新版 `rooftop-official-strategy-skill-3-newest`（版本标识 `20261225_0300`）
 - **更新模型与思考强度**: `quant-rule-compiler` · 思考强度 `xhigh (thinking=enabled)`
 - **回测执行说明**: 数据后端仅执行每日策略规则增量更新与归档；策略回测由客户端用户在客户端回测沙箱中自主执行。
-- **更新时间 (北京时间)**: `2026-12-14 03:00:21+08:00`
+- **更新时间 (北京时间)**: `2026-12-25 03:00:20+08:00`
 - **语料参考水位线**: 新增文档 `0` 篇（参考窗口 `6` 篇 + 已预提炼结构化方法 `12` 条）
 
 ### 5.1 最新投研语料增量规则
@@ -156,6 +156,6 @@ def calc_macro_portfolio_allocation(tightening_alert: bool, gold_signal: float, 
 - **[2026-09-29] 长期布局地产股的选股规则（已核验结构化方法）**: 执行步骤：如果想长期布局地产股，只买国资和央企。；失效边界：未说明。
 - **[2026-09-29] 地产股布局与仓位管理（已核验结构化方法）**: 执行步骤：区分地产股与房价，不把布局地产股视为看多房价。 -> 长期布局地产股时只买国资和央企。 -> 当前用5%的仓位布局地产公司股票。 -> 若股价大幅回调，考虑把5%的仓位扩大至10%以下；没有大幅回调则不扩大仓位。；失效边界：没有大幅回调，就不考虑扩大仓位；作者未说明其他失效条件。。
 - **[2026-09-29] 黄金与金矿股风险控制（已核验结构化方法）**: 执行步骤：在COMEX黄金期货价格逼近4800、10年期与2年期美债利差已回调时，采取保守策略，不激进、不追高。 -> 对追高金矿股且成本较高者，考虑止盈一部分。 -> 对成本较低者，继续等待市场选择方向。；失效边界：未说明；作者仅给出成本高低和是否追高的条件。。
+- **[2026-12-23] 《26年出口管制现代化法案》（最新投研语料增量规则）**: 美国《26年出口管制现代化法案》（芯片管制法案）参众两院零反对通过；众议院结果为（331赞成：0反对：101未投票）
 - **[2026-11-23] 现在是黄仁勋的“日后招安”？（最新投研语料增量规则）**: 当党争全面渗透股市，周末就成了必须躲避的风险；“秋后祭旗，日后招安”，现在走到了“招安”这一步
 - **[2026-11-09] 夜谈：黄仁勋为党争背锅，秋后祭旗，日后诏安（最新投研语料增量规则）**: 民主党可借黄仁勋事件追查特朗普亲信并强化对科技垄断与AI的监管，共和党则试图将AI政策失败和中期选举不利甩锅给黄仁勋以转移舆论；万斯与科技右翼的切割可理解为科技资本根据胜算重新配置资金，以及共和党为2028年大选准备特朗普派与反特朗普派两套自保方案；民主党并非要放弃AI路线，而是通过强监管、反垄断调查与罚款迫使科技右翼和AI金主转向民主党，实现日后招安
-- **[2026-10-11] 估值水平 vs 盈利预期，市场风险，关注下周走势，美元指数，半导体，黄金 (2-3)（最新投研语料增量规则）**: 未来一周尤其周一至周四较为关键，美国CPI与上证3741、COMEX黄金4259及科创/SOXX回踩共同决定短期方向；上证跌破3741应降低3600以上仓位并关注3600支撑；黄金统一以COMEX/纽约金口径分析，中长期基本面偏看好且处于筑底阶段，但短期受CPI和美元指数扰动

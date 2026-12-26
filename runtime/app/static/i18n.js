@@ -34,6 +34,22 @@
     ["使用设置中的模型路由", "Executed via Data Backend Workflow Model API"],
     ["K线技术指标与筹码分布", "K-Line Indicators & Chip Distribution"],
     ["K线技术指标与筹码分布 · 多进程加速", "K-Line Indicators & Chip Distribution · Process Offload"],
+    ["K线粒度", "Bar Granularity"],
+    ["日线 (1d)", "Daily (1d)"],
+    ["5分钟 (5m)", "5-Min (5m)"],
+    ["15分钟 (15m)", "15-Min (15m)"],
+    ["30分钟 (30m)", "30-Min (30m)"],
+    ["60分钟 (60m)", "60-Min (60m)"],
+    ["调仓执行时机", "Rebalance Execution Timing"],
+    ["尾盘 14:45 调仓 (推荐)", "Pre-Close 14:45 (Recommended)"],
+    ["次日 09:30 开盘调仓", "Next-Day 09:30 Open"],
+    ["盘中每根K线收盘", "Intraday On Each Bar Close"],
+    ["每隔多少交易日调仓", "Rebalance Interval (Trading Days)"],
+    ["每隔多少根K线调仓", "Rebalance Interval (Bars)"],
+    ["执行模式：", "Execution Mode: "],
+    ["当前为日线尾盘调仓模式，常规调仓将在 14:45–14:57 触发，盘中仅对止损风控红线实时预警", "Daily pre-close mode: regular rebalances fire during 14:45–14:57; intraday alerts fire immediately only for stop-loss/risk breaches"],
+    ["尚未到达设定调仓周期，当前持仓维持不变（盘中止损风控实时生效）", "Rebalance cadence not yet reached; holdings remain unchanged (intraday risk stops remain active)"],
+    ["当前K线周期已评估或未达调仓间隔，等待下一根完整K线收盘", "Current bar already evaluated or rebalance bar interval not yet reached; waiting for next completed bar close"],
     ["全部可投", "All Investable"],
     ["核心精选", "Core Curated"],
     ["股票ETF", "Equity ETFs"],
@@ -1055,7 +1071,7 @@
     ["风控与盯盘参数", "Risk & Watch Parameters"],
     ["持仓标的风控明细", "Per-Position Risk Details"],
     ["绑定通知渠道", "Bound Alert Channel"],
-    ["💡 交易时段内每 30 分钟未确认将自动重发；回复", "💡 Unconfirmed alerts auto-resend every 30 min during trading hours; reply"],
+    ["💡 交易时段内每 3 分钟未确认将自动重发；回复", "💡 Unconfirmed alerts auto-resend every 3 min during trading hours; reply"],
     ["「收到」", "\"Received\""],
     ["（或", "(or"],
     ["）同步持仓，回复", ") to sync positions, or reply"],
@@ -4949,6 +4965,11 @@
 
     // === Pattern Rules Across All Views ===
     const RULES = _COMPILED_RULES || (_COMPILED_RULES = [
+      // Watch Execution Mode Badges
+      [/^日线\s*·\s*尾盘14:45\s*·\s*每(\d+)日$/, 'Daily · Pre-Close 14:45 · Every $1d'],
+      [/^日线\s*·\s*次日开盘\s*·\s*每(\d+)日$/, 'Daily · Next Open · Every $1d'],
+      [/^(\d+m)分钟线\s*·\s*盘中实时买卖点\s*·\s*每(\d+)根K线$/, '$1 Intraday · Live Signals · Every $2 Bars'],
+      [/^(\d+m)分钟线\s*·\s*盘中实时买卖点$/, '$1 Intraday · Live Signals'],
       // Maintenance & Global
       [/^RoofTop Lab\s*([—|·-])\s*(.+)$/, (_, sep, a) => 'RoofTop Lab ' + sep + ' ' + sub(a)],
       [/^(.+?)\s*\(100%\s*加权\)$/, (_, a) => sub(a) + ' (100% Weighted)'],

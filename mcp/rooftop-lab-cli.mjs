@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * RoofTop Lab Unified Zero-Dependency CLI & Stdio MCP Entrypoint (v0.6.2)
+ * RoofTop Lab Unified Zero-Dependency CLI & Stdio MCP Entrypoint (v0.6.3)
  *
  * Uses ONLY Node.js built-ins (zero npm dependencies):
  *   - Default (no subcommand or MCP flags): seamlessly runs `./rooftop-lab-mcp.mjs`
@@ -44,7 +44,7 @@ const IS_WIN = PLATFORM === 'win32'
 const IS_MAC = PLATFORM === 'darwin'
 const HOME = homedir()
 
-const DEFAULT_VERSION = '0.6.2'
+const DEFAULT_VERSION = '0.6.3'
 const DEFAULT_SIDECAR_PORT = 18765
 
 const CANONICAL_SKILLS = [

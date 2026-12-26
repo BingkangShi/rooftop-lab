@@ -138,6 +138,7 @@
 .qbt-core-controls{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border-radius:8px;background:var(--panel-2);border:1px solid var(--line)}
 .qbt-field-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:2px}
 .qbt-schedule-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.qbt-schedule-grid.is-3col{grid-template-columns:repeat(3,minmax(0,1fr))}
 .qbt-schedule-grid.is-5col{grid-template-columns:repeat(5,minmax(0,1fr))}
 .wf-panel details.qbt-risk-drawer,.wf-panel details.qbt-arch-drawer,.wf-panel details.qbt-traj-outer-drawer{margin-top:12px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);overflow:hidden}
 .qbt-drawer-summary,.wf-panel details.qbt-traj-outer-drawer>summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;cursor:pointer;font-size:13.5px;font-weight:700;color:var(--text);user-select:none;list-style:none}

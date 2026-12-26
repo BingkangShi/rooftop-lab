@@ -38,7 +38,7 @@
 
 ---
 
-## 三、按网络环境安装 RoofTop Lab `v0.6.2`（仅执行其中 1 条）
+## 三、按网络环境安装 RoofTop Lab `v0.6.3`（仅执行其中 1 条）
 
 ### 路线 A：国内直连（默认首选，无需代理、不访问 GitHub）
 
@@ -50,7 +50,7 @@
   - Python 依赖自动优先走 **清华源 → 阿里云源**；
   - 仅配置 `<SELF_ID>` 这一个客户端，内置 **4 大核心 MCP 工具（含实时顶栏状态、16 项事件预测动作与财报/研报检索 CLI）+ 7 个专业投研 Skill + 1:1 DSH 五视图工作台**。
 
-- **方式 A2（本地离线压缩包 · 若一并收到 `rooftop-lab-0.6.2-china-installer.zip`）**：
+- **方式 A2（本地离线压缩包 · 若一并收到 `rooftop-lab-0.6.3-china-installer.zip`）**：
   1. 解压到任意纯英文路径（例如 Windows `D:\rooftop-lab` 或 macOS `~/rooftop-lab`）；
   2. 进入解压目录执行：
      ```bash
@@ -78,7 +78,7 @@
   npx -y rooftop-lab@latest install --only=<SELF_ID>
   ```
 - **方式 B2（Official MCP Registry / GitHub Release）**：
-  - Official MCP Registry 标识：`io.github.BingkangShi/rooftop-lab`（`v0.6.2`）；
+  - Official MCP Registry 标识：`io.github.BingkangShi/rooftop-lab`（`v0.6.3`）；
   - GitHub Release 直链安装：
     ```bash
     npx -y https://github.com/BingkangShi/rooftop-lab/releases/latest/download/rooftop-lab-latest.tgz install --only=<SELF_ID>
@@ -116,6 +116,6 @@ node mcp/rooftop-lab-cli.mjs doctor
 ```
 
 自检通过后向用户简短汇报以下 3 点即可：
-1. 已为 `<Agent App 名称>` 安装完成 **RoofTop Lab `v0.6.2`**（4 大 MCP 工具 + 7 个投研 Skill + 1:1 DSH 五视图工作台），未改动其他客户端；
+1. 已为 `<Agent App 名称>` 安装完成 **RoofTop Lab `v0.6.3`**（4 大 MCP 工具 + 7 个投研 Skill + 1:1 DSH 五视图工作台），未改动其他客户端；
 2. 告知第一节表格中该客户端对应的界面打开方式（Codex / WorkBuddy 直接在对话说「打开 RoofTop Lab 总览」触发 `rooftop_open_panel`）；
 3. 提示进入 **「⚙️ 插件设置 → 用户信息」**（或 `http://127.0.0.1:18765/?mode=plugin-settings&view=userinfo`）登录账号后，即可使用行情与动态筹码 K 线、因子&策略市场、25× 提速沙箱回测、因果事件预测、财经资料库及交易时段盯盘提醒。

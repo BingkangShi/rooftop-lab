@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "rooftop-lab",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "RoofTop Lab 量化投研、因子与策略市场、因果事件预测与财经资料库五视图工作台",
   "author": {
     "name": "RoofTop Lab Team"

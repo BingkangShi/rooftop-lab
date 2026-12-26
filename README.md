@@ -1,11 +1,11 @@
-# RoofTop Lab (`rooftop-lab` v0.6.2)
+# RoofTop Lab (`rooftop-lab` v0.6.3)
 
 > **中国大陆免翻墙单端一键安装（无需 VPN、无需 `git clone`，把 `<SELF_ID>` 替换为当前客户端：`dsh` / `antigravity` / `codex` / `workbuddy` / `hermes`）**：
 > ```bash
 > npx -y --registry=https://registry.npmmirror.com rooftop-lab@latest install --only=<SELF_ID>
 > ```
 > **给 Agent 自动安装的精简指引**：直接把 [`INSTALL_FOR_AGENT.md`](INSTALL_FOR_AGENT.md) 发给你的 Agent 即可自动完成安装与自检。  
-> **免翻墙双击离线安装包**：[`rooftop-lab-0.6.2-china-installer.zip`](https://github.com/BingkangShi/rooftop-lab/releases/latest/download/rooftop-lab-0.6.2-china-installer.zip) → 解压后双击 `一键安装-RoofTopLab.bat` (Windows) 或 `一键安装-RoofTopLab.command` (macOS/Linux)。
+> **免翻墙双击离线安装包**：[`rooftop-lab-0.6.3-china-installer.zip`](https://github.com/BingkangShi/rooftop-lab/releases/latest/download/rooftop-lab-0.6.3-china-installer.zip) → 解压后双击 `一键安装-RoofTopLab.bat` (Windows) 或 `一键安装-RoofTopLab.command` (macOS/Linux)。
 
 **RoofTop Lab** is a unified, cross-platform quantitative investment research, causal event forecasting, and financial evidence workbench distributed as **one single package (`rooftop-lab`)** with **1:1 DSH UI/UX & feature parity** across **all 5 major Agent Apps** (`DeepSeek Harness (DSH)`, `Google Antigravity`, `OpenAI Codex`, `Tencent WorkBuddy`, `Hermes Agent`) on Windows & macOS, plus any universal stdio MCP client.
 
@@ -82,14 +82,14 @@ What this single command does automatically:
 ### C. OpenAI Codex (CLI & Desktop App)
 
 - **1-Line CLI**: `npx -y --registry=https://registry.npmmirror.com rooftop-lab@latest install --only=codex`
-- Deploys local marketplace + versioned cache (`0.6.2`) + all **7 skills** + `AGENTS.md` and upserts `[mcp_servers.rooftop_lab]` in `~/.codex/config.toml`. Open any workspace and ask Codex to open RoofTop Lab (`rooftop_open_panel`) to launch the 1:1 DSH UI in Codex's right-hand In-App Browser.
+- Deploys local marketplace + versioned cache (`0.6.3`) + all **7 skills** + `AGENTS.md` and upserts `[mcp_servers.rooftop_lab]` in `~/.codex/config.toml`. Open any workspace and ask Codex to open RoofTop Lab (`rooftop_open_panel`) to launch the 1:1 DSH UI in Codex's right-hand In-App Browser.
 
 ---
 
 ### D. Tencent WorkBuddy (腾讯 WorkBuddy)
 
 - **1-Line CLI**: `npx -y --registry=https://registry.npmmirror.com rooftop-lab@latest install --only=workbuddy`
-- Deploys `.codebuddy-plugin`, `ai.workbuddy`, 1:1 DSH `mcp/panel.html`, `mcp.json`, and all **7 skills** into `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/rooftop-lab` + cache `0.6.2`, updates plugin manifests and seeds `.local-plugins-seen.json` for **500ms live hot-reload**. Ask WorkBuddy to open RoofTop Lab (`rooftop_open_panel`) to launch the right-hand MCP App panel.
+- Deploys `.codebuddy-plugin`, `ai.workbuddy`, 1:1 DSH `mcp/panel.html`, `mcp.json`, and all **7 skills** into `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/rooftop-lab` + cache `0.6.3`, updates plugin manifests and seeds `.local-plugins-seen.json` for **500ms live hot-reload**. Ask WorkBuddy to open RoofTop Lab (`rooftop_open_panel`) to launch the right-hand MCP App panel.
 
 ---
 

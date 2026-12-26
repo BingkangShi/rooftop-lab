@@ -587,6 +587,7 @@ def register(ctx: PluginContext) -> None:
     ctx.get("/api/overview/strategy-chart", get_overview_strategy_chart, sub_unit="strategy_return")
 
     ctx.post("/api/overview/strategies/watch", post_watch_strategy, sub_unit="overview_actions")
+    ctx.post("/api/overview/watch/start", post_watch_strategy, sub_unit="overview_actions")
     ctx.post("/api/overview/strategies/evaluate", post_evaluate_watch_strategy, sub_unit="overview_actions")
     ctx.post("/api/overview/strategies/archive", post_archive_strategy, sub_unit="overview_actions")
     ctx.post("/api/risk/evaluate", post_risk_evaluate, sub_unit="overview_actions")

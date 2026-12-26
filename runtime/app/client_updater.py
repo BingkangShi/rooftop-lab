@@ -49,7 +49,7 @@ _OBSOLETE_OTA_REL_PATHS: tuple[str, ...] = ("app/skill_backtest_real_curves.json
 PLUGIN_PACKAGE_NAME = "rooftop-lab"
 NPMMIRROR_REGISTRY = "https://registry.npmmirror.com"
 PLUGIN_UPDATE_COMMAND = f"npx -y --registry={NPMMIRROR_REGISTRY} {PLUGIN_PACKAGE_NAME}@latest update"
-_DEFAULT_PLUGIN_VERSION = "0.6.2"
+_DEFAULT_PLUGIN_VERSION = "0.6.3"
 _AGENT_HOST_ORDER: tuple[str, ...] = ("dsh", "antigravity", "codex", "workbuddy", "hermes")
 
 
@@ -1412,7 +1412,7 @@ def _query_npmmirror_latest(*, timeout: float = 5.0) -> dict[str, Any] | None:
         try:
             req = urllib.request.Request(
                 url,
-                headers={"Accept": "application/json", "User-Agent": "RoofTop-Plugin-Updater/0.6.2"},
+                headers={"Accept": "application/json", "User-Agent": "RoofTop-Plugin-Updater/0.6.3"},
             )
             with opener.open(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="replace"))
@@ -1695,6 +1695,25 @@ def _execute_plugin_upgrade_worker(*, restart_sidecar: bool = True, only_hosts: 
 
         _append_plugin_log("开始执行 RoofTop Lab 插件免翻墙一键更新…")
 
+        # Determine expected latest version (from cached check or quick Data Backend probe)
+        # so that if npmmirror hasn't synced the newest version yet, we fall through to Strategy 2 (P2P bundle).
+        with _plugin_lock:
+            expected_latest = str(_plugin_update_state.get("latest_version") or "").strip().lstrip("vV")
+        if not expected_latest or _parse_semver(expected_latest) <= _parse_semver(final_version):
+            try:
+                bk_probe = _request_backend_release(
+                    f"/v1/plugin-release/latest?channel={_plugin_channel_slug()}",
+                    timeout=4.0,
+                )
+                if isinstance(bk_probe, dict):
+                    bk_ver = str(bk_probe.get("latest_version") or bk_probe.get("version") or "").strip().lstrip("vV")
+                    if bk_ver and _parse_semver(bk_ver) > _parse_semver(expected_latest):
+                        expected_latest = bk_ver
+                        with _plugin_lock:
+                            _plugin_update_state["latest_version"] = bk_ver
+            except Exception:
+                pass
+
         # Strategy 1 (Primary, Zero-VPN China): npx --registry=https://registry.npmmirror.com rooftop-lab@latest update
         npx_cmd = _find_npx_command()
         if npx_cmd:
@@ -1731,10 +1750,21 @@ def _execute_plugin_upgrade_worker(*, restart_sidecar: bool = True, only_hosts: 
                 )
                 parsed = _parse_cli_json_output(proc.stdout or "")
                 if proc.returncode == 0 and isinstance(parsed, dict) and parsed.get("ok", True):
-                    updated_hosts = list(parsed.get("updated_hosts") or detect_installed_agent_apps())
-                    final_version = str(parsed.get("target_version") or get_plugin_version()).strip().lstrip("vV")
-                    _append_plugin_log(f"[策略 1] 成功更新至 v{final_version}，已同步客户端：{', '.join(updated_hosts) or 'runtime'}")
-                    succeeded = True
+                    s1_version = str(parsed.get("target_version") or get_plugin_version()).strip().lstrip("vV")
+                    if expected_latest and _parse_semver(s1_version) < _parse_semver(expected_latest):
+                        stale_msg = (
+                            f"npmmirror 镜像当前仍为旧版本 v{s1_version}（数据后端已发布 v{expected_latest}），"
+                            "切换至数据后端 P2P 通道下载最新版本…"
+                        )
+                        strategy_errors.append(stale_msg)
+                        _append_plugin_log(f"[策略 1] {stale_msg}")
+                    else:
+                        updated_hosts = list(parsed.get("updated_hosts") or detect_installed_agent_apps())
+                        final_version = s1_version
+                        _append_plugin_log(
+                            f"[策略 1] 成功更新至 v{final_version}，已同步客户端：{', '.join(updated_hosts) or 'runtime'}"
+                        )
+                        succeeded = True
                 else:
                     err_detail = (proc.stderr or proc.stdout or f"exit={proc.returncode}").strip()[-240:]
                     strategy_errors.append(f"npmmirror 更新失败: {err_detail}")
@@ -1785,7 +1815,10 @@ def _execute_plugin_upgrade_worker(*, restart_sidecar: bool = True, only_hosts: 
                         if proc2.returncode == 0 and isinstance(parsed2, dict) and parsed2.get("ok", True):
                             updated_hosts = list(parsed2.get("updated_hosts") or detect_installed_agent_apps())
                             final_version = str(
-                                parsed2.get("target_version") or bundle.get("version") or get_plugin_version()
+                                parsed2.get("target_version")
+                                or bundle.get("latest_version")
+                                or bundle.get("version")
+                                or get_plugin_version()
                             ).strip().lstrip("vV")
                             _append_plugin_log(f"[策略 2] P2P 更新包通过 Node CLI 安装成功 (v{final_version})")
                             succeeded = True
@@ -1805,7 +1838,8 @@ def _execute_plugin_upgrade_worker(*, restart_sidecar: bool = True, only_hosts: 
                                     if (pkg_root / "mcp" / fn).is_file():
                                         shutil.copy2(pkg_root / "mcp" / fn, dst_mcp / fn)
                             pkg_ver = str(
-                                bundle.get("version")
+                                bundle.get("latest_version")
+                                or bundle.get("version")
                                 or _read_json_dict(pkg_root / "package.json").get("version")
                                 or get_plugin_version()
                             ).strip().lstrip("vV")

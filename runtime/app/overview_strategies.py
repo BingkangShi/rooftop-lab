@@ -10,7 +10,7 @@ from .db import connect
 
 MAX_WATCH_STRATEGIES = 10
 CN_TZ = timezone(timedelta(hours=8))
-RESEND_INTERVAL_SECONDS = 1800.0
+RESEND_INTERVAL_SECONDS = 180.0
 
 _WATCH_PRIORITY_UNIVERSE = (
     '510300', '510500', '512760', '588200', '159937', '512800', '511260', '512400',
@@ -46,9 +46,204 @@ _WATCH_DEFAULT_NAMES = {
 }
 _LAST_WATCH_EVAL_MONO: dict[str, float] = {}
 _WATCH_MARKET_SYNC_STATE: dict[str, float] = {'quotes_ts': 0.0, 'bars_ts': 0.0}
+_WATCH_MINUTE_SYNC_STATE: dict[int, float] = {}
 _WATCH_ONBOARD_TS: dict[str, float] = {}
 import threading as _threading
 _WATCH_MARKET_SYNC_LOCK = _threading.Lock()
+_WATCH_MINUTE_SYNC_LOCK = _threading.Lock()
+
+_WATCH_BAR_GRANULARITIES = ('1d', '5m', '15m', '30m', '60m')
+_MINUTE_GRANULARITY_INTERVALS = {'5m': 5, '15m': 15, '30m': 30, '60m': 60}
+_DAILY_EXECUTION_TIMINGS = ('pre_close', 'next_open')
+
+
+def _normalize_watch_config(req: dict | None = None, prev_cfg: dict | None = None) -> dict:
+    """Normalize and merge watch execution & risk parameters stored in `state_json['watch_config']`."""
+    r = req if isinstance(req, dict) else {}
+    p = prev_cfg if isinstance(prev_cfg, dict) else {}
+
+    def _pick(key: str, *aliases: str):
+        for k in (key, *aliases):
+            if k in r and r[k] is not None:
+                return r[k], True
+        for k in (key, *aliases):
+            if k in p and p[k] is not None:
+                return p[k], False
+        return None, False
+
+    raw_gran, _ = _pick('bar_granularity', 'execution_interval')
+    gran_s = str(raw_gran or '1d').strip().lower()
+    bar_granularity = gran_s if gran_s in _WATCH_BAR_GRANULARITIES else '1d'
+
+    if bar_granularity in _MINUTE_GRANULARITY_INTERVALS:
+        execution_timing = 'next_bar_open'
+    else:
+        raw_timing, _ = _pick('execution_timing')
+        timing_s = str(raw_timing or 'pre_close').strip().lower()
+        execution_timing = timing_s if timing_s in _DAILY_EXECUTION_TIMINGS else 'pre_close'
+
+    raw_reb_days, _ = _pick('rebalance_days')
+    try:
+        rebalance_days = max(1, min(60, int(round(float(raw_reb_days))))) if str(raw_reb_days if raw_reb_days is not None else '').strip() != '' else 5
+    except (TypeError, ValueError):
+        rebalance_days = 5
+
+    raw_reb_bars, _ = _pick('rebalance_bars')
+    try:
+        rebalance_bars = max(1, min(240, int(round(float(raw_reb_bars))))) if str(raw_reb_bars if raw_reb_bars is not None else '').strip() != '' else 1
+    except (TypeError, ValueError):
+        rebalance_bars = 1
+
+    raw_syms, has_req_syms = _pick('symbols')
+    symbols: list[str] = []
+    if isinstance(raw_syms, (list, tuple)):
+        symbols = list(dict.fromkeys(str(x).strip() for x in raw_syms if str(x or '').strip()))
+    elif isinstance(raw_syms, str) and raw_syms.strip():
+        symbols = list(dict.fromkeys(x.strip() for x in raw_syms.replace(';', ',').split(',') if x.strip()))
+    elif not has_req_syms and isinstance(p.get('symbols'), list):
+        symbols = list(dict.fromkeys(str(x).strip() for x in p['symbols'] if str(x or '').strip()))
+
+    top_n: int | None = None
+    if 'top_n' in r:
+        raw_tn = r.get('top_n')
+        if raw_tn is not None and str(raw_tn).strip() != '':
+            try:
+                parsed_tn = int(round(float(raw_tn)))
+                top_n = max(1, min(200, parsed_tn)) if parsed_tn > 0 else None
+            except (TypeError, ValueError):
+                top_n = None
+    elif p.get('top_n') is not None:
+        try:
+            parsed_tn = int(round(float(p['top_n'])))
+            top_n = max(1, min(200, parsed_tn)) if parsed_tn > 0 else None
+        except (TypeError, ValueError):
+            top_n = None
+
+    def _opt_pct(key: str, default_val: float | None, lo: float, hi: float, allow_none: bool = False) -> float | None:
+        if key in r:
+            raw_v = r.get(key)
+            if raw_v is None or str(raw_v).strip() == '':
+                return None if allow_none else default_val
+            try:
+                fv = float(raw_v)
+            except (TypeError, ValueError):
+                return default_val
+            if allow_none and fv <= 0.0:
+                return None
+            return round(max(lo, min(hi, fv)), 2)
+        if key in p:
+            raw_v = p.get(key)
+            if raw_v is None or str(raw_v).strip() == '':
+                return None if allow_none else default_val
+            try:
+                fv = float(raw_v)
+            except (TypeError, ValueError):
+                return default_val
+            if allow_none and fv <= 0.0:
+                return None
+            return round(max(lo, min(hi, fv)), 2)
+        return default_val
+
+    max_exposure_pct = float(_opt_pct('max_exposure_pct', 100.0, 5.0, 100.0) or 100.0)
+    max_drawdown_pct = float(_opt_pct('max_drawdown_pct', 15.0, 1.0, 80.0) or 15.0)
+    max_daily_loss_pct = float(_opt_pct('max_daily_loss_pct', 5.0, 0.5, 30.0) or 5.0)
+    trailing_stop_pct = _opt_pct('trailing_stop_pct', None, 0.5, 60.0, allow_none=True)
+    take_profit_pct = _opt_pct('take_profit_pct', None, 1.0, 500.0, allow_none=True)
+    max_position_pct = _opt_pct('max_position_pct', None, 5.0, 100.0, allow_none=True)
+
+    return {
+        'bar_granularity': bar_granularity,
+        'execution_timing': execution_timing,
+        'rebalance_days': rebalance_days,
+        'rebalance_bars': rebalance_bars,
+        'symbols': symbols,
+        'top_n': top_n,
+        'max_exposure_pct': max_exposure_pct,
+        'max_drawdown_pct': max_drawdown_pct,
+        'max_daily_loss_pct': max_daily_loss_pct,
+        'trailing_stop_pct': trailing_stop_pct,
+        'take_profit_pct': take_profit_pct,
+        'max_position_pct': max_position_pct,
+    }
+
+
+def _parse_cn_bar_dt(raw_val: object) -> datetime | None:
+    if isinstance(raw_val, datetime):
+        return raw_val.astimezone(CN_TZ) if raw_val.tzinfo else raw_val.replace(tzinfo=CN_TZ)
+    s = str(raw_val or '').strip()
+    if not s:
+        return None
+    if re.fullmatch(r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}', s):
+        s = s.replace(' ', 'T') + ':00+08:00'
+    elif re.fullmatch(r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}', s):
+        s = s.replace(' ', 'T') + '+08:00'
+    try:
+        dt = datetime.fromisoformat(s.replace('Z', '+00:00'))
+        return dt.astimezone(CN_TZ) if dt.tzinfo else dt.replace(tzinfo=CN_TZ)
+    except Exception:
+        return None
+
+
+def _canonical_bar_time_str(raw_val: object) -> str:
+    dt = _parse_cn_bar_dt(raw_val)
+    return dt.strftime('%Y-%m-%d %H:%M:%S') if dt is not None else ''
+
+
+def _last_completed_bar_time_cn(now_cn: datetime, interval_minutes: int) -> datetime:
+    """Return the latest completed CN A-share bar close timestamp <= `now_cn`.
+    Strictly excludes any half-formed in-progress bar.
+    """
+    iv = max(1, int(interval_minutes))
+    t = (now_cn.hour, now_cn.minute, now_cn.second)
+    open_am = now_cn.replace(hour=9, minute=30, second=0, microsecond=0)
+    close_am = now_cn.replace(hour=11, minute=30, second=0, microsecond=0)
+    open_pm = now_cn.replace(hour=13, minute=0, second=0, microsecond=0)
+    close_pm = now_cn.replace(hour=15, minute=0, second=0, microsecond=0)
+    if t < (9, 30, 0):
+        return open_am - timedelta(seconds=1)
+    if t < (11, 30, 0):
+        mins = (now_cn.hour - 9) * 60 + (now_cn.minute - 30)
+        steps = mins // iv
+        if steps <= 0:
+            return open_am - timedelta(seconds=1)
+        return min(close_am, open_am + timedelta(minutes=steps * iv))
+    if t < (13, 0, 0):
+        return close_am
+    if t < (15, 0, 0):
+        mins = (now_cn.hour - 13) * 60 + now_cn.minute
+        steps = mins // iv
+        if steps <= 0:
+            return close_am
+        return min(close_pm, open_pm + timedelta(minutes=steps * iv))
+    return close_pm
+
+
+def _is_in_pre_close_window(now_cn: datetime, symbols: list[str] | tuple[str, ...] | None = None) -> bool:
+    """Check whether `now_cn` is inside the daily pre-close rebalance window (`14:45:00 – 14:57:00` CN)."""
+    clean_syms = [str(s).strip().upper() for s in (symbols or []) if str(s or '').strip()]
+    if clean_syms and all(s.startswith('CRYPTO.') for s in clean_syms):
+        return True
+    if clean_syms and all(s.startswith(('HK.', 'HKI.', 'HKEX.')) or s.endswith('.HK') for s in clean_syms):
+        t = (now_cn.hour, now_cn.minute, now_cn.second)
+        return (15, 45, 0) <= t <= (15, 57, 0)
+    if clean_syms and all(s.startswith(('US.', 'USI.', 'NYSE.', 'NASDAQ.')) or s.endswith('.US') for s in clean_syms):
+        now_et = _to_us_eastern(now_cn)
+        t_et = (now_et.hour, now_et.minute, now_et.second)
+        return (15, 45, 0) <= t_et <= (15, 57, 0)
+    t = (now_cn.hour, now_cn.minute, now_cn.second)
+    return (14, 45, 0) <= t <= (14, 57, 0)
+
+
+def _count_trading_days_since(dates: list[str] | set[str], last_reb_date: str, eval_date: str) -> int:
+    last_d = str(last_reb_date or '').strip()[:10]
+    ev_d = str(eval_date or '').strip()[:10]
+    if not last_d:
+        return 999999
+    if not ev_d or ev_d <= last_d:
+        return 0
+    td_set = {str(d)[:10] for d in (dates or []) if d}
+    td_set.add(ev_d)
+    return sum(1 for d in td_set if last_d < d <= ev_d)
 
 
 def _current_watch_now_cn() -> datetime:
@@ -516,6 +711,7 @@ def _normalize_initial_positions(
             'quantity': qty,
             'cost_price': px,
             'current_price': px,
+            'peak_price': px,
             'market_value': mv,
             'profit': 0.0,
             'return_pct': 0.0,
@@ -608,8 +804,23 @@ def _sanitize_or_repair_watch_state(
             or abs(equity - initial_cash) > 0.05
         ):
             fresh = _build_initial_watch_state(initial_cash, stop_loss_pct, started_at=started_at)
-            for meta_key in ('declined_trade_date', 'last_declined_confirm_id', 'last_confirmed_trade_date', 'last_confirmed_signal_sig'):
-                if state.get(meta_key):
+            for meta_key in (
+                'declined_trade_date',
+                'last_declined_confirm_id',
+                'last_confirmed_trade_date',
+                'last_confirmed_signal_sig',
+                'last_rebalance_trade_date',
+                'last_evaluated_bar_time',
+                'last_dispatched_bar_time',
+                'last_dispatched_is_risk_only',
+                'watch_config',
+                'peak_equity',
+                'start_of_day_equity',
+                'start_of_day_date',
+                'prev_day_equity',
+                'prev_day_date',
+            ):
+                if state.get(meta_key) is not None:
                     fresh[meta_key] = state[meta_key]
             return fresh, True
         return state, False
@@ -722,6 +933,18 @@ def _row_to_watch_account(row_dict):
     cash = float(state.get('cash', initial))
     profit = round(equity - initial, 2)
     ret_pct = round((profit / initial) * 100.0, 2) if initial > 0 else 0.0
+    watch_config = _normalize_watch_config(None, prev_cfg=state.get('watch_config'))
+    risk_list = [
+        {'key': 'stop_loss', 'label': '波段硬止损', 'value': stop_pct, 'unit': '%'},
+        {'key': 'max_exposure', 'label': '总仓位上限', 'value': watch_config['max_exposure_pct'], 'unit': '%'},
+        {'key': 'max_drawdown', 'label': '账户回撤红线', 'value': watch_config['max_drawdown_pct'], 'unit': '%'},
+        {'key': 'max_daily_loss', 'label': '单日亏损红线', 'value': watch_config['max_daily_loss_pct'], 'unit': '%'},
+        {'key': 'fee_bps', 'label': '双边交易成本', 'value': fee_bps, 'unit': 'bps'},
+    ]
+    if watch_config.get('trailing_stop_pct') is not None:
+        risk_list.append({'key': 'trailing_stop', 'label': '移动止损', 'value': watch_config['trailing_stop_pct'], 'unit': '%'})
+    if watch_config.get('take_profit_pct') is not None:
+        risk_list.append({'key': 'take_profit', 'label': '单标的止盈', 'value': watch_config['take_profit_pct'], 'unit': '%'})
     return {
         'id': 'watch-' + str(row_dict['strategy_id']),
         'strategy_id': str(row_dict['strategy_id']),
@@ -743,12 +966,14 @@ def _row_to_watch_account(row_dict):
         'fee_bps': fee_bps,
         'check_interval': str(row_dict.get('check_interval') or '实时 5 秒级盯盘'),
         'notify_channels': str(row_dict.get('notify_channels') or _default_notify_channels()),
+        'bar_granularity': watch_config['bar_granularity'],
+        'execution_timing': watch_config['execution_timing'],
+        'rebalance_days': watch_config['rebalance_days'],
+        'rebalance_bars': watch_config['rebalance_bars'],
+        'watch_config': watch_config,
         'curve': state.get('curve') or [],
         'positions': state.get('positions') or [],
-        'risk': [
-            {'key': 'stop_loss', 'label': '波段硬止损', 'value': stop_pct, 'unit': '%'},
-            {'key': 'fee_bps', 'label': '双边交易成本', 'value': fee_bps, 'unit': 'bps'},
-        ],
+        'risk': risk_list,
         'price_basis': 'none',
         'error': None,
         'management_view': 'strategyrefs',
@@ -911,7 +1136,8 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
             raise ValueError(f'最多可同时选择 {MAX_WATCH_STRATEGIES} 个策略进行自动盯盘，请先在「总览」归档停止部分策略')
 
         started_at = str(existing['started_at']) if existing else str(req.get('started_at') or now_str)
-        if existing and 'initial_positions' not in req:
+        has_explicit_init_pos = ('initial_positions' in req and req.get('initial_positions') is not None)
+        if existing and not has_explicit_init_pos:
             try:
                 prev_raw = json.loads(existing['state_json'] or '{}')
             except Exception:
@@ -923,23 +1149,28 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
                 prev_raw,
                 started_at=started_at,
             )
+            watch_config = _normalize_watch_config(req, prev_cfg=prev_clean.get('watch_config'))
             cash_delta = round(initial_cash - old_init, 2)
             next_cash = round(float(prev_clean.get('cash', old_init)) + cash_delta, 2)
             if next_cash < -0.01:
                 raise ValueError('调整后的初始资金量低于当前已建仓占用资金，请调高初始资金量或先减仓')
             stop_r = max(0.005, stop_loss_pct / 100.0)
+            ts_r = (float(watch_config['trailing_stop_pct']) / 100.0) if watch_config.get('trailing_stop_pct') else (stop_r * 0.6)
+            tp_r = (float(watch_config['take_profit_pct']) / 100.0) if watch_config.get('take_profit_pct') else (stop_r * 2.2)
             positions = [dict(p) for p in (prev_clean.get('positions') or [])]
             mv_total = 0.0
             for p in positions:
                 cp = float(p.get('cost_price') or 0.0)
                 cur = float(p.get('current_price') or cp or 0.0)
+                pk = max(float(p.get('peak_price') or 0.0), cp, cur)
+                p['peak_price'] = round(pk, 4)
                 mv = round(int(p.get('quantity') or 0) * cur, 2)
                 p['market_value'] = mv
                 p['lines'] = {
                     'cost': round(cp, 4),
                     'stop_loss': round(cp * (1.0 - stop_r), 4),
-                    'trailing_stop': round(cur * (1.0 - stop_r * 0.6), 4),
-                    'take_profit': round(cp * (1.0 + stop_r * 2.2), 4),
+                    'trailing_stop': round(pk * (1.0 - ts_r), 4),
+                    'take_profit': round(cp * (1.0 + tp_r), 4),
                 }
                 mv_total = round(mv_total + mv, 2)
             next_cash = round(max(0.0, next_cash), 2)
@@ -957,8 +1188,11 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
                 'profit': next_profit,
                 'return_pct': next_ret,
                 'positions': positions,
+                'watch_config': watch_config,
+                'peak_equity': round(max(float(prev_clean.get('peak_equity') or 0.0), next_eq, initial_cash), 2),
             }
         else:
+            watch_config = _normalize_watch_config(req, prev_cfg=None)
             sim_state = _build_initial_watch_state(
                 initial_cash,
                 stop_loss_pct,
@@ -966,6 +1200,19 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
                 started_at=started_at,
                 conn=conn,
             )
+            sim_state['watch_config'] = watch_config
+            sim_state['peak_equity'] = round(max(initial_cash, float(sim_state.get('equity') or initial_cash)), 2)
+            sim_state['start_of_day_equity'] = round(float(sim_state.get('equity') or initial_cash), 2)
+            sim_state['start_of_day_date'] = _coerce_cn_dt(now_dt).strftime('%Y-%m-%d')
+            ts_r = (float(watch_config['trailing_stop_pct']) / 100.0) if watch_config.get('trailing_stop_pct') else (max(0.005, stop_loss_pct / 100.0) * 0.6)
+            tp_r = (float(watch_config['take_profit_pct']) / 100.0) if watch_config.get('take_profit_pct') else (max(0.005, stop_loss_pct / 100.0) * 2.2)
+            for p in sim_state.get('positions') or []:
+                cp = float(p.get('cost_price') or 0.0)
+                pk = max(float(p.get('peak_price') or 0.0), cp)
+                p['peak_price'] = round(pk, 4)
+                if isinstance(p.get('lines'), dict):
+                    p['lines']['trailing_stop'] = round(pk * (1.0 - ts_r), 4)
+                    p['lines']['take_profit'] = round(cp * (1.0 + tp_r), 4)
         conn.execute(
             '''INSERT INTO user_watch_strategies(
                 strategy_id, title, cluster_label, relative_path,
@@ -1008,6 +1255,9 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
     return out
 
 
+start_watch_strategy = add_or_update_watch_strategy
+
+
 def _clean_asset_display_name(symbol: str, raw_name: str) -> str:
     s = str(symbol or '').strip()
     nm = str(raw_name or '').strip()
@@ -1016,7 +1266,7 @@ def _clean_asset_display_name(symbol: str, raw_name: str) -> str:
     return nm
 
 
-def _compute_classic_template_weights(template_key: str, close_df, high_df, low_df, vol_df):
+def _compute_classic_template_weights(template_key: str, close_df, high_df, low_df, vol_df, *, max_gross_exposure: float = 1.0):
     import numpy as np
     import pandas as pd
 
@@ -1043,7 +1293,242 @@ def _compute_classic_template_weights(template_key: str, close_df, high_df, low_
 
     score = pd.DataFrame(score, index=close_df.index, columns=close_df.columns).fillna(0.0).clip(lower=0.0)
     rs = score.sum(axis=1).replace(0.0, np.nan)
-    return score.div(rs, axis=0).fillna(0.0).mul(0.88)
+    gross = max(0.05, min(1.0, float(max_gross_exposure or 1.0)))
+    return score.div(rs, axis=0).fillna(0.0).mul(gross)
+
+
+def sync_watch_minute_bars(symbols, interval_minutes: int, *, force: bool = False) -> dict:
+    """Throttled helper syncing latest native `minute_bars` from Data Backend into local SQLite
+    `minute_bars` (using `/v1/records?type=minute_bar` and `/v1/market/klines`).
+    Strictly no-op in offline/isolated tests (`is_live_remote_enabled(need_market=True) == False`).
+    """
+    import time
+    from . import on_demand_remote
+
+    if not on_demand_remote.is_live_remote_enabled(need_market=True):
+        return {'status': 'SKIPPED', 'reason': 'OFFLINE_OR_ISOLATED', 'bars_upserted': 0}
+
+    iv = int(interval_minutes or 15)
+    if iv not in (1, 5, 15, 30, 60):
+        iv = 15
+    syms = list(dict.fromkeys(str(s).strip() for s in (symbols or _WATCH_PRIORITY_UNIVERSE) if str(s or '').strip()))
+    if not syms:
+        return {'status': 'EMPTY', 'interval_minutes': iv, 'bars_upserted': 0}
+
+    min_gap = min(30.0, max(10.0, iv * 2.0))
+    now_m = time.monotonic()
+    if not force and (now_m - _WATCH_MINUTE_SYNC_STATE.get(iv, 0.0)) < min_gap:
+        return {'status': 'THROTTLED', 'interval_minutes': iv, 'bars_upserted': 0}
+
+    if not _WATCH_MINUTE_SYNC_LOCK.acquire(blocking=force):
+        return {'status': 'BUSY', 'interval_minutes': iv, 'bars_upserted': 0}
+    try:
+        now_m = time.monotonic()
+        if not force and (now_m - _WATCH_MINUTE_SYNC_STATE.get(iv, 0.0)) < min_gap:
+            return {'status': 'THROTTLED', 'interval_minutes': iv, 'bars_upserted': 0}
+        synced_syms = 0
+        total_bars = 0
+        for sym in syms[:32]:
+            try:
+                bars = on_demand_remote.fetch_symbol_minute_bars(
+                    sym,
+                    interval_minutes=iv,
+                    limit=400,
+                    ttl_seconds=12.0,
+                    force=force,
+                )
+                if bars:
+                    synced_syms += 1
+                    total_bars += len(bars)
+            except Exception:
+                continue
+        _WATCH_MINUTE_SYNC_STATE[iv] = time.monotonic()
+        return {
+            'status': 'OK',
+            'interval_minutes': iv,
+            'symbols_synced': synced_syms,
+            'bars_upserted': total_bars,
+        }
+    finally:
+        _WATCH_MINUTE_SYNC_LOCK.release()
+
+
+def _aggregate_today_minute_bars_ohlcv(
+    db,
+    candidate_syms: list[str],
+    today_cn: str,
+    cutoff_dt_cn: datetime,
+    disabled_ids: set[int],
+) -> dict[str, tuple[float, float, float, float, float]]:
+    """Aggregate real accumulated today's OHLCV per symbol from local `minute_bars` (`bar_time <= cutoff_dt_cn`).
+    Picks the finest available interval (`1m < 5m < 15m < 30m < 60m`) and best non-disabled source per symbol.
+    """
+    if not candidate_syms:
+        return {}
+    ph = ','.join('?' for _ in candidate_syms)
+    try:
+        rows = db.execute(
+            f'''SELECT asset_symbol, bar_time, interval_minutes, open, high, low, close, volume, source_id
+                FROM minute_bars
+                WHERE asset_symbol IN ({ph}) AND substr(bar_time, 1, 10) = ?
+                ORDER BY bar_time''',
+            [*candidate_syms, today_cn],
+        ).fetchall()
+    except Exception:
+        return {}
+
+    grouped: dict[str, dict[tuple[int, int], list[tuple[datetime, float, float, float, float, float]]]] = {}
+    for sym, bt_raw, iv_raw, o, h, l, c, v, src_id in rows:
+        if int(src_id or 0) in disabled_ids or not c or float(c) <= 0:
+            continue
+        bdt = _parse_cn_bar_dt(bt_raw)
+        if bdt is None or bdt > cutoff_dt_cn:
+            continue
+        iv = int(iv_raw or 1)
+        px_c = float(c)
+        px_o = float(o or px_c)
+        px_h = max(float(h or px_c), px_c, px_o)
+        px_l = min(float(l or px_c), px_c, px_o)
+        vol = max(0.0, float(v or 0.0))
+        grouped.setdefault(str(sym), {}).setdefault((iv, int(src_id or 0)), []).append((bdt, px_o, px_h, px_l, px_c, vol))
+
+    out: dict[str, tuple[float, float, float, float, float]] = {}
+    for sym, bucket_map in grouped.items():
+        # Prefer finest interval (smallest iv), then most bars
+        best_key = min(bucket_map.keys(), key=lambda k: (k[0], -len(bucket_map[k])))
+        seq = sorted(bucket_map[best_key], key=lambda item: item[0])
+        if not seq:
+            continue
+        agg_o = seq[0][1]
+        agg_h = max(item[2] for item in seq)
+        agg_l = min(item[3] for item in seq)
+        agg_c = seq[-1][4]
+        agg_v = sum(item[5] for item in seq)
+        out[sym] = (agg_o, agg_h, agg_l, agg_c, agg_v)
+    return out
+
+
+def _load_native_minute_bars_panel(
+    db,
+    candidate_syms: list[str],
+    interval_minutes: int,
+    cutoff_dt_cn: datetime,
+    disabled_ids: set[int],
+) -> tuple[dict[str, dict[str, tuple[float, float, float, float, float]]], list[str]]:
+    """Load strictly completed native `minute_bars` (`bar_time <= cutoff_dt_cn`) per symbol."""
+    if not candidate_syms:
+        return {}, []
+    ph = ','.join('?' for _ in candidate_syms)
+    min_date = (cutoff_dt_cn - timedelta(days=90)).strftime('%Y-%m-%d')
+    try:
+        rows = db.execute(
+            f'''SELECT asset_symbol, bar_time, open, high, low, close, volume, source_id
+                FROM minute_bars
+                WHERE asset_symbol IN ({ph}) AND interval_minutes = ? AND substr(bar_time, 1, 10) >= ?
+                ORDER BY bar_time''',
+            [*candidate_syms, int(interval_minutes), min_date],
+        ).fetchall()
+    except Exception:
+        return {}, []
+
+    # Per-symbol source selection (prefer non-disabled source with most completed bars)
+    per_sym_src: dict[str, dict[int, dict[str, tuple[float, float, float, float, float]]]] = {}
+    for sym, bt_raw, o, h, l, c, v, src_id in rows:
+        sid_i = int(src_id or 0)
+        if sid_i in disabled_ids or not c or float(c) <= 0:
+            continue
+        bdt = _parse_cn_bar_dt(bt_raw)
+        if bdt is None or bdt > cutoff_dt_cn:
+            continue
+        bt_key = bdt.strftime('%Y-%m-%d %H:%M:%S')
+        px_c = float(c)
+        px_o = float(o or px_c)
+        px_h = max(float(h or px_c), px_c, px_o)
+        px_l = min(float(l or px_c), px_c, px_o)
+        vol = max(float(v or 0.0), 1.0)
+        per_sym_src.setdefault(str(sym), {}).setdefault(sid_i, {})[bt_key] = (px_o, px_h, px_l, px_c, vol)
+
+    by_sym: dict[str, dict[str, tuple[float, float, float, float, float]]] = {}
+    all_times: set[str] = set()
+    for sym, src_map in per_sym_src.items():
+        best_sid = max(src_map.keys(), key=lambda sid_k: (len(src_map[sid_k]), max(src_map[sid_k].keys())))
+        by_sym[sym] = src_map[best_sid]
+        all_times.update(src_map[best_sid].keys())
+    return by_sym, sorted(all_times)
+
+
+def _fetch_live_prices_and_quotes(
+    db,
+    tables: set[str],
+    candidate_syms: list[str],
+    eval_now_cn: datetime,
+    eval_today_cn: str,
+    disabled_ids: set[int],
+    now_dt: datetime | None,
+) -> tuple[dict[str, float], dict[str, dict]]:
+    """Return latest live prices and today's quote details (`open, high, low, price, volume, observed_at`)
+    respecting `now_dt` point-in-time cutoff without mutating DB.
+    """
+    live_prices: dict[str, float] = {}
+    today_quotes: dict[str, dict] = {}
+    if 'quote_snapshots' in tables:
+        q_cols = {r[1] for r in db.execute('PRAGMA table_info(quote_snapshots)')}
+        has_ohlcv = all(col in q_cols for col in ('open', 'high', 'low', 'volume'))
+        sel_cols = 'price, observed_at, open, high, low, volume' if has_ohlcv else 'price, observed_at, NULL, NULL, NULL, NULL'
+        for sym in candidate_syms:
+            if now_dt is not None:
+                q_rows = db.execute(
+                    f'SELECT {sel_cols} FROM quote_snapshots WHERE asset_symbol=? AND substr(observed_at, 1, 10) <= ? ORDER BY observed_at DESC, rowid DESC LIMIT 8',
+                    (sym, eval_today_cn),
+                ).fetchall()
+            else:
+                q_rows = db.execute(
+                    f'SELECT {sel_cols} FROM quote_snapshots WHERE asset_symbol=? ORDER BY observed_at DESC, rowid DESC LIMIT 1',
+                    (sym,),
+                ).fetchall()
+            chosen = None
+            for qr in q_rows:
+                if not qr[0] or float(qr[0]) <= 0:
+                    continue
+                if now_dt is not None:
+                    obs_raw = str(qr[1] or '').strip()
+                    obs_dt = _parse_cn_bar_dt(obs_raw) if len(obs_raw) > 10 else None
+                    if obs_dt is not None and obs_dt > eval_now_cn:
+                        continue
+                chosen = qr
+                break
+            if chosen is not None:
+                px = round(float(chosen[0]), 4)
+                obs_d = str(chosen[1] or '')[:10]
+                live_prices[sym] = px
+                if obs_d == eval_today_cn:
+                    today_quotes[sym] = {
+                        'price': px,
+                        'open': float(chosen[2]) if chosen[2] and float(chosen[2]) > 0 else None,
+                        'high': float(chosen[3]) if chosen[3] and float(chosen[3]) > 0 else None,
+                        'low': float(chosen[4]) if chosen[4] and float(chosen[4]) > 0 else None,
+                        'volume': float(chosen[5]) if chosen[5] and float(chosen[5]) > 0 else 0.0,
+                        'observed_at': str(chosen[1] or ''),
+                    }
+    if 'market_daily_bars' in tables:
+        for sym in candidate_syms:
+            if sym in live_prices:
+                continue
+            if now_dt is not None:
+                b_rows = db.execute(
+                    "SELECT close, source_id FROM market_daily_bars WHERE asset_symbol=? AND adjust_mode='none' AND substr(trade_date, 1, 10) <= ? ORDER BY trade_date DESC LIMIT 5",
+                    (sym, eval_today_cn),
+                ).fetchall()
+            else:
+                b_rows = db.execute(
+                    "SELECT close, source_id FROM market_daily_bars WHERE asset_symbol=? AND adjust_mode='none' ORDER BY trade_date DESC LIMIT 5",
+                    (sym,),
+                ).fetchall()
+            for bc, bsid in b_rows:
+                if int(bsid or 0) not in disabled_ids and bc and float(bc) > 0:
+                    live_prices[sym] = round(float(bc), 4)
+                    break
+    return live_prices, today_quotes
 
 
 def sync_watch_market_data(candidate_syms=None, *, force: bool = False) -> dict:
@@ -1277,24 +1762,51 @@ def compute_watch_strategy_signal(
 ) -> dict:
     """Evaluate a watched user-domain strategy against real SQLite OHLCV bars + latest quote_snapshots
     to produce concrete 100-share-lot BUY / SELL / REBALANCE legs.
-    Never mutates `user_watch_strategies`. Gracefully returns `has_signal=False` when market bars are absent.
+    Supports:
+      - Daily `pre_close` (14:45-14:57 window, real accumulated intraday OHLCV, `rebalance_days` cadence)
+      - Daily `next_open` (strictly completed prior-day bars `trade_date < today_cn`, `rebalance_days` cadence)
+      - Minute `5m`/`15m`/`30m`/`60m` (completed native `minute_bars`, `rebalance_bars` cadence)
+      - Real-time intraday risk discipline across ALL modes (hard stop-loss, trailing stop, take-profit,
+        account max drawdown, single-day loss redline).
+    Strictly read-only on `conn` (never mutates `user_watch_strategies`).
     """
     import numpy as np
     import pandas as pd
 
+    state_pre = json.loads(row_dict.get('state_json') or '{}')
+    watch_config = _normalize_watch_config(None, prev_cfg=state_pre.get('watch_config'))
+    bar_granularity = watch_config['bar_granularity']
+    execution_timing = watch_config['execution_timing']
+    rebalance_days = int(watch_config['rebalance_days'])
+    rebalance_bars = int(watch_config['rebalance_bars'])
+    is_minute_mode = bar_granularity in _MINUTE_GRANULARITY_INTERVALS
+    minute_iv = _MINUTE_GRANULARITY_INTERVALS.get(bar_granularity, 0)
+
     own = conn is None
     if own or sync_remote:
         try:
-            st_pre = json.loads(row_dict.get('state_json') or '{}')
-            held_pre = [str(p.get('symbol') or '').strip() for p in (st_pre.get('positions') or []) if float(p.get('quantity') or 0) > 0 and p.get('symbol')]
-            sync_watch_market_data([*held_pre, *_WATCH_PRIORITY_UNIVERSE], force=False)
+            held_pre = [
+                str(p.get('symbol') or '').strip()
+                for p in (state_pre.get('positions') or [])
+                if float(p.get('quantity') or 0) > 0 and p.get('symbol')
+            ]
+            cfg_syms_pre = watch_config.get('symbols') or list(_WATCH_PRIORITY_UNIVERSE)
+            sync_syms_pre = list(dict.fromkeys([*held_pre, *cfg_syms_pre]))
+            if is_minute_mode:
+                sync_watch_minute_bars(sync_syms_pre, minute_iv, force=False)
+            else:
+                sync_watch_market_data(sync_syms_pre, force=False)
+                if execution_timing == 'pre_close':
+                    sync_watch_minute_bars(sync_syms_pre, 5, force=False)
         except Exception:
             pass
     db = connect() if own else conn
     try:
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if 'market_daily_bars' not in tables:
-            return {'has_signal': False, 'reason': 'NO_MARKET_TABLE'}
+        if not is_minute_mode and 'market_daily_bars' not in tables:
+            return {'has_signal': False, 'reason': 'NO_MARKET_TABLE', 'bar_granularity': bar_granularity, 'execution_timing': execution_timing}
+        if is_minute_mode and 'minute_bars' not in tables and 'market_daily_bars' not in tables:
+            return {'has_signal': False, 'reason': 'NO_MARKET_TABLE', 'bar_granularity': bar_granularity, 'execution_timing': execution_timing}
 
         strategy_id = str(row_dict.get('strategy_id') or '').strip()
         title = str(row_dict.get('title') or strategy_id).strip()
@@ -1302,9 +1814,18 @@ def compute_watch_strategy_signal(
         stop_loss_pct = float(row_dict.get('stop_loss_pct') or 10.0)
         fee_bps = float(row_dict.get('fee_bps') or 2.0)
         stop_r = max(0.005, stop_loss_pct / 100.0)
-        state = json.loads(row_dict.get('state_json') or '{}')
+        max_exp_frac = max(0.05, min(1.0, float(watch_config['max_exposure_pct']) / 100.0))
+        max_dd_pct = float(watch_config['max_drawdown_pct'])
+        max_daily_loss_pct = float(watch_config['max_daily_loss_pct'])
+        trailing_stop_pct = watch_config.get('trailing_stop_pct')
+        take_profit_pct = watch_config.get('take_profit_pct')
+        max_pos_pct = watch_config.get('max_position_pct')
+        top_n = watch_config.get('top_n')
+
+        state = dict(state_pre)
         cash = float(state.get('cash', initial_cash))
         cur_positions = [dict(p) for p in (state.get('positions') or []) if int(p.get('quantity') or 0) > 0]
+        is_initial_entry = len(cur_positions) == 0
 
         names = dict(_WATCH_DEFAULT_NAMES)
         if 'assets' in tables:
@@ -1323,96 +1844,31 @@ def compute_watch_strategy_signal(
                     disabled_ids.add(int(s_id))
 
         held_syms = [str(p.get('symbol') or '').strip() for p in cur_positions if p.get('symbol')]
-        candidate_syms = list(dict.fromkeys([*held_syms, *_WATCH_PRIORITY_UNIVERSE]))
-        ph = ','.join('?' for _ in candidate_syms)
+        base_universe = watch_config['symbols'] if watch_config.get('symbols') else list(_WATCH_PRIORITY_UNIVERSE)
+        candidate_syms = list(dict.fromkeys([*held_syms, *base_universe]))
         eval_now_cn = _coerce_cn_dt(now_dt)
         eval_today_cn = eval_now_cn.strftime('%Y-%m-%d')
-        cutoff_dt = (eval_now_cn - timedelta(days=220)).strftime('%Y-%m-%d')
-        if now_dt is not None:
-            bar_rows = db.execute(
-                f'''SELECT asset_symbol, trade_date, open, high, low, close, volume, source_id
-                    FROM market_daily_bars
-                    WHERE asset_symbol IN ({ph}) AND adjust_mode='none' AND trade_date >= ? AND substr(trade_date, 1, 10) <= ?
-                    ORDER BY trade_date''',
-                [*candidate_syms, cutoff_dt, eval_today_cn],
-            ).fetchall()
-        else:
-            bar_rows = db.execute(
-                f'''SELECT asset_symbol, trade_date, open, high, low, close, volume, source_id
-                    FROM market_daily_bars
-                    WHERE asset_symbol IN ({ph}) AND adjust_mode='none' AND trade_date >= ?
-                    ORDER BY trade_date''',
-                [*candidate_syms, cutoff_dt],
-            ).fetchall()
 
-        by_sym: dict[str, dict[str, tuple[float, float, float, float, float]]] = {}
-        all_dates: set[str] = set()
-        for sym, dt, o, h, l, c, v, src_id in bar_rows:
-            if int(src_id or 0) in disabled_ids or not c or float(c) <= 0:
-                continue
-            d_s = str(dt)[:10]
-            px_c = float(c)
-            all_dates.add(d_s)
-            by_sym.setdefault(str(sym), {})[d_s] = (
-                float(o or px_c),
-                max(float(h or px_c), px_c),
-                min(float(l or px_c), px_c),
-                px_c,
-                max(float(v or 1.0e5), 1.0),
-            )
+        # 0. Load live prices (quote_snapshots -> minute_bars -> daily_bars) for real-time risk discipline & execution pricing
+        live_prices, today_quotes = _fetch_live_prices_and_quotes(
+            db, tables, candidate_syms, eval_now_cn, eval_today_cn, disabled_ids, now_dt
+        )
+        today_min_ohlcv: dict[str, tuple[float, float, float, float, float]] = {}
+        if 'minute_bars' in tables:
+            today_min_ohlcv = _aggregate_today_minute_bars_ohlcv(db, candidate_syms, eval_today_cn, eval_now_cn, disabled_ids)
+            for sym, tup in today_min_ohlcv.items():
+                if sym not in live_prices and tup[3] > 0:
+                    live_prices[sym] = round(float(tup[3]), 4)
 
-        if len(all_dates) < 20:
-            return {'has_signal': False, 'reason': 'INSUFFICIENT_MARKET_BARS'}
-
-        max_bar_dt = max(all_dates)
-        if 'quote_snapshots' in tables:
-            for sym in list(by_sym.keys()):
-                if now_dt is not None:
-                    q = db.execute(
-                        'SELECT price, observed_at FROM quote_snapshots WHERE asset_symbol=? AND substr(observed_at, 1, 10) <= ? ORDER BY observed_at DESC, rowid DESC LIMIT 1',
-                        (sym, eval_today_cn),
-                    ).fetchone()
-                else:
-                    q = db.execute(
-                        'SELECT price, observed_at FROM quote_snapshots WHERE asset_symbol=? ORDER BY observed_at DESC, rowid DESC LIMIT 1',
-                        (sym,),
-                    ).fetchone()
-                if q and q[0] and float(q[0]) > 0:
-                    px = float(q[0])
-                    obs_d = str(q[1] or '')[:10] or max_bar_dt
-                    if obs_d >= max_bar_dt and (now_dt is None or obs_d <= eval_today_cn):
-                        prev = by_sym[sym].get(obs_d)
-                        if prev:
-                            by_sym[sym][obs_d] = (prev[0], max(prev[1], px), min(prev[2], px), px, prev[4])
-                        else:
-                            all_dates.add(obs_d)
-                            by_sym[sym][obs_d] = (px, px, px, px, 1.0e5)
-
-        dates = sorted(all_dates)[-120:]
-        valid_syms = [s for s in candidate_syms if s in by_sym and len(by_sym[s]) >= 20]
-        if len(valid_syms) < 3:
-            return {'has_signal': False, 'reason': 'INSUFFICIENT_UNIVERSE'}
-
-        close_df = pd.DataFrame(
-            {s: [by_sym[s].get(d, (np.nan,) * 5)[3] for d in dates] for s in valid_syms}, index=dates, dtype=float
-        ).ffill().bfill()
-        high_df = pd.DataFrame(
-            {s: [by_sym[s].get(d, (np.nan,) * 5)[1] for d in dates] for s in valid_syms}, index=dates, dtype=float
-        ).ffill().bfill()
-        low_df = pd.DataFrame(
-            {s: [by_sym[s].get(d, (np.nan,) * 5)[2] for d in dates] for s in valid_syms}, index=dates, dtype=float
-        ).ffill().bfill()
-        vol_df = pd.DataFrame(
-            {s: [by_sym[s].get(d, (np.nan,) * 5)[4] for d in dates] for s in valid_syms}, index=dates, dtype=float
-        ).ffill().fillna(1.0e5)
-
-        live_prices = {s: round(float(close_df[s].iloc[-1]), 4) for s in valid_syms if float(close_df[s].iloc[-1]) > 0}
-
-        # 1. Check stop-loss / take-profit discipline triggers on existing positions (respecting A-share T+1)
+        # 1. Full Intraday Risk Discipline (Active Every 10s During Trading Hours in ALL Modes)
         t1_locked_map = _compute_t1_locked_qty_map(state, eval_today_cn)
         forced_sell_syms: set[str] = set()
+        take_profit_trim_map: dict[str, int] = {}
         stop_reasons: list[str] = []
+        take_profit_reasons: list[str] = []
+        peak_prices_update: dict[str, float] = {}
         live_pos_val = 0.0
+
         for p in cur_positions:
             psym = str(p.get('symbol') or '').strip()
             pqty = int(p.get('quantity') or 0)
@@ -1421,21 +1877,461 @@ def compute_watch_strategy_signal(
             if ppx > 0:
                 live_prices[psym] = round(ppx, 4)
             live_pos_val += pqty * ppx
+
+            prev_peak = float(p.get('peak_price') or 0.0)
+            new_peak = round(max(prev_peak, pcost, ppx), 4)
+            if new_peak > prev_peak + 1e-6:
+                peak_prices_update[psym] = new_peak
+
             sellable_pqty = max(0, pqty - t1_locked_map.get(psym, 0))
+            disp_nm = _clean_asset_display_name(psym, p.get('name') or names.get(psym, psym))
+
+            # (a) Hard stop-loss
             sl_line = float((p.get('lines') or {}).get('stop_loss') or (pcost * (1.0 - stop_r)))
-            if sellable_pqty > 0 and ppx > 0 and sl_line > 0 and ppx <= sl_line:
+            if pcost > 0:
+                sl_line = max(sl_line, round(pcost * (1.0 - stop_r), 4))
+            if sellable_pqty > 0 and ppx > 0 and sl_line > 0 and ppx <= sl_line + 1e-8:
                 forced_sell_syms.add(psym)
-                stop_reasons.append(f"{_clean_asset_display_name(psym, p.get('name') or names.get(psym, psym))}({psym}) 现价 ¥{ppx:.4f} 触及止损线 ¥{sl_line:.4f}")
+                stop_reasons.append(f"{disp_nm}({psym}) 现价 ¥{ppx:.4f} 触及硬止损线 ¥{sl_line:.4f}")
+                continue
+
+            # (b) Trailing stop
+            if trailing_stop_pct is not None and trailing_stop_pct > 0 and new_peak > 0:
+                ts_line = round(new_peak * (1.0 - float(trailing_stop_pct) / 100.0), 4)
+                if sellable_pqty > 0 and ppx > 0 and ppx <= ts_line + 1e-8:
+                    forced_sell_syms.add(psym)
+                    stop_reasons.append(f"{disp_nm}({psym}) 现价 ¥{ppx:.4f} 自高点 ¥{new_peak:.4f} 回撤触及移动止损线 ¥{ts_line:.4f}")
+                    continue
+
+            # (c) Take-profit (trim 65% of sellable shares)
+            if take_profit_pct is not None and take_profit_pct > 0 and pcost > 0:
+                tp_line = round(pcost * (1.0 + float(take_profit_pct) / 100.0), 4)
+                if sellable_pqty > 0 and ppx > 0 and ppx >= tp_line - 1e-8:
+                    trim_qty = (int(sellable_pqty * 0.65) // 100) * 100
+                    if trim_qty < 100 and sellable_pqty >= 100:
+                        trim_qty = 100
+                    if trim_qty > 0:
+                        take_profit_trim_map[psym] = min(sellable_pqty, trim_qty)
+                        take_profit_reasons.append(f"{disp_nm}({psym}) 现价 ¥{ppx:.4f} 触及止盈线 ¥{tp_line:.4f}（减仓 65%）")
 
         live_equity = round(max(0.0, cash) + live_pos_val, 2)
         if live_equity < 500.0:
-            return {'has_signal': False, 'reason': 'EQUITY_TOO_LOW'}
+            return {'has_signal': False, 'reason': 'EQUITY_TOO_LOW', 'bar_granularity': bar_granularity, 'execution_timing': execution_timing}
 
-        # 2. Execute strategy's verified `generate_target_weights` (or classic template)
+        # (d) Account Max Drawdown & Single-Day Loss Redline
+        curve_max = max(
+            (float(pt.get('value') or 0.0) for pt in (state.get('curve') or []) if isinstance(pt, dict)),
+            default=0.0,
+        )
+        prev_peak_eq = float(state.get('peak_equity') or 0.0)
+        peak_equity = round(max(prev_peak_eq, initial_cash, curve_max, live_equity), 2)
+        cur_dd_pct = ((peak_equity - live_equity) / peak_equity) * 100.0 if peak_equity > 0 else 0.0
+
+        day_ref_equity = 0.0
+        prev_day_date = str(state.get('prev_day_date') or '').strip()[:10]
+        sod_date = str(state.get('start_of_day_date') or '').strip()[:10]
+        if state.get('prev_day_equity') and prev_day_date and prev_day_date < eval_today_cn:
+            day_ref_equity = float(state['prev_day_equity'])
+        elif state.get('start_of_day_equity') and sod_date == eval_today_cn:
+            day_ref_equity = float(state['start_of_day_equity'])
+        elif cur_positions and 'market_daily_bars' in tables:
+            prior_mv = 0.0
+            all_prior_ok = True
+            for p in cur_positions:
+                psym = str(p.get('symbol') or '').strip()
+                pqty = int(p.get('quantity') or 0)
+                pr = db.execute(
+                    "SELECT close, source_id FROM market_daily_bars WHERE asset_symbol=? AND adjust_mode='none' AND substr(trade_date, 1, 10) < ? ORDER BY trade_date DESC LIMIT 5",
+                    (psym, eval_today_cn),
+                ).fetchall()
+                p_prev_px = next((float(c_v) for c_v, s_v in pr if int(s_v or 0) not in disabled_ids and c_v and float(c_v) > 0), 0.0)
+                if p_prev_px > 0:
+                    prior_mv += pqty * p_prev_px
+                else:
+                    all_prior_ok = False
+                    break
+            if all_prior_ok and prior_mv > 0:
+                day_ref_equity = round(max(0.0, cash) + prior_mv, 2)
+        if day_ref_equity <= 0:
+            day_ref_equity = float(state.get('equity') or initial_cash)
+
+        day_ret_pct = ((live_equity / day_ref_equity) - 1.0) * 100.0 if day_ref_equity > 0 else 0.0
+
+        account_derisk_sell_ratio = 0.0
+        if cur_positions and cur_dd_pct >= max_dd_pct:
+            account_derisk_sell_ratio = max(account_derisk_sell_ratio, 0.52)
+            stop_reasons.append(f"账户回撤 {cur_dd_pct:.2f}% 触及最大回撤红线 {max_dd_pct:.1f}%")
+        if cur_positions and day_ret_pct <= -max_daily_loss_pct:
+            account_derisk_sell_ratio = max(account_derisk_sell_ratio, 0.65)
+            stop_reasons.append(f"账户当日亏损 {day_ret_pct:.2f}% 触及单日亏损红线 -{max_daily_loss_pct:.1f}%")
+
+        all_risk_reasons = [*stop_reasons, *take_profit_reasons]
+        risk_triggered = bool(all_risk_reasons)
+        stop_loss_triggered = bool(stop_reasons)
+
+        state_updates: dict = {}
+        if peak_prices_update:
+            state_updates['peak_prices'] = peak_prices_update
+        if peak_equity > prev_peak_eq + 0.01:
+            state_updates['peak_equity'] = peak_equity
+        if sod_date != eval_today_cn:
+            if sod_date and sod_date < eval_today_cn and state.get('equity'):
+                state_updates['prev_day_date'] = sod_date
+                state_updates['prev_day_equity'] = round(float(state.get('equity') or day_ref_equity), 2)
+            state_updates['start_of_day_date'] = eval_today_cn
+            state_updates['start_of_day_equity'] = round(day_ref_equity, 2)
+
+        def _build_risk_only_response(as_of_lbl: str, as_of_bar: str | None = None) -> dict:
+            cur_qty_m = {str(p['symbol']): int(p.get('quantity') or 0) for p in cur_positions if p.get('symbol')}
+            risk_sell_legs: list[dict] = []
+            for sym, c_qty in cur_qty_m.items():
+                sellable_qty = max(0, c_qty - t1_locked_map.get(sym, 0))
+                if sellable_qty <= 0:
+                    continue
+                px = live_prices.get(sym) or float(next((p.get('current_price') or p.get('cost_price') for p in cur_positions if p.get('symbol') == sym), 0.0))
+                if px <= 0:
+                    continue
+                if sym in forced_sell_syms:
+                    sell_qty = sellable_qty
+                elif sym in take_profit_trim_map:
+                    sell_qty = min(sellable_qty, take_profit_trim_map[sym])
+                elif account_derisk_sell_ratio > 0:
+                    sell_qty = (int(sellable_qty * account_derisk_sell_ratio) // 100) * 100
+                    if sell_qty < 100 and sellable_qty >= 100:
+                        sell_qty = 100
+                    sell_qty = min(sellable_qty, sell_qty)
+                else:
+                    continue
+                if sell_qty <= 0:
+                    continue
+                risk_sell_legs.append({
+                    'action': 'SELL',
+                    'symbol': sym,
+                    'name': _clean_asset_display_name(sym, names.get(sym, sym)),
+                    'price': round(px, 4),
+                    'quantity': int(sell_qty),
+                })
+            if not risk_sell_legs:
+                return {
+                    'has_signal': False,
+                    'reason': 'T1_LOCKED_RISK_DEFER',
+                    'as_of_date': as_of_lbl[:10],
+                    'as_of_bar_time': as_of_bar,
+                    'bar_granularity': bar_granularity,
+                    'execution_timing': execution_timing,
+                    'stop_loss_triggered': stop_loss_triggered,
+                    'risk_triggered': True,
+                    'state_updates': state_updates,
+                }
+            act = 'SELL' if len(risk_sell_legs) == 1 else 'REBALANCE'
+            sig_parts = ','.join(f"{lg['action']}:{lg['symbol']}:{lg['quantity']}" for lg in risk_sell_legs)
+            stamp_key = as_of_bar or as_of_lbl
+            return {
+                'has_signal': True,
+                'strategy_id': strategy_id,
+                'strategy_title': title,
+                'action': act,
+                'legs': risk_sell_legs,
+                'reason': f"盯盘盘中风控即时触发：{'；'.join(all_risk_reasons)}",
+                'as_of_date': as_of_lbl[:10],
+                'as_of_bar_time': as_of_bar,
+                'bar_granularity': bar_granularity,
+                'execution_timing': execution_timing,
+                'signature': f"{stamp_key}|RISK|{act}|{sig_parts}",
+                'stop_loss_triggered': stop_loss_triggered,
+                'risk_triggered': True,
+                'is_risk_only': True,
+                't1_locked_symbols': {k: v for k, v in t1_locked_map.items() if v > 0},
+                'state_updates': state_updates,
+            }
+
+        # 2. Mode-Specific Window, Cadence & OHLCV Panel Assembly
+        close_df = None
+        high_df = None
+        low_df = None
+        vol_df = None
+        as_of_date = eval_today_cn
+        as_of_bar_time: str | None = None
+        today_volumes_used: dict[str, float] = {}
+
+        if is_minute_mode:
+            # --- Intraday Minute-Bar Mode (5m / 15m / 30m / 60m) ---
+            cutoff_bar_dt = _last_completed_bar_time_cn(eval_now_cn, minute_iv)
+            by_sym_min, all_bar_times = (
+                _load_native_minute_bars_panel(db, candidate_syms, minute_iv, cutoff_bar_dt, disabled_ids)
+                if 'minute_bars' in tables
+                else ({}, [])
+            )
+            if len(all_bar_times) < 20:
+                if risk_triggered:
+                    return _build_risk_only_response(eval_today_cn, all_bar_times[-1] if all_bar_times else None)
+                return {
+                    'has_signal': False,
+                    'reason': 'INSUFFICIENT_MINUTE_BARS',
+                    'bar_granularity': bar_granularity,
+                    'execution_timing': execution_timing,
+                    'state_updates': state_updates,
+                }
+
+            latest_bar_time = all_bar_times[-1]
+            as_of_bar_time = latest_bar_time
+            as_of_date = latest_bar_time[:10]
+            last_eval_bar = _canonical_bar_time_str(state.get('last_evaluated_bar_time') or '')
+
+            allow_regular = True
+            defer_reason = ''
+            if not is_initial_entry and last_eval_bar:
+                bars_since = sum(1 for bt in all_bar_times if bt > last_eval_bar)
+                if bars_since <= 0:
+                    allow_regular = False
+                    defer_reason = 'SAME_BAR_ALREADY_EVALUATED'
+                elif bars_since < rebalance_bars:
+                    allow_regular = False
+                    defer_reason = 'REBALANCE_BAR_CADENCE_WAIT'
+
+            if not allow_regular:
+                if risk_triggered:
+                    return _build_risk_only_response(as_of_date, as_of_bar_time)
+                return {
+                    'has_signal': False,
+                    'reason': defer_reason,
+                    'as_of_date': as_of_date,
+                    'as_of_bar_time': as_of_bar_time,
+                    'bar_granularity': bar_granularity,
+                    'execution_timing': execution_timing,
+                    'state_updates': state_updates,
+                }
+
+            bar_times = all_bar_times[-240:]
+            valid_syms = [s for s in candidate_syms if s in by_sym_min and len(by_sym_min[s]) >= 20]
+            if not valid_syms:
+                if risk_triggered:
+                    return _build_risk_only_response(as_of_date, as_of_bar_time)
+                return {
+                    'has_signal': False,
+                    'reason': 'INSUFFICIENT_UNIVERSE',
+                    'as_of_date': as_of_date,
+                    'as_of_bar_time': as_of_bar_time,
+                    'bar_granularity': bar_granularity,
+                    'execution_timing': execution_timing,
+                    'state_updates': state_updates,
+                }
+
+            close_df = pd.DataFrame(
+                {s: [by_sym_min[s].get(bt, (np.nan,) * 5)[3] for bt in bar_times] for s in valid_syms}, index=bar_times, dtype=float
+            ).ffill().bfill()
+            high_df = pd.DataFrame(
+                {s: [by_sym_min[s].get(bt, (np.nan,) * 5)[1] for bt in bar_times] for s in valid_syms}, index=bar_times, dtype=float
+            ).ffill().bfill()
+            low_df = pd.DataFrame(
+                {s: [by_sym_min[s].get(bt, (np.nan,) * 5)[2] for bt in bar_times] for s in valid_syms}, index=bar_times, dtype=float
+            ).ffill().bfill()
+            vol_df = pd.DataFrame(
+                {s: [by_sym_min[s].get(bt, (np.nan,) * 5)[4] for bt in bar_times] for s in valid_syms}, index=bar_times, dtype=float
+            ).ffill().bfill().fillna(1.0)
+            for s in valid_syms:
+                if s not in live_prices and float(close_df[s].iloc[-1]) > 0:
+                    live_prices[s] = round(float(close_df[s].iloc[-1]), 4)
+
+        else:
+            # --- Daily Mode (bar_granularity == '1d') ---
+            if execution_timing == 'pre_close' and not is_initial_entry:
+                if not _is_in_pre_close_window(eval_now_cn, candidate_syms):
+                    if risk_triggered:
+                        return _build_risk_only_response(eval_today_cn)
+                    return {
+                        'has_signal': False,
+                        'reason': 'AWAITING_PRE_CLOSE_WINDOW',
+                        'as_of_date': eval_today_cn,
+                        'bar_granularity': bar_granularity,
+                        'execution_timing': execution_timing,
+                        'state_updates': state_updates,
+                    }
+
+            ph = ','.join('?' for _ in candidate_syms)
+            cutoff_dt_str = (eval_now_cn - timedelta(days=220)).strftime('%Y-%m-%d')
+            if execution_timing == 'next_open':
+                # Strictly completed prior-day daily bars (trade_date < today_cn)
+                bar_rows = db.execute(
+                    f'''SELECT asset_symbol, trade_date, open, high, low, close, volume, source_id
+                        FROM market_daily_bars
+                        WHERE asset_symbol IN ({ph}) AND adjust_mode='none'
+                          AND trade_date >= ? AND substr(trade_date, 1, 10) < ?
+                        ORDER BY trade_date''',
+                    [*candidate_syms, cutoff_dt_str, eval_today_cn],
+                ).fetchall()
+            elif now_dt is not None:
+                bar_rows = db.execute(
+                    f'''SELECT asset_symbol, trade_date, open, high, low, close, volume, source_id
+                        FROM market_daily_bars
+                        WHERE asset_symbol IN ({ph}) AND adjust_mode='none'
+                          AND trade_date >= ? AND substr(trade_date, 1, 10) <= ?
+                        ORDER BY trade_date''',
+                    [*candidate_syms, cutoff_dt_str, eval_today_cn],
+                ).fetchall()
+            else:
+                bar_rows = db.execute(
+                    f'''SELECT asset_symbol, trade_date, open, high, low, close, volume, source_id
+                        FROM market_daily_bars
+                        WHERE asset_symbol IN ({ph}) AND adjust_mode='none' AND trade_date >= ?
+                        ORDER BY trade_date''',
+                    [*candidate_syms, cutoff_dt_str],
+                ).fetchall()
+
+            by_sym: dict[str, dict[str, tuple[float, float, float, float, float]]] = {}
+            all_dates: set[str] = set()
+            for sym, dt, o, h, l, c, v, src_id in bar_rows:
+                if int(src_id or 0) in disabled_ids or not c or float(c) <= 0:
+                    continue
+                d_s = str(dt)[:10]
+                px_c = float(c)
+                all_dates.add(d_s)
+                by_sym.setdefault(str(sym), {})[d_s] = (
+                    float(o or px_c),
+                    max(float(h or px_c), px_c),
+                    min(float(l or px_c), px_c),
+                    px_c,
+                    max(float(v or 0.0), 1.0),
+                )
+
+            if len(all_dates) < 20:
+                if risk_triggered:
+                    return _build_risk_only_response(eval_today_cn)
+                return {
+                    'has_signal': False,
+                    'reason': 'INSUFFICIENT_MARKET_BARS',
+                    'bar_granularity': bar_granularity,
+                    'execution_timing': execution_timing,
+                    'state_updates': state_updates,
+                }
+
+            # Check daily rebalance cadence (`trading_days_since >= rebalance_days`) for existing holdings
+            if not is_initial_entry:
+                last_reb_date = str(state.get('last_rebalance_trade_date') or state.get('last_confirmed_trade_date') or '').strip()[:10]
+                if last_reb_date:
+                    td_since = _count_trading_days_since(all_dates, last_reb_date, eval_today_cn)
+                    if td_since < rebalance_days:
+                        if risk_triggered:
+                            return _build_risk_only_response(eval_today_cn)
+                        return {
+                            'has_signal': False,
+                            'reason': 'REBALANCE_CADENCE_WAIT',
+                            'as_of_date': max(all_dates),
+                            'trading_days_since': td_since,
+                            'rebalance_days': rebalance_days,
+                            'bar_granularity': bar_granularity,
+                            'execution_timing': execution_timing,
+                            'state_updates': state_updates,
+                        }
+
+            # For `pre_close`, assemble real accumulated intraday OHLCV for `eval_today_cn` (summing real today's `minute_bars` volume, NEVER fake 1.0e5!)
+            if execution_timing == 'pre_close':
+                max_bar_dt = max(all_dates)
+                for sym in list(by_sym.keys()):
+                    m_agg = today_min_ohlcv.get(sym)
+                    q_info = today_quotes.get(sym)
+                    if not m_agg and not q_info:
+                        continue
+                    prev_today = by_sym[sym].get(eval_today_cn)
+                    prior_vols = [vals[4] for d_k, vals in sorted(by_sym[sym].items()) if d_k < eval_today_cn and vals[4] > 0]
+                    fallback_prior_vol = prior_vols[-1] if prior_vols else 1.0
+
+                    if m_agg is not None:
+                        o_v, h_v, l_v, c_v, v_min = m_agg
+                        if q_info and q_info['price'] > 0:
+                            q_px = q_info['price']
+                            c_v = q_px
+                            h_v = max(h_v, q_px, q_info['high'] or q_px)
+                            l_v = min(l_v, q_px, q_info['low'] or q_px)
+                            if q_info['open']:
+                                o_v = q_info['open']
+                        q_vol = float(q_info['volume'] or 0.0) if q_info else 0.0
+                        prev_v = float(prev_today[4]) if (prev_today and prev_today[4] > 0) else 0.0
+                        real_vol = max(v_min, q_vol, prev_v)
+                        if real_vol <= 0:
+                            real_vol = fallback_prior_vol
+                        all_dates.add(eval_today_cn)
+                        by_sym[sym][eval_today_cn] = (o_v, h_v, l_v, c_v, real_vol)
+                        today_volumes_used[sym] = real_vol
+                    elif q_info is not None and eval_today_cn >= max_bar_dt:
+                        q_px = q_info['price']
+                        if prev_today:
+                            real_vol = max(float(prev_today[4] or 0.0), float(q_info['volume'] or 0.0))
+                            if real_vol <= 0:
+                                real_vol = fallback_prior_vol
+                            by_sym[sym][eval_today_cn] = (
+                                prev_today[0],
+                                max(prev_today[1], q_px, q_info['high'] or q_px),
+                                min(prev_today[2], q_px, q_info['low'] or q_px),
+                                q_px,
+                                real_vol,
+                            )
+                            today_volumes_used[sym] = real_vol
+                        else:
+                            real_vol = float(q_info['volume'] or 0.0) or fallback_prior_vol
+                            all_dates.add(eval_today_cn)
+                            by_sym[sym][eval_today_cn] = (
+                                q_info['open'] or q_px,
+                                max(q_px, q_info['high'] or q_px),
+                                min(q_px, q_info['low'] or q_px),
+                                q_px,
+                                real_vol,
+                            )
+                            today_volumes_used[sym] = real_vol
+
+            dates = sorted(all_dates)[-120:]
+            as_of_date = dates[-1]
+            valid_syms = [s for s in candidate_syms if s in by_sym and len(by_sym[s]) >= 20]
+            min_required_syms = 1 if watch_config.get('symbols') else 3
+            if len(valid_syms) < min_required_syms:
+                if risk_triggered:
+                    return _build_risk_only_response(as_of_date)
+                return {
+                    'has_signal': False,
+                    'reason': 'INSUFFICIENT_UNIVERSE',
+                    'as_of_date': as_of_date,
+                    'bar_granularity': bar_granularity,
+                    'execution_timing': execution_timing,
+                    'state_updates': state_updates,
+                }
+
+            close_df = pd.DataFrame(
+                {s: [by_sym[s].get(d, (np.nan,) * 5)[3] for d in dates] for s in valid_syms}, index=dates, dtype=float
+            ).ffill().bfill()
+            high_df = pd.DataFrame(
+                {s: [by_sym[s].get(d, (np.nan,) * 5)[1] for d in dates] for s in valid_syms}, index=dates, dtype=float
+            ).ffill().bfill()
+            low_df = pd.DataFrame(
+                {s: [by_sym[s].get(d, (np.nan,) * 5)[2] for d in dates] for s in valid_syms}, index=dates, dtype=float
+            ).ffill().bfill()
+            vol_df = pd.DataFrame(
+                {s: [by_sym[s].get(d, (np.nan,) * 5)[4] for d in dates] for s in valid_syms}, index=dates, dtype=float
+            ).ffill().bfill().fillna(1.0)
+
+            for s in valid_syms:
+                if s not in live_prices and float(close_df[s].iloc[-1]) > 0:
+                    live_prices[s] = round(float(close_df[s].iloc[-1]), 4)
+
+        # 3. Execute strategy's verified `generate_target_weights` (or classic template)
         weights_df = None
         norm_sid = strategy_id.replace('-', '_').lower()
+        fn_params: dict = {
+            'stop_loss_pct': round(stop_r, 4),
+            'fee_bps': fee_bps,
+            'rebalance_days': rebalance_days,
+            'rebalance_bars': rebalance_bars,
+            'bar_granularity': bar_granularity,
+            'execution_timing': execution_timing,
+            'top_n': top_n,
+            'max_gross_exposure': max_exp_frac,
+        }
+        if max_pos_pct is not None:
+            fn_params['single_sector_cap'] = max(0.05, min(1.0, float(max_pos_pct) / 100.0))
+
         if 'classic_strategy_' in norm_sid:
-            weights_df = _compute_classic_template_weights(norm_sid, close_df, high_df, low_df, vol_df)
+            weights_df = _compute_classic_template_weights(
+                norm_sid, close_df, high_df, low_df, vol_df, max_gross_exposure=max_exp_frac
+            )
         else:
             try:
                 from . import skill_backtest, skill_code_harness
@@ -1472,33 +2368,23 @@ def compute_watch_strategy_signal(
                     exec(compile(code_str, '<watch_strategy_operator>', 'exec'), ns)
                     fn = ns.get('generate_target_weights')
                     if callable(fn):
-                        weights_df = fn(
-                            close_df,
-                            high_df,
-                            low_df,
-                            vol_df,
-                            {
-                                'stop_loss_pct': round(stop_r, 4),
-                                'fee_bps': fee_bps,
-                                'rebalance_days': 1,
-                                'top_n': 4,
-                                'max_gross_exposure': 0.88,
-                            },
-                        )
+                        weights_df = fn(close_df, high_df, low_df, vol_df, fn_params)
             except Exception:
                 weights_df = None
 
         if weights_df is None or getattr(weights_df, 'empty', True):
-            weights_df = _compute_classic_template_weights('ma', close_df, high_df, low_df, vol_df)
+            weights_df = _compute_classic_template_weights(
+                'ma', close_df, high_df, low_df, vol_df, max_gross_exposure=max_exp_frac
+            )
 
         last_row = weights_df.iloc[-1].fillna(0.0).clip(lower=0.0)
         raw_positive = [
             (str(sym), float(w))
             for sym, w in last_row.sort_values(ascending=False).items()
-            if float(w) >= 0.025 and str(sym) not in forced_sell_syms and live_prices.get(str(sym), 0) > 0
+            if float(w) >= 0.02 and str(sym) not in forced_sell_syms and live_prices.get(str(sym), 0) > 0
         ]
-        # Filter to symbols whose 100-share lot fits reasonably inside the user's capital (<= 48% of total equity, or <= 88% if single affordable target)
-        max_single_lot = live_equity * 0.48
+        # Filter to symbols whose 100-share lot fits inside the user's capital
+        max_single_lot = live_equity * (0.48 if len(raw_positive) > 1 else max_exp_frac)
         affordable = [
             (sym, w) for sym, w in raw_positive
             if (live_prices[sym] * 100.0 * (1.0 + fee_bps / 10000.0)) <= max_single_lot
@@ -1506,17 +2392,24 @@ def compute_watch_strategy_signal(
         if not affordable:
             affordable = [
                 (sym, w) for sym, w in raw_positive
-                if (live_prices[sym] * 100.0 * (1.0 + fee_bps / 10000.0)) <= live_equity * 0.90
+                if (live_prices[sym] * 100.0 * (1.0 + fee_bps / 10000.0)) <= live_equity * min(0.98, max_exp_frac)
             ]
 
-        top_targets = affordable[:4]
-        raw_total_w = sum(w for _, w in last_row.items() if float(w) > 0)
-        desired_gross = min(0.88, max(0.55, float(raw_total_w or 0.82)))
-        sub_sum = sum(w for _, w in top_targets)
+        # Respect user's `top_n` if set; NEVER arbitrarily hardcode 4 when unlimited!
+        selected_targets = affordable[:top_n] if top_n is not None else affordable
+        raw_total_w = sum(float(w) for _, w in last_row.items() if float(w) > 0)
+        effective_gross_cap = max_exp_frac
+        if account_derisk_sell_ratio > 0:
+            effective_gross_cap = min(effective_gross_cap, max(0.0, 1.0 - account_derisk_sell_ratio))
+        desired_gross = min(effective_gross_cap, float(raw_total_w)) if raw_total_w > 0 else 0.0
+
+        pos_cap_frac = (max(0.05, min(1.0, float(max_pos_pct) / 100.0))) if max_pos_pct is not None else 1.0
+        sub_sum = sum(w for _, w in selected_targets)
         target_weights: dict[str, float] = {}
-        if sub_sum > 1e-8:
-            for sym, w in top_targets:
-                target_weights[sym] = round((w / sub_sum) * desired_gross, 4)
+        if sub_sum > 1e-8 and desired_gross > 0:
+            for sym, w in selected_targets:
+                tw = min(pos_cap_frac, (w / sub_sum) * desired_gross)
+                target_weights[sym] = round(tw, 4)
 
         cur_qty_map = {str(p['symbol']): int(p.get('quantity') or 0) for p in cur_positions if p.get('symbol')}
         target_qty_map: dict[str, int] = {}
@@ -1525,6 +2418,11 @@ def compute_watch_strategy_signal(
             lot_cost = px * 100.0 * (1.0 + fee_bps / 10000.0)
             if lot_cost > 0:
                 target_qty_map[sym] = int((live_equity * tw) // lot_cost) * 100
+
+        # Honor take-profit 65% trim even on regular rebalance bars
+        for tp_sym, trim_q in take_profit_trim_map.items():
+            c_q = cur_qty_map.get(tp_sym, 0)
+            target_qty_map[tp_sym] = min(target_qty_map.get(tp_sym, c_q), max(0, c_q - trim_q))
 
         sell_legs: list[dict] = []
         projected_sell_cash = 0.0
@@ -1541,8 +2439,8 @@ def compute_watch_strategy_signal(
                 px = live_prices.get(sym) or float(next((p.get('current_price') or p.get('cost_price') for p in cur_positions if p.get('symbol') == sym), 0.0))
                 if px <= 0 or diff_qty <= 0:
                     continue
-                # Skip tiny partial trim noise unless exiting all sellable shares or stop-loss triggered
-                if t_qty > 0 and diff_qty < sellable_qty and sym not in forced_sell_syms and (diff_qty * px) < max(500.0, live_equity * 0.05):
+                is_risk_sym = (sym in forced_sell_syms) or (sym in take_profit_trim_map) or (account_derisk_sell_ratio > 0)
+                if t_qty > 0 and diff_qty < sellable_qty and not is_risk_sym and (diff_qty * px) < max(500.0, live_equity * 0.05):
                     continue
                 sell_legs.append({
                     'action': 'SELL',
@@ -1556,6 +2454,8 @@ def compute_watch_strategy_signal(
         avail_buy_cash = round(max(0.0, cash) + projected_sell_cash, 2)
         buy_legs: list[dict] = []
         for sym, t_qty in target_qty_map.items():
+            if sym in take_profit_trim_map or sym in forced_sell_syms:
+                continue
             c_qty = cur_qty_map.get(sym, 0)
             if t_qty > c_qty:
                 diff_qty = ((t_qty - c_qty) // 100) * 100
@@ -1580,28 +2480,47 @@ def compute_watch_strategy_signal(
 
         ordered_legs = sell_legs + buy_legs
         if not ordered_legs:
-            return {'has_signal': False, 'reason': 'ALREADY_ALIGNED', 'as_of_date': dates[-1]}
+            return {
+                'has_signal': False,
+                'reason': 'ALREADY_ALIGNED',
+                'as_of_date': as_of_date,
+                'as_of_bar_time': as_of_bar_time,
+                'bar_granularity': bar_granularity,
+                'execution_timing': execution_timing,
+                'today_volumes': today_volumes_used,
+                'state_updates': state_updates,
+            }
 
-        # When positions already exist and no stop-loss fired, require meaningful portfolio turnover (>= 8% equity or >= ¥600)
-        if cur_positions and not stop_reasons:
+        # When positions already exist and no risk trigger fired, require meaningful portfolio turnover (>= 8% equity or >= ¥600)
+        if cur_positions and not risk_triggered:
             turnover_val = sum(lg['price'] * lg['quantity'] for lg in ordered_legs)
             if turnover_val < max(600.0, live_equity * 0.08):
-                return {'has_signal': False, 'reason': 'BELOW_REBALANCE_BAND', 'as_of_date': dates[-1]}
+                return {
+                    'has_signal': False,
+                    'reason': 'BELOW_REBALANCE_BAND',
+                    'as_of_date': as_of_date,
+                    'as_of_bar_time': as_of_bar_time,
+                    'bar_granularity': bar_granularity,
+                    'execution_timing': execution_timing,
+                    'today_volumes': today_volumes_used,
+                    'state_updates': state_updates,
+                }
 
-        if len(ordered_legs) == 1:
-            action = ordered_legs[0]['action']
-        else:
-            action = 'REBALANCE'
-
-        if stop_reasons:
-            reason_text = f"盯盘风控触发：{'；'.join(stop_reasons)}，同步执行组合再平衡"
+        action = ordered_legs[0]['action'] if len(ordered_legs) == 1 else 'REBALANCE'
+        stamp_label = as_of_bar_time or as_of_date
+        if all_risk_reasons:
+            reason_text = f"盯盘风控触发：{'；'.join(all_risk_reasons)}，同步执行组合再平衡"
+        elif is_minute_mode:
+            reason_text = f"盘中 {bar_granularity} 分钟线调仓信号（截至 {stamp_label} 完整K线收盘计算目标权重，回复「收到」后同步调仓）"
         elif not cur_positions:
-            reason_text = f"策略启动首日建仓调仓信号（基于截至 {dates[-1]} 最新行情截面计算目标权重，回复「收到」后自动同步建仓）"
+            reason_text = f"策略启动首日建仓调仓信号（基于截至 {as_of_date} 最新行情截面计算目标权重，回复「收到」后自动同步建仓）"
+        elif execution_timing == 'next_open':
+            reason_text = f"日线次日开盘调仓信号（基于截至 {as_of_date} 完整收盘日线计算目标权重，回复「收到」后自动同步调仓）"
         else:
-            reason_text = f"盯盘截面调仓信号（截至 {dates[-1]} 目标权重偏离超过调仓阈值，回复「收到」后自动同步调仓）"
+            reason_text = f"日线尾盘调仓信号（截至 {as_of_date} 尾盘窗口目标权重偏离超过调仓阈值，回复「收到」后自动同步调仓）"
 
         sig_parts = ','.join(f"{lg['action']}:{lg['symbol']}:{lg['quantity']}" for lg in ordered_legs)
-        signature = f"{dates[-1]}|{action}|{sig_parts}"
+        signature = f"{stamp_label}|{action}|{sig_parts}"
         return {
             'has_signal': True,
             'strategy_id': strategy_id,
@@ -1609,10 +2528,17 @@ def compute_watch_strategy_signal(
             'action': action,
             'legs': ordered_legs,
             'reason': reason_text,
-            'as_of_date': dates[-1],
+            'as_of_date': as_of_date,
+            'as_of_bar_time': as_of_bar_time,
+            'bar_granularity': bar_granularity,
+            'execution_timing': execution_timing,
             'signature': signature,
-            'stop_loss_triggered': bool(stop_reasons),
+            'stop_loss_triggered': stop_loss_triggered,
+            'risk_triggered': risk_triggered,
+            'is_risk_only': False,
+            'today_volumes': today_volumes_used,
             't1_locked_symbols': {k: v for k, v in t1_locked_map.items() if v > 0},
+            'state_updates': state_updates,
         }
     finally:
         if own:
@@ -1637,7 +2563,7 @@ def evaluate_watch_strategies_and_notify(
 ) -> dict:
     """Evaluate active watch strategies and dispatch BUY/SELL/REBALANCE notifications via `mail_delivery`.
     - Strictly enforces target symbol trading-hours windows (never sends/resends outside tradable hours).
-    - Re-sends unconfirmed alerts every 30 minutes (`RESEND_INTERVAL_SECONDS = 1800`) during tradable hours
+    - Re-sends unconfirmed alerts every 3 minutes (`RESEND_INTERVAL_SECONDS = 180`) during tradable hours
       with the exact same `confirm_id` until user confirms, rejects, or today's trading session ends.
     - Auto-expires unconfirmed alerts at session end / next day without replaying yesterday's unfinished order.
     - Respects same-day `'不接受调仓内容'` (`DECLINED_TODAY`) silence and resumes fresh evaluation next trading day.
@@ -1684,13 +2610,30 @@ def evaluate_watch_strategies_and_notify(
 
         if rows:
             try:
-                held_all = []
+                daily_sync_syms: list[str] = []
+                minute_sync_buckets: dict[int, list[str]] = {}
                 for rd_item in rows:
                     st_item = json.loads(rd_item.get('state_json') or '{}')
-                    for wp in (st_item.get('positions') or []):
-                        if float(wp.get('quantity') or 0) > 0 and wp.get('symbol'):
-                            held_all.append(str(wp['symbol']).strip())
-                sync_watch_market_data([*held_all, *_WATCH_PRIORITY_UNIVERSE], force=force)
+                    wc_item = _normalize_watch_config(None, prev_cfg=st_item.get('watch_config'))
+                    held_item = [
+                        str(wp['symbol']).strip()
+                        for wp in (st_item.get('positions') or [])
+                        if float(wp.get('quantity') or 0) > 0 and wp.get('symbol')
+                    ]
+                    uni_item = wc_item.get('symbols') or list(_WATCH_PRIORITY_UNIVERSE)
+                    syms_item = list(dict.fromkeys([*held_item, *uni_item]))
+                    gran_item = wc_item['bar_granularity']
+                    if gran_item in _MINUTE_GRANULARITY_INTERVALS:
+                        iv_i = _MINUTE_GRANULARITY_INTERVALS[gran_item]
+                        minute_sync_buckets.setdefault(iv_i, []).extend(syms_item)
+                    else:
+                        daily_sync_syms.extend(syms_item)
+                        if wc_item['execution_timing'] == 'pre_close':
+                            minute_sync_buckets.setdefault(5, []).extend(syms_item)
+                if daily_sync_syms:
+                    sync_watch_market_data(list(dict.fromkeys(daily_sync_syms)), force=force)
+                for iv_k, iv_syms in minute_sync_buckets.items():
+                    sync_watch_minute_bars(list(dict.fromkeys(iv_syms)), iv_k, force=force)
             except Exception:
                 pass
 
@@ -1795,13 +2738,38 @@ def evaluate_watch_strategies_and_notify(
                 continue
 
             # 3) Compute fresh strategy signal on latest bars/quotes against current holdings
+            wc_cur = _normalize_watch_config(None, prev_cfg=state.get('watch_config'))
+            is_min_cur = wc_cur['bar_granularity'] in _MINUTE_GRANULARITY_INTERVALS
             sig_res = compute_watch_strategy_signal(rd, conn=conn, now_dt=eval_now_cn)
+
+            # Persist non-mutating risk telemetry (peak_price, peak_equity, start_of_day_equity)
+            st_upd = sig_res.get('state_updates') if isinstance(sig_res, dict) else None
+            state_dirty = False
+            if isinstance(st_upd, dict) and st_upd:
+                pk_map = st_upd.get('peak_prices')
+                if isinstance(pk_map, dict) and pk_map:
+                    for pos_item in (state.get('positions') or []):
+                        ps = str((pos_item or {}).get('symbol') or '').strip()
+                        if ps in pk_map and float(pk_map[ps]) > float(pos_item.get('peak_price') or 0.0) + 1e-6:
+                            pos_item['peak_price'] = round(float(pk_map[ps]), 4)
+                            state_dirty = True
+                for sk in ('peak_equity', 'start_of_day_date', 'start_of_day_equity', 'prev_day_date', 'prev_day_equity'):
+                    if sk in st_upd and state.get(sk) != st_upd[sk]:
+                        state[sk] = st_upd[sk]
+                        state_dirty = True
+
             if not sig_res.get('has_signal'):
+                if state_dirty:
+                    with conn:
+                        conn.execute(
+                            'UPDATE user_watch_strategies SET state_json=?, updated_at=? WHERE strategy_id=?',
+                            (json.dumps(state, ensure_ascii=False), now_cn_str, sid),
+                        )
                 ref_syms = [
                     str(p.get('symbol') or '').strip()
                     for p in (state.get('positions') or [])
                     if p.get('symbol')
-                ] or ['510300']
+                ] or (wc_cur.get('symbols') or ['510300'])
                 ref_sess = get_symbol_trading_session(ref_syms, now_dt=eval_now_cn, conn=conn)
                 if not ref_sess['is_open']:
                     skipped.append({
@@ -1817,6 +2785,12 @@ def evaluate_watch_strategies_and_notify(
             leg_syms = [str(lg.get('symbol') or '').strip() for lg in legs if lg.get('symbol')]
             sess = get_symbol_trading_session(leg_syms, now_dt=eval_now_cn, conn=conn)
             if not sess['is_open']:
+                if state_dirty:
+                    with conn:
+                        conn.execute(
+                            'UPDATE user_watch_strategies SET state_json=?, updated_at=? WHERE strategy_id=?',
+                            (json.dumps(state, ensure_ascii=False), now_cn_str, sid),
+                        )
                 skipped.append({
                     'strategy_id': sid,
                     'reason': 'OUTSIDE_TRADING_HOURS',
@@ -1825,13 +2799,28 @@ def evaluate_watch_strategies_and_notify(
                 continue
 
             if (
-                str(state.get('last_confirmed_trade_date') or '') == today_cn
+                not is_min_cur
+                and str(state.get('last_confirmed_trade_date') or '') == today_cn
                 and not sig_res.get('stop_loss_triggered')
+                and not sig_res.get('risk_triggered')
             ):
                 skipped.append({
                     'strategy_id': sid,
                     'reason': 'ALREADY_REBALANCED_TODAY',
                     'trade_date': today_cn,
+                })
+                continue
+
+            if (
+                is_min_cur
+                and sig_res.get('as_of_bar_time')
+                and str(state.get('last_evaluated_bar_time') or '') == str(sig_res['as_of_bar_time'])
+                and not sig_res.get('risk_triggered')
+            ):
+                skipped.append({
+                    'strategy_id': sid,
+                    'reason': 'SAME_BAR_ALREADY_EVALUATED',
+                    'as_of_bar_time': sig_res['as_of_bar_time'],
                 })
                 continue
 
@@ -1856,6 +2845,8 @@ def evaluate_watch_strategies_and_notify(
             alert = mail_delivery.dispatch_trade_alert(alert_req, now_dt=eval_now_cn)
             state['last_dispatched_signal_sig'] = sig_res['signature']
             state['last_dispatched_trade_date'] = today_cn
+            state['last_dispatched_bar_time'] = str(sig_res.get('as_of_bar_time') or '')
+            state['last_dispatched_is_risk_only'] = bool(sig_res.get('is_risk_only'))
             state['last_auto_signal_at'] = now_cn_str
             state['last_auto_confirm_id'] = alert.get('confirm_id')
             with conn:
@@ -1873,6 +2864,9 @@ def evaluate_watch_strategies_and_notify(
                 'send_count': 1,
                 'expires_at': alert.get('expires_at'),
                 'trade_date': sess['trade_date'],
+                'as_of_bar_time': sig_res.get('as_of_bar_time'),
+                'bar_granularity': wc_cur['bar_granularity'],
+                'execution_timing': wc_cur['execution_timing'],
             })
 
     return {
@@ -2078,6 +3072,7 @@ def apply_confirmed_trade(
                     existing['quantity'] = new_qty
                     existing['cost_price'] = new_cost
                     existing['current_price'] = round(lpx, 4)
+                    existing['peak_price'] = round(max(float(existing.get('peak_price') or 0.0), new_cost, lpx), 4)
                     existing['last_buy_trade_date'] = confirmed_td
                     existing['bought_today_qty'] = prev_today_qty + exec_qty
                     if lname and not existing.get('name'):
@@ -2089,6 +3084,7 @@ def apply_confirmed_trade(
                         'quantity': exec_qty,
                         'cost_price': round(lpx, 4),
                         'current_price': round(lpx, 4),
+                        'peak_price': round(lpx, 4),
                         'market_value': 0.0,
                         'profit': 0.0,
                         'return_pct': 0.0,
@@ -2139,11 +3135,16 @@ def apply_confirmed_trade(
                     'cash_delta': round(net_proceeds, 2),
                 })
 
+        watch_cfg = _normalize_watch_config(None, prev_cfg=state.get('watch_config'))
+        ts_r = (float(watch_cfg['trailing_stop_pct']) / 100.0) if watch_cfg.get('trailing_stop_pct') else (stop_r * 0.6)
+        tp_r = (float(watch_cfg['take_profit_pct']) / 100.0) if watch_cfg.get('take_profit_pct') else (stop_r * 2.2)
         market_value = 0.0
         for p in positions:
             q = int(p.get('quantity') or 0)
             cp = float(p.get('cost_price') or 0.0)
             cur = float(p.get('current_price') or cp or 0.0)
+            pk = round(max(float(p.get('peak_price') or 0.0), cp, cur), 4)
+            p['peak_price'] = pk
             mv = round(q * cur, 2)
             p['market_value'] = mv
             p['profit'] = round(mv - q * cp, 2)
@@ -2151,8 +3152,8 @@ def apply_confirmed_trade(
             p['lines'] = {
                 'cost': round(cp, 4),
                 'stop_loss': round(cp * (1.0 - stop_r), 4),
-                'trailing_stop': round(cur * (1.0 - stop_r * 0.6), 4),
-                'take_profit': round(cp * (1.0 + stop_r * 2.2), 4),
+                'trailing_stop': round(pk * (1.0 - ts_r), 4),
+                'take_profit': round(cp * (1.0 + tp_r), 4),
             }
             market_value = round(market_value + mv, 2)
 
@@ -2180,9 +3181,15 @@ def apply_confirmed_trade(
         state['return_pct'] = return_pct
         state['positions'] = positions
         state['curve'] = curve
+        state['peak_equity'] = round(max(float(state.get('peak_equity') or 0.0), equity, initial_cash), 2)
         state['last_confirmed_trade_id'] = confirm_id
         state['confirmed_trades'] = confirmed_log[-50:]
         state['last_confirmed_trade_date'] = confirmed_td
+        if not state.get('last_dispatched_is_risk_only'):
+            state['last_rebalance_trade_date'] = confirmed_td
+        if state.get('last_dispatched_bar_time'):
+            state['last_evaluated_bar_time'] = str(state['last_dispatched_bar_time'])
+        state['last_dispatched_is_risk_only'] = False
         if state.get('last_dispatched_signal_sig'):
             state['last_confirmed_signal_sig'] = state['last_dispatched_signal_sig']
         if state.get('declined_trade_date') == confirmed_td:

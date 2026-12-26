@@ -115,7 +115,7 @@ _QUOTE_STOP_RE = re.compile(
 )
 
 _ALERT_SELF_MARKER_RE = re.compile(
-    r'(?:\[RoofTop Lab\s*·\s*交易提醒\]|\[30分钟未确认重发\s*#\d+\])'
+    r'(?:\[RoofTop Lab\s*·\s*交易提醒\]|\[(?:3|30)分钟未确认重发\s*#\d+\])'
 )
 
 _OUTBOUND_TEMPLATE_LINE_RE = re.compile(
@@ -298,10 +298,21 @@ def _normalize_official_bindings(raw: dict | None) -> dict:
 
 def official_bindings(timeout: float = 6.0) -> dict:
     """Query Data Backend for Scheme 1 (Official WeChat) & Scheme 2 (Official Email) bindings.
-    Gracefully returns {available: False, ...} when Data Backend is offline or unconfigured.
+    Gracefully returns {available: False, ...} when Data Backend is offline, unconfigured, or in isolated test mode.
     """
     try:
         from . import data_backend_client
+        req_fn = getattr(data_backend_client, 'request', None)
+        is_mocked = req_fn is not None and type(req_fn).__module__.startswith('unittest.mock')
+        if (
+            not is_mocked
+            and (
+                os.environ.get('ROOFTOP_HTTP_TEST_ISOLATED') == '1'
+                or os.environ.get('ROOFTOP_DISABLE_REAL_NOTIFY') == '1'
+                or bool(os.environ.get('PYTEST_CURRENT_TEST'))
+            )
+        ):
+            return _empty_official_bindings('TEST_ISOLATED')
         raw = data_backend_client.request('/v1/notifications/bindings', timeout=timeout)
         return _normalize_official_bindings(raw)
     except Exception as exc:
@@ -1348,7 +1359,7 @@ def _build_trade_confirm_message(
 ) -> tuple[str, str]:
     tag = _ACTION_LABELS[action]
     base_subject = f"[RoofTop Lab · 交易提醒] {tag}{name}({symbol}) 确认号 {confirm_id}"
-    subject = f"[30分钟未确认重发 #{resend_no}] {base_subject}" if resend_no > 0 else base_subject
+    subject = f"[3分钟未确认重发 #{resend_no}] {base_subject}" if resend_no > 0 else base_subject
 
     lines = [f"操作方向：{tag}"]
     if strategy_title or strategy_id:
@@ -1744,7 +1755,7 @@ def dispatch_trade_alert(req: dict, *, now_dt: datetime | None = None) -> dict:
 
 def resend_trade_alert(confirm_id: str, *, now_dt: datetime | None = None) -> dict:
     """Re-send an active `AWAITING_CONFIRM` notification across configured channels with subject
-    prefixed `[30分钟未确认重发 #N]`, keeping the exact same `confirm_id`, incrementing `send_count`,
+    prefixed `[3分钟未确认重发 #N]`, keeping the exact same `confirm_id`, incrementing `send_count`,
     and updating `last_sent_at`.
     """
     setup()

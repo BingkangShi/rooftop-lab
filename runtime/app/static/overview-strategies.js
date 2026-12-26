@@ -27,6 +27,18 @@ const pct=v=>num(v)===null?'—':`${v>=0?'+':''}${v.toFixed(2)}%`;
 const tone=v=>num(v)===null||v===0?'':v>0?'up':'down';
 const safePrefix=id=>'sf_'+String(id||'').replace(/[^a-zA-Z0-9]/g,'_')+'_';
 
+function formatWatchModeBadge(account){
+  const wc=account?.watch_config||{};
+  const gran=String(account?.bar_granularity||wc.bar_granularity||'1d').toLowerCase();
+  const timing=String(account?.execution_timing||wc.execution_timing||(gran==='1d'?'pre_close':'next_bar_open')).toLowerCase();
+  const rebDays=Math.max(1,Number(account?.rebalance_days??wc.rebalance_days??5)||5);
+  const rebBars=Math.max(1,Number(account?.rebalance_bars??wc.rebalance_bars??1)||1);
+  if(gran==='5m'||gran==='15m'||gran==='30m'||gran==='60m'){
+    return rebBars>1?`${gran}分钟线 · 盘中实时买卖点 · 每${rebBars}根K线`:`${gran}分钟线 · 盘中实时买卖点`;
+  }
+  return timing==='next_open'?`日线 · 次日开盘 · 每${rebDays}日`:`日线 · 尾盘14:45 · 每${rebDays}日`;
+}
+
 function readLocalJson(key,fallback=[]){
   try{const r=localStorage.getItem(key);return r?JSON.parse(r):fallback;}catch{return fallback;}
 }
@@ -132,6 +144,7 @@ function renderStrategyReturnsPanel(account){
 
   return `<div class="overview-watch-meta-strip">
     <span>🕒 <strong>开始时间：</strong>${esc(account.started_at||account.as_of||'—')}</span>
+    <span>📊 <strong>执行模式：</strong>${esc(formatWatchModeBadge(account))}</span>
     <span>🛡️ <strong>组合硬止损：</strong>${esc(account.stop_loss_pct??10)}%</span>
     <span>⚡ <strong>盯盘频率：</strong>${esc(account.check_interval||'实时 5 秒级盯盘')}</span>
     <span>🔔 <strong>通知渠道：</strong>${esc(account.notify_channels||'未绑定通知通道')}</span>
@@ -271,7 +284,7 @@ function renderPendingConfirmBanner(account){
       <span class="overview-subline">${esc(latest.reason||'')}</span>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">${legsHtml}</div>
-    <div class="overview-subline">💡 交易时段内每 30 分钟未确认将自动重发；回复 <strong>「收到」</strong>（或 <code>收到 ${esc(latest.confirm_id)}</code>）同步持仓，回复 <strong>「不接受调仓内容」</strong>（或当日收盘前未回复）则今日持仓不变、下一交易日重新按策略判断。</div>
+    <div class="overview-subline">💡 交易时段内每 3 分钟未确认将自动重发；回复 <strong>「收到」</strong>（或 <code>收到 ${esc(latest.confirm_id)}</code>）同步持仓，回复 <strong>「不接受调仓内容」</strong>（或当日收盘前未回复）则今日持仓不变、下一交易日重新按策略判断。</div>
   </div>`;
 }
 
@@ -290,6 +303,7 @@ function renderCard(account){
         <h3>${esc(account.name||account.title)}</h3>
       </div>
       <div class="overview-card-head-actions">
+        <span class="overview-watch-mode-badge" data-watch-mode-badge>${esc(formatWatchModeBadge(account))}</span>
         <span class="overview-init-cash-badge">初始资金：${money(account.initial_cash)}</span>
         <button type="button" class="primary-button" data-eval-strategy="${esc(sid)}" title="立即按最新行情截面评估策略目标权重并向已绑定通知渠道推送调仓通知">${hasPending?'🔄 重新检测并重发调仓通知':'📡 立即检测并推送调仓通知'}</button>
         <button type="button" class="secondary-button overview-archive-btn" data-archive-strategy="${esc(sid)}" title="停止该策略并卖出全部持有资产，转入策略历史运行记录 Log">⏹ 归档（停止并卖出全部资产）</button>
@@ -408,6 +422,12 @@ async function evaluateStrategyNow(strategyId,btnEl){
       if(reason==='OUTSIDE_TRADING_HOURS'){
         const tradingSession=skip0.trading_session||'交易日可交易时段';
         window.showToast?.('当前不在对应标的可交易时段（'+tradingSession+'），调仓邮件仅在可交易时段内自动发出');
+      }else if(reason==='AWAITING_PRE_CLOSE_WINDOW'){
+        window.showToast?.('当前为日线尾盘调仓模式，常规调仓将在 14:45–14:57 触发，盘中仅对止损风控红线实时预警');
+      }else if(reason==='REBALANCE_CADENCE_WAIT'){
+        window.showToast?.('尚未到达设定调仓周期，当前持仓维持不变（盘中止损风控实时生效）');
+      }else if(reason==='SAME_BAR_ALREADY_EVALUATED'||reason==='REBALANCE_BAR_CADENCE_WAIT'){
+        window.showToast?.('当前K线周期已评估或未达调仓间隔，等待下一根完整K线收盘');
       }else if(reason==='DECLINED_TODAY'){
         window.showToast?.('今日已收到「不接受调仓内容」回复，今日持仓保持不变，下一交易日将继续按策略运行判断');
       }else if(reason==='ALREADY_REBALANCED_TODAY'){

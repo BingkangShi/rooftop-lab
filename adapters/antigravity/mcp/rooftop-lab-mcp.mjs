@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 
 const SERVER_NAME = 'rooftop-lab'
-const DEFAULT_SERVER_VERSION = '0.6.2'
+const DEFAULT_SERVER_VERSION = '0.6.3'
 const APP_URI = 'ui://rooftop-lab/panel.html'
 const DEFAULT_PORT = 18765
 
@@ -929,6 +929,22 @@ const TOOLS = [
         end_date: {
           type: 'string',
           description: 'Backtest end date (YYYY-MM-DD).',
+        },
+        bar_granularity: {
+          type: 'string',
+          description: 'Bar granularity for backtest_run / watch_start: 1d (default), 5m, 15m, 30m, 60m.',
+        },
+        execution_timing: {
+          type: 'string',
+          description: 'Signal & fill timing for 1d strategies: pre_close (default, 14:45 signal -> 14:50 fill, 15 min before close), next_open (09:30), or next_bar_open (for minute bars).',
+        },
+        rebalance_days: {
+          type: 'number',
+          description: 'Rebalance interval in trading days for daily strategies (default 5).',
+        },
+        rebalance_bars: {
+          type: 'number',
+          description: 'Rebalance interval in bars for minute-bar strategies (default 1).',
         },
         wait: {
           type: 'boolean',

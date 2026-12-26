@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 echo ""
 echo "========================================================================"
-echo "  RoofTop Lab v0.6.2 · 中国大陆免翻墙一键安装 (5 大 Agent 客户端)"
+echo "  RoofTop Lab v0.6.3 · 中国大陆免翻墙一键安装 (5 大 Agent 客户端)"
 echo "  支持: DSH / Google Antigravity / OpenAI Codex / 腾讯 WorkBuddy / Hermes"
 echo "========================================================================"
 echo ""
