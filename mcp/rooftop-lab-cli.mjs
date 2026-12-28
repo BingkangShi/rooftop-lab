@@ -1123,12 +1123,14 @@ function installForDsh(layout, paths, stable, pythonPath) {
 
     const patchPath = join(paths.dsh.profileDir, 'cordis.patch.yml')
     if (isFile(patchPath)) {
-      let rawPatch = readFileSync(patchPath, 'utf8')
-      rawPatch = rawPatch.replace(/(-\s+id:\s+rooftop-lab\b[\s\S]*?)\n\s+disabled:\s*true\b/g, '$1')
-      rawPatch = rawPatch.replace(/(-\s+id:\s+rooftop-lab\b(?:(?!\n-\s+id:)[\s\S])*?)\n\s+dataBackendUrl:\s*http:\/\/127\.0\.0\.1:8770\/?\s*(?=\n|$)/g, '$1')
+      const originalPatch = readFileSync(patchPath, 'utf8')
+      const useCrlf = originalPatch.includes('\r\n')
+      let rawPatch = originalPatch.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+      rawPatch = rawPatch.replace(/(-\s+id:\s+rooftop-lab\b[\s\S]*?)\n[ \t]+disabled:\s*true\b/g, '$1')
+      rawPatch = rawPatch.replace(/(-\s+id:\s+rooftop-lab\b(?:(?!\n-\s+id:)[\s\S])*?)\n[ \t]+dataBackendUrl:\s*http:\/\/127\.0\.0\.1:8770\/?[ \t]*(?=\n|$)/g, '$1')
       // Strip stale or broken `repoRoot:` overrides inside `- id: rooftop-lab` so DSH always uses the freshly updated bundle-origin.json (~/.rooftop-lab/runtime)
       rawPatch = rawPatch.replace(
-        /(-\s+id:\s+rooftop-lab\b(?:(?!\n-\s+id:)[\s\S])*?)\n\s+repoRoot:\s*([^\r\n]+)(?=\r?\n|$)/g,
+        /(-\s+id:\s+rooftop-lab\b(?:(?!\n-\s+id:)[\s\S])*?)\n[ \t]+repoRoot:[ \t]*([^\n]+)(?=\n|$)/g,
         (match, prefix, rawPathVal) => {
           const cleaned = String(rawPathVal || '').trim().replace(/^["']|["']$/g, '')
           if (!cleaned) return prefix
@@ -1139,7 +1141,7 @@ function installForDsh(layout, paths, stable, pythonPath) {
           return prefix
         },
       )
-      writeTextAtomic(patchPath, rawPatch)
+      writeTextAtomic(patchPath, useCrlf ? rawPatch.replace(/\n/g, '\r\n') : rawPatch)
     }
 
     const bundled = findDshBundledNodePnpm()
