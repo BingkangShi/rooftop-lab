@@ -29,18 +29,49 @@ def _default_max_workers() -> int:
     return min(8, max(4, (os.cpu_count() or 4) // 2))
 
 
-def execute_cpu_task(task_name: str, args: tuple[Any, ...] = (), kwargs: dict[str, Any] | None = None) -> Any:
+def _apply_worker_runtime_context(ctx: dict[str, str] | None) -> None:
+    """Sync parent process's resolved skills store & data lake into spawn child workers
+    so newly collected User-Domain strategies/factors are always visible immediately."""
+    if not isinstance(ctx, dict):
+        return
+    store_dir = str(ctx.get("skills_store_dir") or "").strip()
+    data_lake = str(ctx.get("data_lake") or "").strip()
+    desktop_rt = str(ctx.get("desktop_runtime") or "").strip()
+    if data_lake and os.environ.get("ARGUS_DATA_LAKE") != data_lake:
+        os.environ["ARGUS_DATA_LAKE"] = data_lake
+    if desktop_rt and os.environ.get("ARGUS_DESKTOP_RUNTIME") != desktop_rt:
+        os.environ["ARGUS_DESKTOP_RUNTIME"] = desktop_rt
+    if store_dir:
+        prev = os.environ.get("ROOFTOP_SKILLS_STORE_DIR", "")
+        os.environ["ROOFTOP_SKILLS_STORE_DIR"] = store_dir
+        if prev != store_dir:
+            try:
+                from . import local_skills
+                local_skills._RESOLVED_STORE_CACHE = None
+            except Exception:
+                pass
+
+
+def execute_cpu_task(
+    task_name: str,
+    args: tuple[Any, ...] = (),
+    kwargs: dict[str, Any] | None = None,
+    runtime_ctx: dict[str, str] | None = None,
+) -> Any:
     """Top-level picklable entrypoint executed inside child worker processes."""
+    _apply_worker_runtime_context(runtime_ctx)
     kw = kwargs or {}
     if task_name == "asset_chart":
         from .server import chart_payload
         return chart_payload(*args, **kw)
     if task_name == "backtest_skill_run":
-        from .skill_backtest import run_skill_backtest
-        return run_skill_backtest(*args, **kw)
+        from . import skill_backtest
+        skill_backtest.invalidate_catalogue_caches()
+        return skill_backtest.run_skill_backtest(*args, **kw)
     if task_name == "factor_skill_run":
-        from .skill_backtest import run_factor_skill_backtest
-        return run_factor_skill_backtest(*args, **kw)
+        from . import skill_backtest
+        skill_backtest.invalidate_catalogue_caches()
+        return skill_backtest.run_factor_skill_backtest(*args, **kw)
     if task_name == "watch_signal_eval":
         from .overview_strategies import compute_watch_strategy_signal
         return compute_watch_strategy_signal(*args, **kw)
@@ -117,9 +148,20 @@ class ProcessWorkerPool:
                 self._fallbacks += 1
             return fallback_fn(*args, **kwargs)
 
+        runtime_ctx: dict[str, str] = {}
+        try:
+            from . import local_skills
+            runtime_ctx["skills_store_dir"] = str(local_skills.client_skills_store_root())
+        except Exception:
+            pass
+        if os.environ.get("ARGUS_DATA_LAKE"):
+            runtime_ctx["data_lake"] = str(os.environ.get("ARGUS_DATA_LAKE") or "")
+        if os.environ.get("ARGUS_DESKTOP_RUNTIME"):
+            runtime_ctx["desktop_runtime"] = str(os.environ.get("ARGUS_DESKTOP_RUNTIME") or "")
+
         t0 = time.perf_counter()
         try:
-            future = executor.submit(execute_cpu_task, task_name, args, kwargs)
+            future = executor.submit(execute_cpu_task, task_name, args, kwargs, runtime_ctx)
         except (BrokenProcessPool, pickle.PicklingError, TypeError, AttributeError, RuntimeError):
             with self._lock:
                 self._fallbacks += 1

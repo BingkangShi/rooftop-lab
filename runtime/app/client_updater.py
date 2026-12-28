@@ -49,7 +49,7 @@ _OBSOLETE_OTA_REL_PATHS: tuple[str, ...] = ("app/skill_backtest_real_curves.json
 PLUGIN_PACKAGE_NAME = "rooftop-lab"
 NPMMIRROR_REGISTRY = "https://registry.npmmirror.com"
 PLUGIN_UPDATE_COMMAND = f"npx -y --registry={NPMMIRROR_REGISTRY} {PLUGIN_PACKAGE_NAME}@latest update"
-_DEFAULT_PLUGIN_VERSION = "0.6.3"
+_DEFAULT_PLUGIN_VERSION = "0.6.4"
 _AGENT_HOST_ORDER: tuple[str, ...] = ("dsh", "antigravity", "codex", "workbuddy", "hermes")
 
 
@@ -451,25 +451,79 @@ def _discover_git_repo() -> Path | None:
 
 
 def _request_backend_release(path: str, *, timeout: float = 8.0) -> dict[str, Any] | None:
-    """Query Data Backend `/v1/client-release/*` over domestic P2P even when client is unregistered."""
+    """Query Data Backend `/v1/client-release/*` or `/v1/plugin-release/*` over domestic P2P
+    even when client is unregistered, with fast failover across configured + gateway ports."""
     from . import data_backend_client
 
-    try:
-        res = data_backend_client.request(path, timeout=timeout)
-        if isinstance(res, dict):
-            return res
-    except Exception:
-        if not getattr(data_backend_client.request, "__module__", "").endswith("data_backend_client"):
+    # In isolated unit tests where `data_backend_client.request` is monkeypatched, delegate directly
+    if not getattr(data_backend_client.request, "__module__", "").endswith("data_backend_client"):
+        try:
+            res = data_backend_client.request(path, timeout=timeout)
+            return res if isinstance(res, dict) else None
+        except Exception:
             return None
-    if os.environ.get("ROOFTOP_HTTP_TEST_ISOLATED") == "1" or "unittest" in sys.modules:
-        return None
 
+    if os.environ.get("ROOFTOP_HTTP_TEST_ISOLATED") == "1" or "unittest" in sys.modules:
+        try:
+            res = data_backend_client.request(path, timeout=timeout)
+            return res if isinstance(res, dict) else None
+        except Exception:
+            return None
+
+    candidate_urls: list[str] = []
+    try:
+        cfg = data_backend_client.load_client_config() if hasattr(data_backend_client, "load_client_config") else {}
+        if isinstance(cfg, dict):
+            bu = str(cfg.get("base_url") or "").strip().rstrip("/")
+            if bu.startswith("http"):
+                candidate_urls.append(bu)
+    except Exception:
+        pass
+    for env_key in ("ROOFTOP_DATA_BACKEND_URL", "ARGUS_REMOTE_BACKEND_URL"):
+        eu = os.environ.get(env_key, "").strip().rstrip("/")
+        if eu.startswith("http") and eu not in candidate_urls:
+            candidate_urls.append(eu)
+
+    try:
+        from . import easytier_client
+        for lp, _ in easytier_client.platform_gateway_port_pairs():
+            u = f"http://127.0.0.1:{lp}"
+            if u not in candidate_urls:
+                candidate_urls.append(u)
+    except Exception:
+        pass
+    if "http://127.0.0.1:8770" not in candidate_urls:
+        candidate_urls.append("http://127.0.0.1:8770")
+
+    try:
+        import requests
+
+        req_read_timeout = max(2.0, float(timeout))
+        with requests.Session() as sess:
+            sess.trust_env = False
+            for base_u in candidate_urls:
+                try:
+                    resp = sess.get(
+                        f"{base_u}{path}",
+                        headers={"X-Rooftop-Client": "application", "Accept-Encoding": "gzip"},
+                        timeout=(1.2, req_read_timeout),
+                    )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        if isinstance(data, dict):
+                            return data
+                except Exception:
+                    continue
+    except Exception:
+        pass
+
+    # Last-resort: start EasyTier client tunnel and retry once
     try:
         import requests
         from . import easytier_client, user_registration
 
         et_cfg = user_registration.default_easytier_config()
-        easytier_client.ensure_client_tunnel(et_cfg, wait_seconds=4.0)
+        easytier_client.ensure_client_tunnel(et_cfg, wait_seconds=3.0)
         ports = [lp for lp, _ in easytier_client.platform_gateway_port_pairs()]
         with requests.Session() as sess:
             sess.trust_env = False
@@ -478,7 +532,7 @@ def _request_backend_release(path: str, *, timeout: float = 8.0) -> dict[str, An
                     resp = sess.get(
                         f"http://127.0.0.1:{lp}{path}",
                         headers={"X-Rooftop-Client": "application", "Accept-Encoding": "gzip"},
-                        timeout=(2.5, float(timeout)),
+                        timeout=(1.2, max(2.0, float(timeout))),
                     )
                     if resp.status_code == 200:
                         data = resp.json()
@@ -1770,9 +1824,12 @@ def _execute_plugin_upgrade_worker(*, restart_sidecar: bool = True, only_hosts: 
                 parsed = _parse_cli_json_output(proc.stdout or "")
                 if proc.returncode == 0 and isinstance(parsed, dict) and parsed.get("ok", True):
                     s1_version = str(parsed.get("target_version") or get_plugin_version()).strip().lstrip("vV")
-                    if expected_latest and _parse_semver(s1_version) < _parse_semver(expected_latest):
+                    min_required_ver = expected_latest if (
+                        expected_latest and _parse_semver(expected_latest) >= _parse_semver(final_version)
+                    ) else final_version
+                    if min_required_ver and _parse_semver(s1_version) < _parse_semver(min_required_ver):
                         stale_msg = (
-                            f"npmmirror 镜像当前仍为旧版本 v{s1_version}（数据后端已发布 v{expected_latest}），"
+                            f"npmmirror 镜像当前仍为旧版本 v{s1_version}（目标版本 v{min_required_ver}），"
                             "切换至数据后端 P2P 通道下载最新版本…"
                         )
                         strategy_errors.append(stale_msg)

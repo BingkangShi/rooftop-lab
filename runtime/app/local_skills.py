@@ -327,14 +327,18 @@ def install_root() -> Path:
 
 
 def _is_writable_dir(target: Path) -> bool:
-    try:
-        target.mkdir(parents=True, exist_ok=True)
-        probe = target / f".probe_{os.getpid()}"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink(missing_ok=True)
-        return True
-    except OSError:
-        return False
+    import time as _time
+    for attempt in range(3):
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            probe = target / f".probe_{os.getpid()}_{attempt}"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink(missing_ok=True)
+            return True
+        except OSError:
+            if attempt < 2:
+                _time.sleep(0.05)
+    return False
 
 
 def _is_macos_app_bundle_path(path: Path) -> bool:

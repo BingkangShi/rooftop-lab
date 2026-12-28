@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 
 const SERVER_NAME = 'rooftop-lab'
-const DEFAULT_SERVER_VERSION = '0.6.3'
+const DEFAULT_SERVER_VERSION = '0.6.4'
 const APP_URI = 'ui://rooftop-lab/panel.html'
 const DEFAULT_PORT = 18765
 
@@ -159,11 +159,17 @@ let activeAgentApp = detectInitialAgentApp()
  */
 export function resolveRepoRoot(configured = cliFlags.repoRootFlag, env = process.env) {
   if (configured && configured.trim()) {
-    return resolve(configured.trim())
+    const cand = resolve(configured.trim())
+    if (isFile(resolve(cand, 'app', 'server.py'))) {
+      return cand
+    }
   }
   const envRoot = env.ROOFTOP_LAB_REPO_ROOT?.trim()
   if (envRoot) {
-    return resolve(envRoot)
+    const cand = resolve(envRoot)
+    if (isFile(resolve(cand, 'app', 'server.py'))) {
+      return cand
+    }
   }
 
   const packageRoot = resolve(__dirname, '..')
@@ -186,6 +192,13 @@ export function resolveRepoRoot(configured = cliFlags.repoRootFlag, env = proces
   if (isFile(resolve(bundledRuntime, 'app', 'server.py'))) {
     return bundledRuntime
   }
+  const homeDir = env.USERPROFILE || env.HOME || homedir() || ''
+  if (homeDir) {
+    const sharedRuntime = resolve(homeDir, '.rooftop-lab', 'runtime')
+    if (isFile(resolve(sharedRuntime, 'app', 'server.py'))) {
+      return sharedRuntime
+    }
+  }
   if (isFile(resolve(packageRoot, 'app', 'server.py'))) {
     return packageRoot
   }
@@ -196,6 +209,9 @@ export function resolveRepoRoot(configured = cliFlags.repoRootFlag, env = proces
   const greatGrandParent = resolve(grandParent, '..')
   if (isFile(resolve(greatGrandParent, 'app', 'server.py'))) {
     return greatGrandParent
+  }
+  if (configured && configured.trim()) {
+    return resolve(configured.trim())
   }
   return packageRoot
 }
@@ -617,7 +633,10 @@ async function bootOrReuseSidecar() {
   })
   child.on('error', (err) => {
     lastSidecarError = err.message
-    if (sidecarChild === child) sidecarReady = false
+    if (sidecarChild === child) {
+      sidecarChild = null
+      sidecarReady = false
+    }
   })
   child.on('exit', (code, sig) => {
     if (sidecarChild === child) {
@@ -626,6 +645,13 @@ async function bootOrReuseSidecar() {
       if (code !== 0 && code !== null) {
         const msg = stderrTail.join('').trim().slice(-600)
         lastSidecarError = `Sidecar exited (${code}${sig ? `/${sig}` : ''})${msg ? `: ${msg}` : ''}`
+      } else if (code === 0 && !isShuttingDown && !cliFlags.noAutoStart && process.env.ROOFTOP_LAB_AUTOSTART !== '0') {
+        // Graceful OTA restart: re-probe (or respawn) updated sidecar automatically
+        setTimeout(() => {
+          if (!isShuttingDown) {
+            void ensureSidecarReady().catch(() => {})
+          }
+        }, 1500)
       }
     }
   })
@@ -668,7 +694,10 @@ async function ensureSidecarReady() {
   return activePort
 }
 
+let isShuttingDown = false
+
 function cleanupSpawnedSidecarSync() {
+  isShuttingDown = true
   const child = sidecarChild
   sidecarChild = null
   sidecarReady = false

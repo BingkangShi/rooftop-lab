@@ -471,22 +471,27 @@
     if (reconnectTimer) return;
     reconnecting = true;
     renderAll();
+    const startedAt = Date.now();
     let attempts = 0;
     const probe = async () => {
       attempts += 1;
       try {
-        const resp = await fetch('/api/plugins', { cache: 'no-store' });
-        if (resp.ok && attempts >= 2) {
-          reconnecting = false;
-          reconnectTimer = null;
-          location.reload();
-          return;
+        // Wait at least 1.5s after graceful restart trigger so we never match the exiting old sidecar
+        if (Date.now() - startedAt >= 1500) {
+          const resp = await fetch('/api/plugins', { cache: 'no-store' });
+          if (resp.ok && attempts >= 2) {
+            reconnecting = false;
+            reconnectTimer = null;
+            try { window.parent?.postMessage({ type: 'rooftop-lab:plugin-updated' }, '*'); } catch (_e) {}
+            location.reload();
+            return;
+          }
         }
       } catch (_e) {
         // Sidecar still restarting
       }
-      if (attempts < 40) {
-        reconnectTimer = setTimeout(probe, 1200);
+      if (attempts < 45) {
+        reconnectTimer = setTimeout(probe, 1000);
       } else {
         reconnecting = false;
         reconnectTimer = null;

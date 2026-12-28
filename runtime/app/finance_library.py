@@ -468,9 +468,25 @@ def _compute_distributions(nodes, clusters, server_distributions=None):
         dict(key=dkey, label=dlabel, min=dmin, max=dmax, total=deg_totals[dkey], matched=deg_matched[dkey])
         for dkey, dlabel, dmin, dmax in deg_bins
     ]
-    sorted_months = sorted(month_totals.keys())
+    archive_by_month = (
+        dict(server_distributions.get('by_month'))
+        if isinstance(server_distributions, dict) and isinstance(server_distributions.get('by_month'), dict)
+        else {}
+    )
+    all_month_keys = set(month_totals.keys())
+    for ym, cnt in archive_by_month.items():
+        ym_s = str(ym or '').strip()
+        if len(ym_s) == 7 and re.match(r'^\d{4}-\d{2}$', ym_s) and '2018-01' <= ym_s <= '2027-12' and int(cnt or 0) > 0:
+            all_month_keys.add(ym_s)
+    sorted_months = sorted(all_month_keys)
     timeline_out = [
-        dict(bin=ym, label=ym, total=month_totals[ym], matched=month_matched[ym])
+        dict(
+            bin=ym,
+            label=ym,
+            total=month_totals[ym],
+            matched=month_matched[ym],
+            archive_total=int(archive_by_month.get(ym) or month_totals[ym] or 0),
+        )
         for ym in sorted_months
     ]
     out = dict(
@@ -482,8 +498,8 @@ def _compute_distributions(nodes, clusters, server_distributions=None):
     )
     if isinstance(server_distributions, dict) and server_distributions:
         out['archive_total'] = int(server_distributions.get('total_count') or len(nodes))
-        if isinstance(server_distributions.get('by_month'), dict):
-            out['archive_by_month'] = dict(server_distributions['by_month'])
+        if archive_by_month:
+            out['archive_by_month'] = archive_by_month
         if isinstance(server_distributions.get('by_category'), dict):
             out['archive_by_category'] = dict(server_distributions['by_category'])
         if server_distributions.get('latest_event_time'):
@@ -689,6 +705,18 @@ def _is_scatter_cache_stale(graph) -> bool:
     )
     if not has_cur_month:
         return True
+    # Auto-refresh legacy scatter caches that missed historical months (e.g. 2026-01..2026-03) when archive has them
+    sdist = graph.get('server_distributions')
+    if isinstance(sdist, dict) and isinstance(sdist.get('by_month'), dict):
+        by_m = sdist['by_month']
+        has_archive_h1 = any(int(by_m.get(ym) or 0) >= 50 for ym in ('2026-01', '2026-02', '2026-03'))
+        if has_archive_h1:
+            has_node_h1 = any(
+                str(n.get('published_at') or n.get('created_at') or n.get('captured_at') or '')[:7] in ('2026-01', '2026-02', '2026-03')
+                for n in nodes
+            )
+            if not has_node_h1:
+                return True
     return False
 
 

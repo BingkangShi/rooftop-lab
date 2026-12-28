@@ -1180,8 +1180,75 @@ def register_desktop_activate_hook(hook):
     _DESKTOP_ACTIVATE_HOOK = hook
 
 
+def _spawn_detached_replacement_sidecar(host: str, port: int) -> bool:
+    """Spawn a clean, detached, windowless replacement `app.server` process after freeing `port`.
+
+    Guarantees automatic recovery after OTA plugin updates across ALL 5 Agent Apps
+    (DSH, Antigravity, Codex, WorkBuddy, Hermes) as well as standalone browser tabs.
+    """
+    import subprocess
+    import sys as _sys
+
+    # Prefer the updated shared packaged runtime if running from `~/.rooftop-lab/runtime` or if present
+    cur_root = Path(__file__).resolve().parents[1]
+    shared_rt = Path.home() / ".rooftop-lab" / "runtime"
+    use_root = shared_rt if (shared_rt / "app" / "server.py").is_file() and (
+        ".rooftop-lab" in cur_root.as_posix().lower() or not (cur_root / "app" / "server.py").is_file()
+    ) else cur_root
+
+    py_exe = Path(_sys.executable)
+    if _sys.platform == "win32":
+        # Prefer windowless pythonw.exe in shared venv or alongside current interpreter
+        candidates = [
+            Path.home() / ".rooftop-lab" / "venv" / "Scripts" / "pythonw.exe",
+            py_exe.with_name("pythonw.exe"),
+            Path.home() / ".rooftop-lab" / "venv" / "Scripts" / "python.exe",
+            py_exe,
+        ]
+        chosen_py = next((str(c) for c in candidates if c.is_file()), str(py_exe))
+    else:
+        candidates = [
+            Path.home() / ".rooftop-lab" / "venv" / "bin" / "python3",
+            py_exe,
+        ]
+        chosen_py = next((str(c) for c in candidates if c.is_file()), str(py_exe))
+
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["ROOFTOP_LAB_HOST"] = host
+    env["ROOFTOP_LAB_PORT"] = str(port)
+    existing_pp = env.get("PYTHONPATH", "").strip()
+    env["PYTHONPATH"] = f"{use_root}{os.pathsep}{existing_pp}" if existing_pp else str(use_root)
+
+    cmd = [chosen_py, "-m", "app.server", "--host", host, "--port", str(port)]
+    popen_kwargs: dict = {
+        "cwd": str(use_root),
+        "env": env,
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "close_fds": True,
+    }
+    if _sys.platform == "win32":
+        flags = (
+            getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            | getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        )
+        popen_kwargs["creationflags"] = flags
+    else:
+        popen_kwargs["start_new_session"] = True
+    try:
+        subprocess.Popen(cmd, **popen_kwargs)
+        return True
+    except Exception:
+        return False
+
+
 def trigger_graceful_restart(delay_seconds: float = 0.4) -> dict:
-    """Gracefully shut down the local HTTP sidecar so DSH/MCP supervisor respawns with updated code.
+    """Gracefully shut down the local HTTP sidecar and self-respawn a fresh detached instance
+    so ALL 5 Agent Apps (DSH, Antigravity, Codex, WorkBuddy, Hermes) recover seamlessly with zero ECONNREFUSED.
 
     Strictly guarded in unit tests (`ROOFTOP_HTTP_TEST_ISOLATED == "1"` or `"unittest" in sys.modules`)
     so test runners are never terminated.
@@ -1193,6 +1260,21 @@ def trigger_graceful_restart(delay_seconds: float = 0.4) -> dict:
         return {"ok": True, "restarting": True, "test_guarded": True}
 
     srv = _ACTIVE_HTTP_SERVER
+    bind_host = "127.0.0.1"
+    bind_port = 18765
+    if srv is not None:
+        try:
+            addr = srv.server_address
+            if isinstance(addr, tuple) and len(addr) >= 2:
+                bind_host = str(addr[0] or "127.0.0.1")
+                bind_port = int(addr[1] or 18765)
+        except Exception:
+            pass
+    else:
+        raw_p = os.environ.get("ROOFTOP_LAB_PORT", "").strip()
+        if raw_p.isdigit():
+            bind_port = int(raw_p)
+
     is_headless_sidecar = (
         os.environ.get("ROOFTOP_ENDPOINT_KIND") == "agent_plugin"
         or os.environ.get("ARGUS_DESKTOP_RUNTIME") == "1"
@@ -1205,12 +1287,18 @@ def trigger_graceful_restart(delay_seconds: float = 0.4) -> dict:
                 srv.shutdown()
             except Exception:
                 pass
+            try:
+                srv.server_close()
+            except Exception:
+                pass
         if is_headless_sidecar:
-            time.sleep(0.6)
+            time.sleep(0.25)
+            _spawn_detached_replacement_sidecar(bind_host, bind_port)
+            time.sleep(0.35)
             os._exit(0)
 
     threading.Thread(target=_delayed_shutdown, name="rooftop-graceful-restart", daemon=True).start()
-    return {"ok": True, "restarting": True}
+    return {"ok": True, "restarting": True, "port": bind_port}
 
 
 def run(host=None, port=None):

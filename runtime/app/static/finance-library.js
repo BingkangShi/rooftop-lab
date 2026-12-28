@@ -471,8 +471,22 @@
     for(const name of KNOWN_CREATORS)authorCounts.set(name,0);
     let creatorTotal=0,matchedTotal=0;
     const binMap=new Map();
+    const archiveByMonth=(data?.distributions?.archive_by_month&&typeof data.distributions.archive_by_month==='object')
+      ?data.distributions.archive_by_month:null;
+    if(archiveByMonth){
+      for(const [ym,cnt] of Object.entries(archiveByMonth)){
+        const nCnt=Number(cnt||0);
+        if(ym&&/^\d{4}-\d{2}$/.test(ym)&&nCnt>0){
+          binMap.set(ym,{bin:ym,allCnt:0,matchCnt:0,archiveCnt:nCnt});
+        }
+      }
+    }
     if(Array.isArray(data?.distributions?.timeline)){
-      for(const b of data.distributions.timeline)binMap.set(b.bin,{bin:b.bin,allCnt:0,matchCnt:0});
+      for(const b of data.distributions.timeline){
+        const prev=binMap.get(b.bin);
+        const arc=Math.max(Number(b.archive_total||0),prev?prev.archiveCnt:0);
+        binMap.set(b.bin,{bin:b.bin,allCnt:0,matchCnt:0,archiveCnt:arc});
+      }
     }
     for(let i=0;i<nodes.length;i++){
       const n=nodes[i];
@@ -503,7 +517,7 @@
       const b=n._timeBin;
       if(b){
         let bEntry=binMap.get(b);
-        if(!bEntry){bEntry={bin:b,allCnt:0,matchCnt:0};binMap.set(b,bEntry);}
+        if(!bEntry){bEntry={bin:b,allCnt:0,matchCnt:0,archiveCnt:0};binMap.set(b,bEntry);}
         bEntry.allCnt++;
         if(m)bEntry.matchCnt++;
       }
@@ -789,19 +803,33 @@
       applyClientFilters(false,true);
     },220);
   }
+  function timelineHeightPct(val,maxVal){
+    if(!val||val<=0||!maxVal||maxVal<=0)return 0;
+    // Log-balanced scaling so extreme recent months (e.g. 90k wire items) never flatten 2024–2026 H1 months to 1px
+    return Math.max(8,Math.min(100,Math.round(Math.log1p(val)/Math.log1p(maxVal)*100)));
+  }
+  function hasNonTimeFilters(){
+    return Boolean(query||topic||categoryFilter||authorFilter||degreeFilter);
+  }
   function updateTimelineDomInPlace(data,stats){
     const chart=el('cosmoTimelineChart'),rangeLabel=el('cosmoTimelineRange'),clearBtn=el('cosmoTimelineClear');
     if(!chart)return;
     const bins=getTimelineBins(data,stats);
     if(!bins.length)return;
-    const maxCnt=Math.max(1,...bins.map(b=>b.allCnt));
+    const useArchive=!hasNonTimeFilters();
+    const maxCnt=Math.max(1,...bins.map(b=>Math.max(b.archiveCnt||0,b.allCnt||0)));
     const hasRange=Boolean(timeStartBin||timeEndBin);
     if(clearBtn)clearBtn.hidden=!hasRange;
     const startLabel=timeStartBin||bins[0].bin;
     const endLabel=timeEndBin||bins[bins.length-1].bin;
-    const matchedTotal=bins.reduce((s,b)=>s+b.matchCnt,0);
+    const inRangeBins=bins.filter(b=>(!timeStartBin||b.bin>=timeStartBin)&&(!timeEndBin||b.bin<=timeEndBin));
+    const matchedTotal=inRangeBins.reduce((s,b)=>s+b.matchCnt,0);
+    const archiveInRange=inRangeBins.reduce((s,b)=>s+Math.max(b.archiveCnt||0,b.allCnt||0),0);
+    const headerCountText=useArchive&&archiveInRange>matchedTotal
+      ?`全库 ${archiveInRange.toLocaleString()} 篇 · 图谱 ${matchedTotal.toLocaleString()} 篇`
+      :`${matchedTotal.toLocaleString()} 篇`;
     if(rangeLabel){
-      rangeLabel.innerHTML=`<strong>TIMELINE</strong> · 时间坐标轴 <span>${esc(startLabel)} — ${esc(endLabel)}</span> <em>(${matchedTotal.toLocaleString()} 篇)</em>`;
+      rangeLabel.innerHTML=`<strong>TIMELINE</strong> · 时间坐标轴 <span>${esc(startLabel)} — ${esc(endLabel)}</span> <em>(${headerCountText})</em>`;
     }
     if(chart._builtData===data&&chart._cols?.length===bins.length){
       for(let i=0;i<bins.length;i++){
@@ -811,7 +839,8 @@
         col.btn.classList.toggle('out-range',!inRange);
         col.btn.classList.toggle('selected-range',Boolean(hasRange&&inRange));
         if(col.matchBar){
-          const matchH=b.allCnt?Math.max(4,Math.round(b.matchCnt/maxCnt*100)):0;
+          const matchVal=useArchive?Math.max(b.archiveCnt||0,b.matchCnt||0):b.matchCnt;
+          const matchH=inRange?timelineHeightPct(matchVal,maxCnt):0;
           col.matchBar.style.height=matchH+'%';
         }
       }
@@ -828,7 +857,8 @@
       btn.classList.toggle('selected-range',Boolean(hasRange&&inRange));
       const matchBar=btn.querySelector('.cosmo-tbar-match');
       if(matchBar){
-        const matchH=b.allCnt?Math.max(4,Math.round(b.matchCnt/maxCnt*100)):0;
+        const matchVal=useArchive?Math.max(b.archiveCnt||0,b.matchCnt||0):b.matchCnt;
+        const matchH=inRange?timelineHeightPct(matchVal,maxCnt):0;
         matchBar.style.height=matchH+'%';
       }
     });
@@ -846,22 +876,33 @@
       updateTimelineDomInPlace(data,stats);
       return;
     }
-    const maxCnt=Math.max(1,...bins.map(b=>b.allCnt));
+    const useArchive=!hasNonTimeFilters();
+    const maxCnt=Math.max(1,...bins.map(b=>Math.max(b.archiveCnt||0,b.allCnt||0)));
     const hasRange=Boolean(timeStartBin||timeEndBin);
     if(clearBtn)clearBtn.hidden=!hasRange;
     const startLabel=timeStartBin||bins[0].bin;
     const endLabel=timeEndBin||bins[bins.length-1].bin;
-    const matchedTotal=bins.reduce((s,b)=>s+b.matchCnt,0);
+    const inRangeBins=bins.filter(b=>(!timeStartBin||b.bin>=timeStartBin)&&(!timeEndBin||b.bin<=timeEndBin));
+    const matchedTotal=inRangeBins.reduce((s,b)=>s+b.matchCnt,0);
+    const archiveInRange=inRangeBins.reduce((s,b)=>s+Math.max(b.archiveCnt||0,b.allCnt||0),0);
+    const headerCountText=useArchive&&archiveInRange>matchedTotal
+      ?`全库 ${archiveInRange.toLocaleString()} 篇 · 图谱 ${matchedTotal.toLocaleString()} 篇`
+      :`${matchedTotal.toLocaleString()} 篇`;
     if(rangeLabel){
-      rangeLabel.innerHTML=`<strong>TIMELINE</strong> · 时间坐标轴 <span>${esc(startLabel)} — ${esc(endLabel)}</span> <em>(${matchedTotal.toLocaleString()} 篇)</em>`;
+      rangeLabel.innerHTML=`<strong>TIMELINE</strong> · 时间坐标轴 <span>${esc(startLabel)} — ${esc(endLabel)}</span> <em>(${headerCountText})</em>`;
     }
-    const tickStep=Math.max(1,Math.ceil(bins.length/7));
+    const tickStep=Math.max(1,Math.ceil(bins.length/8));
     chart.innerHTML=`<div class="cosmo-time-bars" role="group" aria-label="按月份时间区间筛选">${bins.map((b,idx)=>{
       const inRange=(!timeStartBin||b.bin>=timeStartBin)&&(!timeEndBin||b.bin<=timeEndBin);
-      const allH=Math.max(8,Math.round(b.allCnt/maxCnt*100));
-      const matchH=b.allCnt?Math.max(4,Math.round(b.matchCnt/maxCnt*100)):0;
+      const totalVal=Math.max(b.archiveCnt||0,b.allCnt||0);
+      const matchVal=useArchive?Math.max(b.archiveCnt||0,b.matchCnt||0):b.matchCnt;
+      const allH=timelineHeightPct(totalVal,maxCnt);
+      const matchH=inRange?timelineHeightPct(matchVal,maxCnt):0;
       const showTick=idx===0||idx===bins.length-1||idx%tickStep===0;
-      return `<button type="button" class="cosmo-time-col${inRange?' in-range':' out-range'}${hasRange&&inRange?' selected-range':''}" data-time-bin="${esc(b.bin)}" title="${esc(b.bin)}：匹配 ${b.matchCnt} / 共 ${b.allCnt} 篇">
+      const tipText=b.archiveCnt&&b.archiveCnt>b.allCnt
+        ?`${b.bin}：全库 ${b.archiveCnt.toLocaleString()} 篇（图谱加载 ${b.allCnt} / 匹配 ${b.matchCnt} 篇）`
+        :`${b.bin}：匹配 ${b.matchCnt} / 共 ${b.allCnt} 篇`;
+      return `<button type="button" class="cosmo-time-col${inRange?' in-range':' out-range'}${hasRange&&inRange?' selected-range':''}" data-time-bin="${esc(b.bin)}" title="${esc(tipText)}">
         <span class="cosmo-time-bar-box"><i class="cosmo-tbar-total" style="height:${allH}%"></i><i class="cosmo-tbar-match" style="height:${matchH}%"></i></span>
         <span class="cosmo-time-tick">${showTick?`<b>${esc(b.bin)}</b>`:'<i></i>'}</span>
       </button>`;
