@@ -3,7 +3,7 @@
   "mcpName": "io.github.BingkangShi/rooftop-lab",
   "author": "RoofTop Lab Team",
   "license": "MIT",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "private": false,
   "publishConfig": {
     "access": "public"
