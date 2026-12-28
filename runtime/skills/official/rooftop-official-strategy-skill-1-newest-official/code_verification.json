@@ -11,15 +11,15 @@
   "generator": "domain_verified_compiler",
   "model_id": "domain-compiler",
   "attempts": 1,
-  "smoke_source": "synthetic_fallback",
+  "smoke_source": "sqlite:sandbox_state.db",
   "smoke_shape": [
     220,
-    8
+    6
   ],
   "max_prefix_diff": 0.0,
   "custom_instruction": "",
-  "verified_at": "2026-12-24T19:00:21Z",
-  "total_duration_ms": 82.06,
+  "verified_at": "2026-12-26T19:00:20Z",
+  "total_duration_ms": 90.92,
   "invocation_trace": [
     {
       "step": 1,
@@ -30,8 +30,8 @@
     {
       "step": 2,
       "stage": "domain_compiler_and_causal_gate",
-      "detail": "领域规则编译 `generated_strategy.py` 并通过 AST 沙箱 + SQLite 冒烟 (synthetic_fallback) + 因果前缀一致性核验 (diff=0.00e+00)",
-      "duration_ms": 82.02
+      "detail": "领域规则编译 `generated_strategy.py` 并通过 AST 沙箱 + SQLite 冒烟 (sqlite:sandbox_state.db) + 因果前缀一致性核验 (diff=0.00e+00)",
+      "duration_ms": 90.85
     },
     {
       "step": 3,
