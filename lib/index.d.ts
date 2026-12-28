@@ -53,11 +53,12 @@ declare function unwrapVolatile<T>(value: T | Volatile<T>): T;
 /**
  * Resolve the RoofTop Lab repository / runtime root.
  * Priority:
- * 1. Explicit `configured` path from plugin config
- * 2. `ROOFTOP_LAB_REPO_ROOT` environment variable
- * 3. `<packageRoot>/bundle-origin.json` (`{ "repoRoot": "..." }`) written by local dev installers
+ * 1. Explicit `configured` path from plugin config (ignored if the directory no longer exists on disk)
+ * 2. `ROOFTOP_LAB_REPO_ROOT` environment variable (ignored if missing on disk)
+ * 3. `<packageRoot>/bundle-origin.json` (`{ "repoRoot": "..." }`) written by installers (if existing)
  * 4. `<packageRoot>/runtime` (`app/server.py` bundled inside npm / `.tgz` / marketplace distributions)
- * 5. Parent directory of `dsh-plugin/` in monorepo development checkouts
+ * 5. Shared packaged runtime `~/.rooftop-lab/runtime` (when `app/server.py` exists)
+ * 6. Parent directory of `dsh-plugin/` in monorepo development checkouts
  */
 declare function resolveRepoRoot(configured?: string, moduleUrl?: string, env?: NodeJS.ProcessEnv): string;
 interface ResolvePythonOptionsWithExec extends ResolvePythonOptions {
@@ -112,9 +113,10 @@ declare function isLoopbackPortFree(port: number): Promise<boolean>;
 /** Allocate an OS-assigned free loopback TCP port on `127.0.0.1`. */
 declare function pickFreeLoopbackPort(): Promise<number>;
 declare class SidecarManager {
-  readonly repoRoot: string;
+  repoRoot: string;
   readonly preferredPort: number;
   readonly autoStartSidecar: boolean;
+  private readonly repoRootConfig;
   private readonly pythonPathConfig;
   private readonly dataBackendSource;
   private readonly logger;

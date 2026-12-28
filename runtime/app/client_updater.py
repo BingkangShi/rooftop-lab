@@ -1696,27 +1696,46 @@ def _execute_plugin_upgrade_worker(*, restart_sidecar: bool = True, only_hosts: 
         _append_plugin_log("开始执行 RoofTop Lab 插件免翻墙一键更新…")
 
         # Determine expected latest version (from cached check or quick Data Backend probe)
-        # so that if npmmirror hasn't synced the newest version yet, we fall through to Strategy 2 (P2P bundle).
+        # so that if npmmirror hasn't synced the newest version yet, we skip straight to Strategy 2 (P2P bundle).
         with _plugin_lock:
             expected_latest = str(_plugin_update_state.get("latest_version") or "").strip().lstrip("vV")
-        if not expected_latest or _parse_semver(expected_latest) <= _parse_semver(final_version):
+            backend_bundle_ready = bool(_plugin_update_state.get("bundle_available", False))
+        try:
+            bk_probe = _request_backend_release(
+                f"/v1/plugin-release/latest?channel={_plugin_channel_slug()}",
+                timeout=4.0,
+            )
+            if isinstance(bk_probe, dict):
+                bk_ver = str(bk_probe.get("latest_version") or bk_probe.get("version") or "").strip().lstrip("vV")
+                if bk_ver and _parse_semver(bk_ver) >= _parse_semver(expected_latest):
+                    expected_latest = bk_ver
+                    backend_bundle_ready = bool(bk_probe.get("bundle_available", backend_bundle_ready))
+                    with _plugin_lock:
+                        _plugin_update_state["latest_version"] = bk_ver
+                        _plugin_update_state["bundle_available"] = backend_bundle_ready
+        except Exception:
+            pass
+
+        # Pre-check npmmirror version when Data Backend already has a P2P bundle ready so we never waste
+        # 20s reinstalling an older npmmirror release (e.g. 0.6.2 when P2P already serves 0.6.3).
+        skip_strategy1_reason = ""
+        if expected_latest and backend_bundle_ready:
             try:
-                bk_probe = _request_backend_release(
-                    f"/v1/plugin-release/latest?channel={_plugin_channel_slug()}",
-                    timeout=4.0,
-                )
-                if isinstance(bk_probe, dict):
-                    bk_ver = str(bk_probe.get("latest_version") or bk_probe.get("version") or "").strip().lstrip("vV")
-                    if bk_ver and _parse_semver(bk_ver) > _parse_semver(expected_latest):
-                        expected_latest = bk_ver
-                        with _plugin_lock:
-                            _plugin_update_state["latest_version"] = bk_ver
+                npm_probe = _query_npmmirror_latest(timeout=4.0)
+                npm_ver = str((npm_probe or {}).get("version") or "").strip().lstrip("vV")
+                if npm_ver and _parse_semver(npm_ver) < _parse_semver(expected_latest):
+                    skip_strategy1_reason = (
+                        f"npmmirror 镜像当前为 v{npm_ver}，落后于数据后端 P2P 版本 v{expected_latest}，"
+                        "直接通过数据后端 P2P 通道下载最新更新包…"
+                    )
             except Exception:
                 pass
 
         # Strategy 1 (Primary, Zero-VPN China): npx --registry=https://registry.npmmirror.com rooftop-lab@latest update
         npx_cmd = _find_npx_command()
-        if npx_cmd:
+        if skip_strategy1_reason:
+            _append_plugin_log(f"[策略 1] {skip_strategy1_reason}")
+        elif npx_cmd:
             with _plugin_lock:
                 _plugin_update_state["state"] = "DOWNLOADING"
                 _plugin_update_state["progress_pct"] = 30

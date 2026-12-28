@@ -1126,6 +1126,19 @@ function installForDsh(layout, paths, stable, pythonPath) {
       let rawPatch = readFileSync(patchPath, 'utf8')
       rawPatch = rawPatch.replace(/(-\s+id:\s+rooftop-lab\b[\s\S]*?)\n\s+disabled:\s*true\b/g, '$1')
       rawPatch = rawPatch.replace(/(-\s+id:\s+rooftop-lab\b(?:(?!\n-\s+id:)[\s\S])*?)\n\s+dataBackendUrl:\s*http:\/\/127\.0\.0\.1:8770\/?\s*(?=\n|$)/g, '$1')
+      // Strip stale or broken `repoRoot:` overrides inside `- id: rooftop-lab` so DSH always uses the freshly updated bundle-origin.json (~/.rooftop-lab/runtime)
+      rawPatch = rawPatch.replace(
+        /(-\s+id:\s+rooftop-lab\b(?:(?!\n-\s+id:)[\s\S])*?)\n\s+repoRoot:\s*([^\r\n]+)(?=\r?\n|$)/g,
+        (match, prefix, rawPathVal) => {
+          const cleaned = String(rawPathVal || '').trim().replace(/^["']|["']$/g, '')
+          if (!cleaned) return prefix
+          const normalizedCleaned = toPosix(cleaned)
+          const expectedRuntime = toPosix(stable.runtimeRoot)
+          if (normalizedCleaned === expectedRuntime) return match
+          // If the old repoRoot path is missing/moved (e.g. K:/rooftop-investment-harness) or points away from the updated runtime, drop it so bundle-origin.json takes effect cleanly.
+          return prefix
+        },
+      )
       writeTextAtomic(patchPath, rawPatch)
     }
 

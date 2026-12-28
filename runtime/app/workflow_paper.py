@@ -217,12 +217,23 @@ class PaperService(threading.Thread):
     def stop(self):self.stopping.set();self.wake.set()
     def run(self):
         while not self.stopping.is_set():
-            with closing(connect()) as db:keys=[r[0] for r in db.execute("SELECT id FROM workflow_paper_accounts WHERE status='ACTIVE'")]
-            for key in keys:
-                if self.stopping.is_set():break
-                try:advance(key)
-                except Exception as exc:
-                    with closing(connect()) as db,db:db.execute('UPDATE workflow_paper_accounts SET error=? WHERE id=?',('本地推进失败：'+type(exc).__name__,key))
+            try:
+                with closing(connect()) as db:
+                    has_table = db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='workflow_paper_accounts'"
+                    ).fetchone()
+                    keys = (
+                        [r[0] for r in db.execute("SELECT id FROM workflow_paper_accounts WHERE status='ACTIVE'")]
+                        if has_table
+                        else []
+                    )
+                for key in keys:
+                    if self.stopping.is_set():break
+                    try:advance(key)
+                    except Exception as exc:
+                        with closing(connect()) as db,db:db.execute('UPDATE workflow_paper_accounts SET error=? WHERE id=?',('本地推进失败：'+type(exc).__name__,key))
+            except Exception:
+                pass
             self.wake.wait(60);self.wake.clear()
 
 service=PaperService()
