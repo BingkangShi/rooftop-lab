@@ -637,14 +637,14 @@ def _build_catalogue_uncached(*, is_default_runtime: bool, live_remote: bool) ->
     with closing(research.connect()) as db:
         local_cat = _load_full_ashare_investable_universe(db, live_remote=live_remote)
     if (
-        len(local_cat) < 500
+        len(local_cat) < 5000
         and is_default_runtime
         and os.environ.get('ROOFTOP_DISABLE_REMOTE_SANDBOX') != '1'
         and os.environ.get('ROOFTOP_HTTP_TEST_ISOLATED') != '1'
     ):
         try:
             from . import data_backend_client
-            rem = data_backend_client.investable_universe(timeout=4.0, ttl_seconds=60.0)
+            rem = data_backend_client.investable_universe(limit=12000, timeout=12.0, ttl_seconds=60.0)
             rem_assets = rem.get('assets') if isinstance(rem, dict) else None
             if isinstance(rem_assets, list) and len(rem_assets) > len(local_cat):
                 merged_by_code = {a['local_symbol']: a for a in local_cat}
