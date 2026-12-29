@@ -1211,9 +1211,22 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
         if not existing and current_count >= MAX_WATCH_STRATEGIES:
             raise ValueError(f'最多可同时选择 {MAX_WATCH_STRATEGIES} 个策略进行自动盯盘，请先在「总览」归档停止部分策略')
 
-        started_at = str(existing['started_at']) if existing else str(req.get('started_at') or now_str)
         has_explicit_init_pos = ('initial_positions' in req and req.get('initial_positions') is not None)
-        if existing and not has_explicit_init_pos:
+        is_fresh_restart = (not existing) or has_explicit_init_pos or bool(req.get('reset_watch'))
+        if existing and not is_fresh_restart:
+            try:
+                _prev_check = json.loads(existing['state_json'] or '{}')
+            except Exception:
+                _prev_check = {}
+            _has_live_history = bool(
+                (_prev_check.get('confirmed_trades') or [])
+                or (_prev_check.get('positions') or [])
+                or (_prev_check.get('user_initial_positions') or [])
+            )
+            if not _has_live_history:
+                is_fresh_restart = True
+        started_at = str(req.get('started_at') or now_str) if is_fresh_restart else str(existing['started_at'])
+        if existing and not is_fresh_restart:
             try:
                 prev_raw = json.loads(existing['state_json'] or '{}')
             except Exception:
@@ -1306,6 +1319,7 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
                 fee_bps=excluded.fee_bps,
                 check_interval=excluded.check_interval,
                 notify_channels=excluded.notify_channels,
+                started_at=excluded.started_at,
                 state_json=excluded.state_json,
                 updated_at=excluded.updated_at
             ''',
