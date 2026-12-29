@@ -168,5 +168,215 @@
     "trade_count": 723,
     "requested_start_date": "2025-01-02",
     "requested_end_date": "2026-12-11"
+  },
+  "recommended_params": {
+    "bar_granularity": "1d",
+    "execution_timing": "pre_close",
+    "rebalance_days": 10,
+    "rebalance_bars": 1,
+    "top_n": 2,
+    "initial_cash": 10000.0,
+    "commission_bps": 1.0,
+    "minimum_commission": 0.0,
+    "slippage_bps": 1.0,
+    "fee_bps": 2.0,
+    "stop_loss_pct": 10.0,
+    "take_profit_pct": 15.0,
+    "trailing_stop_pct": 10.0,
+    "max_position_pct": 70.0,
+    "max_exposure_pct": 100.0,
+    "max_drawdown_pct": 28.0,
+    "max_daily_loss_pct": 5.0,
+    "cooldown_days": 12
+  },
+  "execution_policy": {
+    "bar_granularity": "1d",
+    "supported_granularities": [
+      "1d",
+      "5m",
+      "15m",
+      "30m",
+      "60m"
+    ],
+    "execution_timing": "pre_close",
+    "supported_timings": [
+      "pre_close",
+      "next_open"
+    ],
+    "pre_close_window": "14:45-14:57",
+    "pre_close_lead_minutes": 15,
+    "rebalance_days": 10,
+    "rebalance_bars": 1,
+    "unconfirmed_resend_interval_seconds": 180,
+    "intraday_risk_monitoring": true,
+    "max_exposure_pct": 100.0,
+    "max_drawdown_pct": 28.0,
+    "max_daily_loss_pct": 5.0,
+    "top_n": 2,
+    "stop_loss_pct": 10.0,
+    "take_profit_pct": 15.0,
+    "trailing_stop_pct": 10.0,
+    "max_position_pct": 70.0,
+    "cooldown_days": 12
+  },
+  "ablation_summary": {
+    "total_evaluations": 218,
+    "baseline_metrics": {
+      "period_full": {
+        "total_return_pct": 53.04,
+        "annualized_return_pct": 24.92,
+        "sharpe_ratio": 1.23,
+        "max_drawdown_pct": 19.22,
+        "calmar_ratio": 1.297,
+        "trade_count": 765,
+        "win_rate_pct": 53.94
+      },
+      "period_2025": {
+        "total_return_pct": 42.71,
+        "annualized_return_pct": 44.6,
+        "sharpe_ratio": 2.32,
+        "max_drawdown_pct": 6.25,
+        "calmar_ratio": 7.136,
+        "trade_count": 363,
+        "win_rate_pct": 57.2
+      },
+      "period_2026": {
+        "total_return_pct": -1.93,
+        "annualized_return_pct": -2.04,
+        "sharpe_ratio": -0.09,
+        "max_drawdown_pct": 20.6,
+        "calmar_ratio": -0.099,
+        "trade_count": 390,
+        "win_rate_pct": 51.05
+      }
+    },
+    "tuned_metrics": {
+      "period_full": {
+        "total_return_pct": 104.07,
+        "annualized_return_pct": 45.2,
+        "sharpe_ratio": 1.7,
+        "max_drawdown_pct": 13.15,
+        "calmar_ratio": 3.437,
+        "trade_count": 194,
+        "win_rate_pct": 54.74
+      },
+      "period_2025": {
+        "total_return_pct": 46.31,
+        "annualized_return_pct": 48.38,
+        "sharpe_ratio": 2.18,
+        "max_drawdown_pct": 9.02,
+        "calmar_ratio": 5.364,
+        "trade_count": 88,
+        "win_rate_pct": 59.67
+      },
+      "period_2026": {
+        "total_return_pct": -11.21,
+        "annualized_return_pct": -11.78,
+        "sharpe_ratio": -0.56,
+        "max_drawdown_pct": 24.46,
+        "calmar_ratio": -0.482,
+        "trade_count": 87,
+        "win_rate_pct": 46.61
+      }
+    },
+    "robustness_audit": {
+      "dsr_full": 0.6559,
+      "return_gain_full_pct": 51.03,
+      "return_gain_2025_pct": 3.6,
+      "return_gain_2026_pct": -9.28
+    },
+    "top_sensitive_params": [
+      {
+        "parameter": "rebalance_days",
+        "baseline": 5,
+        "optimal": 10,
+        "sensitivity_index": 2.569,
+        "return_span_pct": 87.05,
+        "sharpe_span": 1.28,
+        "mdd_span_pct": 12.23,
+        "marginal_delta_full_ret_pct": 24.68,
+        "marginal_delta_full_sharpe": 0.38,
+        "rank": 1,
+        "tier": "极高敏感"
+      },
+      {
+        "parameter": "max_position_pct",
+        "baseline": 35.0,
+        "optimal": 70.0,
+        "sensitivity_index": 1.364,
+        "return_span_pct": 72.07,
+        "sharpe_span": 0.44,
+        "mdd_span_pct": 2.94,
+        "marginal_delta_full_ret_pct": 0.41,
+        "marginal_delta_full_sharpe": 0.01,
+        "rank": 2,
+        "tier": "高敏感"
+      },
+      {
+        "parameter": "top_n",
+        "baseline": 5,
+        "optimal": 2,
+        "sensitivity_index": 1.017,
+        "return_span_pct": 53.36,
+        "sharpe_span": 0.31,
+        "mdd_span_pct": 3.34,
+        "marginal_delta_full_ret_pct": -1.59,
+        "marginal_delta_full_sharpe": -0.04,
+        "rank": 3,
+        "tier": "高敏感"
+      },
+      {
+        "parameter": "max_exposure_pct",
+        "baseline": 100.0,
+        "optimal": 100.0,
+        "sensitivity_index": 0.958,
+        "return_span_pct": 53.63,
+        "sharpe_span": 0.25,
+        "mdd_span_pct": 3.22,
+        "marginal_delta_full_ret_pct": 0.0,
+        "marginal_delta_full_sharpe": 0.0,
+        "rank": 4,
+        "tier": "高敏感"
+      },
+      {
+        "parameter": "max_daily_loss_pct",
+        "baseline": 5.0,
+        "optimal": 5.0,
+        "sensitivity_index": 0.956,
+        "return_span_pct": 24.1,
+        "sharpe_span": 0.45,
+        "mdd_span_pct": 10.84,
+        "marginal_delta_full_ret_pct": 0.0,
+        "marginal_delta_full_sharpe": 0.0,
+        "rank": 5,
+        "tier": "高敏感"
+      }
+    ],
+    "timing_ablation": {
+      "pre_close": {
+        "total_return_pct": 104.07,
+        "sharpe_ratio": 1.7,
+        "max_drawdown_pct": 13.15
+      },
+      "next_open": {
+        "total_return_pct": 61.92,
+        "sharpe_ratio": 1.18,
+        "max_drawdown_pct": 17.76
+      },
+      "pre_close_edge_full_pct": 42.15
+    }
+  },
+  "tuning_status": "max_return_tuned",
+  "tuned_params": {
+    "rebalance_days": 10,
+    "top_n": 2,
+    "stop_loss_pct": 10.0,
+    "take_profit_pct": 15.0,
+    "trailing_stop_pct": 10.0,
+    "max_position_pct": 70.0,
+    "max_exposure_pct": 100.0,
+    "max_drawdown_pct": 28.0,
+    "max_daily_loss_pct": 5.0,
+    "cooldown_days": 12
   }
 }

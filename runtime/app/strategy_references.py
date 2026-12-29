@@ -905,6 +905,25 @@ def _build_skill_and_operator_reference_cards():
             'is_daily_recommended': bool(s.get('is_daily_recommended')),
             'version_tag': str(s.get('version_tag') or ''),
         }
+        for tk in (
+            'recommended_params',
+            'tuned_params',
+            'execution_policy',
+            'ablation_summary',
+            'tuning_status',
+            'optimization_objective',
+        ):
+            if s.get(tk) is not None:
+                card_entry[tk] = s[tk]
+        if isinstance(s.get('recommended_params'), dict):
+            card_entry['default_backtest_params'] = {
+                **DEFAULT_STRATEGY_BACKTEST_PARAMS,
+                **s['recommended_params'],
+                'commission_bps': 1.0,
+                'minimum_commission': 0.0,
+                'slippage_bps': 1.0,
+                'fee_bps': 2.0,
+            }
         from . import local_skills
         base_slug = local_skills.strip_domain_suffix(s['skill_dir_name'])
         off_dir = _resolve_official_skill_source_dir(base_slug)
@@ -1321,6 +1340,12 @@ def _materialize_market_item_to_user_dir(item: dict, *, overwrite: bool) -> dict
         ):
             if mf_obj.get(copy_k) is None and item.get(copy_k) is not None:
                 mf_obj[copy_k] = item[copy_k]
+        for tk in (
+            'recommended_params', 'tuned_params', 'execution_policy',
+            'ablation_summary', 'tuning_status', 'optimization_objective',
+        ):
+            if item.get(tk) is not None:
+                mf_obj[tk] = item[tk]
         mf_path.write_text(json.dumps(mf_obj, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     else:
         # Materialize classic strategy template or classic cross-sectional factor into a full user-domain Skill package
@@ -1371,6 +1396,8 @@ def _materialize_market_item_to_user_dir(item: dict, *, overwrite: bool) -> dict
             'period_2025', 'period_2026', 'custom_period', 'walk_forward_h20', 'beginner_guide', 'markets', 'frequency',
             'unit_count', 'unit_breakdown', 'feature', 'formula', 'formula_expr', 'trigger', 'calc', 'stop',
             'triggerShort', 'calcShort', 'stopShort',
+            'recommended_params', 'tuned_params', 'execution_policy',
+            'ablation_summary', 'tuning_status', 'optimization_objective',
         ):
             if item.get(copy_k) is not None:
                 mf_obj[copy_k] = item[copy_k]

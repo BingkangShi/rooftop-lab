@@ -75,13 +75,6 @@ def _normalize_watch_config(req: dict | None = None, prev_cfg: dict | None = Non
     gran_s = str(raw_gran or '1d').strip().lower()
     bar_granularity = gran_s if gran_s in _WATCH_BAR_GRANULARITIES else '1d'
 
-    if bar_granularity in _MINUTE_GRANULARITY_INTERVALS:
-        execution_timing = 'next_bar_open'
-    else:
-        raw_timing, _ = _pick('execution_timing')
-        timing_s = str(raw_timing or 'pre_close').strip().lower()
-        execution_timing = timing_s if timing_s in _DAILY_EXECUTION_TIMINGS else 'pre_close'
-
     raw_reb_days, _ = _pick('rebalance_days')
     try:
         rebalance_days = max(1, min(60, int(round(float(raw_reb_days))))) if str(raw_reb_days if raw_reb_days is not None else '').strip() != '' else 5
@@ -93,6 +86,18 @@ def _normalize_watch_config(req: dict | None = None, prev_cfg: dict | None = Non
         rebalance_bars = max(1, min(240, int(round(float(raw_reb_bars))))) if str(raw_reb_bars if raw_reb_bars is not None else '').strip() != '' else 1
     except (TypeError, ValueError):
         rebalance_bars = 1
+
+    # Rule: ALL strategies that rebalance at most once per trading day (<= 1 rebalance/day,
+    # i.e. `1d` or minute bars with `rebalance_bars * interval_minutes >= 240`) default to
+    # `pre_close` (15 minutes before close = 14:45-14:57).
+    iv_mins = _MINUTE_GRANULARITY_INTERVALS.get(bar_granularity)
+    at_most_once_daily = (iv_mins is None) or (rebalance_bars * iv_mins >= 240)
+    if at_most_once_daily:
+        raw_timing, _ = _pick('execution_timing')
+        timing_s = str(raw_timing or 'pre_close').strip().lower()
+        execution_timing = timing_s if timing_s in _DAILY_EXECUTION_TIMINGS else 'pre_close'
+    else:
+        execution_timing = 'next_bar_open'
 
     raw_syms, has_req_syms = _pick('symbols')
     symbols: list[str] = []
@@ -1103,6 +1108,69 @@ def _migrate_legacy_official_watch_rows(conn) -> None:
                 )
 
 
+def _load_watch_manifest_defaults(strategy_id: str, relative_path: str = '') -> dict:
+    """Resolve pre-tuned `recommended_params`, `tuned_params`, and `execution_policy`
+    from the strategy's `manifest.json` (or official slot metadata) when starting a fresh watch.
+    """
+    from pathlib import Path
+
+    manifest_defaults: dict = {}
+    cand_paths: list[Path] = []
+    rel_p = str(relative_path or '').strip()
+    if rel_p:
+        p_raw = Path(rel_p)
+        if p_raw.is_absolute():
+            cand_paths.append(p_raw.resolve().parent / 'manifest.json')
+        else:
+            cand_paths.append((Path(__file__).resolve().parents[1] / rel_p).parent / 'manifest.json')
+            try:
+                from . import local_skills
+                rel_norm = rel_p.replace('\\', '/').lstrip('./')
+                if rel_norm.startswith('skills/'):
+                    cand_paths.append((local_skills.client_skills_store_root() / rel_norm[len('skills/'):]).parent / 'manifest.json')
+                elif rel_norm.startswith('user/'):
+                    cand_paths.append((local_skills.user_domain_root() / rel_norm[len('user/'):]).parent / 'manifest.json')
+            except Exception:
+                pass
+    try:
+        from . import skill_backtest
+        s_dir = skill_backtest._resolve_strategy_skill_dir({'strategy_id': strategy_id, 'skill_dir_name': strategy_id})
+        if s_dir is not None:
+            cand_paths.append(s_dir / 'manifest.json')
+    except Exception:
+        pass
+
+    for m_path in cand_paths:
+        try:
+            if m_path.is_file():
+                m_obj = json.loads(m_path.read_text(encoding='utf-8'))
+                if isinstance(m_obj, dict):
+                    if isinstance(m_obj.get('execution_policy'), dict):
+                        manifest_defaults.update(m_obj['execution_policy'])
+                    if isinstance(m_obj.get('tuned_params'), dict):
+                        manifest_defaults.update(m_obj['tuned_params'])
+                    if isinstance(m_obj.get('recommended_params'), dict):
+                        manifest_defaults.update(m_obj['recommended_params'])
+                    if manifest_defaults:
+                        break
+        except Exception:
+            continue
+
+    if not manifest_defaults:
+        try:
+            from . import skill_backtest
+            t_meta = skill_backtest._resolve_strategy_tuned_metadata({'strategy_id': strategy_id})
+            if isinstance(t_meta.get('execution_policy'), dict):
+                manifest_defaults.update(t_meta['execution_policy'])
+            if isinstance(t_meta.get('tuned_params'), dict):
+                manifest_defaults.update(t_meta['tuned_params'])
+            if isinstance(t_meta.get('recommended_params'), dict):
+                manifest_defaults.update(t_meta['recommended_params'])
+        except Exception:
+            pass
+    return manifest_defaults
+
+
 def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
     ensure_watch_tables()
     raw_strategy_id = str(req.get('strategy_id') or '').strip()
@@ -1117,7 +1185,15 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
     initial_cash = float(req.get('initial_cash') or 100000.0)
     if not (1000.0 <= initial_cash <= 1000000000.0):
         raise ValueError('初始资金量须在 1,000 元至 10 亿元之间')
-    stop_loss_pct = float(req.get('stop_loss_pct') or 10.0)
+    manifest_defaults = _load_watch_manifest_defaults(strategy_id, relative_path)
+    raw_stop_req = req.get('stop_loss_pct')
+    has_explicit_stop = raw_stop_req is not None and str(raw_stop_req).strip() != ''
+    if has_explicit_stop:
+        stop_loss_pct = float(raw_stop_req)
+    elif manifest_defaults.get('stop_loss_pct') is not None:
+        stop_loss_pct = float(manifest_defaults['stop_loss_pct'])
+    else:
+        stop_loss_pct = 10.0
     if not (0.5 <= stop_loss_pct <= 50.0):
         raise ValueError('波段硬止损阈值须在 0.5% 至 50% 之间')
     fee_bps = float(req.get('fee_bps') or 2.0)
@@ -1192,7 +1268,9 @@ def add_or_update_watch_strategy(req: dict, *, now_dt: datetime | None = None):
                 'peak_equity': round(max(float(prev_clean.get('peak_equity') or 0.0), next_eq, initial_cash), 2),
             }
         else:
-            watch_config = _normalize_watch_config(req, prev_cfg=None)
+            # Inherit pre-tuned recommended_params / execution_policy from the strategy's manifest.json
+            # when starting a fresh watch (no hardcoded per-strategy default fallback).
+            watch_config = _normalize_watch_config(req, prev_cfg=manifest_defaults or None)
             sim_state = _build_initial_watch_state(
                 initial_cash,
                 stop_loss_pct,
@@ -2056,6 +2134,21 @@ def compute_watch_strategy_signal(
 
         if is_minute_mode:
             # --- Intraday Minute-Bar Mode (5m / 15m / 30m / 60m) ---
+            # If rebalance cadence is <= 1x per day (`rebalance_bars * minute_iv >= 240`),
+            # enforce the 15-min pre-close window (`14:45-14:57`) just like daily mode.
+            if execution_timing == 'pre_close' and not _is_in_pre_close_window(eval_now_cn, candidate_syms):
+                if risk_triggered:
+                    return _build_risk_only_response(eval_today_cn)
+                return {
+                    'has_signal': False,
+                    'reason': 'AWAITING_PRE_CLOSE_WINDOW',
+                    'as_of_date': eval_today_cn,
+                    'bar_granularity': bar_granularity,
+                    'execution_timing': execution_timing,
+                    'pre_close_lead_minutes': 15,
+                    'pre_close_window': '14:45-14:57',
+                    'state_updates': state_updates,
+                }
             cutoff_bar_dt = _last_completed_bar_time_cn(eval_now_cn, minute_iv)
             by_sym_min, all_bar_times = (
                 _load_native_minute_bars_panel(db, candidate_syms, minute_iv, cutoff_bar_dt, disabled_ids)
@@ -2134,8 +2227,10 @@ def compute_watch_strategy_signal(
                     live_prices[s] = round(float(close_df[s].iloc[-1]), 4)
 
         else:
-            # --- Daily Mode (bar_granularity == '1d') ---
-            if execution_timing == 'pre_close' and not is_initial_entry:
+            # --- Daily Mode (<= 1 rebalance/day): ALWAYS enforce 15-min pre-close window (`14:45-14:57`)
+            # for rebalance alerts (including initial entry) when `execution_timing == 'pre_close'`;
+            # intraday hard risk-control alerts still fire immediately above. ---
+            if execution_timing == 'pre_close':
                 if not _is_in_pre_close_window(eval_now_cn, candidate_syms):
                     if risk_triggered:
                         return _build_risk_only_response(eval_today_cn)
@@ -2145,6 +2240,8 @@ def compute_watch_strategy_signal(
                         'as_of_date': eval_today_cn,
                         'bar_granularity': bar_granularity,
                         'execution_timing': execution_timing,
+                        'pre_close_lead_minutes': 15,
+                        'pre_close_window': '14:45-14:57',
                         'state_updates': state_updates,
                     }
 

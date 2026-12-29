@@ -145,6 +145,14 @@
 .qbt-drawer-summary::-webkit-details-marker,.wf-panel details.qbt-traj-outer-drawer>summary::-webkit-details-marker{display:none}
 .wf-panel details.qbt-risk-drawer[open]>.qbt-drawer-summary,.wf-panel details.qbt-arch-drawer[open]>.qbt-drawer-summary,.wf-panel details.qbt-traj-outer-drawer[open]>summary{border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--panel-2) 85%,var(--panel))}
 .qbt-risk-live-badge{flex:1 1 280px;font-size:12px;font-weight:500;color:var(--muted);padding:3px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qbt-tuning-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px}
+.qbt-tuning-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;line-height:1.35;border:1px solid var(--line);background:var(--panel-2);color:var(--text)}
+.qbt-tuning-pill.is-tuned{border-color:rgba(16,185,129,.42);background:rgba(16,185,129,.12);color:#047857}
+:root[data-theme="dark"] .qbt-tuning-pill.is-tuned{color:#34d399;background:rgba(16,185,129,.16);border-color:rgba(52,211,153,.42)}
+.qbt-tuning-pill.is-sens{border-color:rgba(56,189,248,.38);background:rgba(56,189,248,.10);color:#0369a1}
+:root[data-theme="dark"] .qbt-tuning-pill.is-sens{color:#7dd3fc;background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.36)}
+.qbt-tuning-pill.is-timing{border-color:rgba(245,158,11,.38);background:rgba(245,158,11,.10);color:#b45309}
+:root[data-theme="dark"] .qbt-tuning-pill.is-timing{color:#fcd34d;background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.36)}
 .qbt-drawer-body{padding:14px 16px;background:var(--panel)}
 .wf-panel details.qbt-arch-drawer [data-qbt-config-spec],.wf-panel details.qbt-arch-drawer [data-wf-custom]{padding:12px;background:var(--panel)}
 .wf-panel details.qbt-arch-drawer .skill-bt-diagram-card,.wf-panel details.qbt-arch-drawer .wf-factor-struct-card{margin:0;border:0;padding:0;background:transparent}

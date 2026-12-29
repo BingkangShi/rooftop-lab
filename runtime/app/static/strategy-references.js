@@ -601,21 +601,47 @@
 
     const watched = getWatchedEntry(item);
     const isConfigOpen = isCollected && openWatchConfigId === item.strategy_id;
+    const itemRec = (item.recommended_params && typeof item.recommended_params === 'object') ? item.recommended_params : {};
+    const itemEp = (item.execution_policy && typeof item.execution_policy === 'object') ? item.execution_policy : {};
     const defCash = watched ? Number(watched.initial_cash || 100000) : 100000;
-    const defStop = watched ? Number(watched.stop_loss_pct || 10) : 10.0;
+    const recStop = Number(itemRec.stop_loss_pct ?? itemEp.stop_loss_pct);
+    const defStop = watched ? Number(watched.stop_loss_pct || 10) : (Number.isFinite(recStop) && recStop >= 0.5 ? recStop : 10.0);
     const defFee = watched ? Number(watched.fee_bps || 2) : 2.0;
     const defInterval = watched ? (watched.check_interval || '实时 5 秒级盯盘') : '实时 5 秒级盯盘';
+    const defRebDays = Math.max(1, Math.round(Number(watched?.rebalance_days ?? watched?.watch_config?.rebalance_days ?? itemRec.rebalance_days ?? itemEp.rebalance_days ?? 5) || 5));
+    const defTiming = String(watched?.execution_timing || watched?.watch_config?.execution_timing || itemRec.execution_timing || itemEp.execution_timing || 'pre_close');
+    const abSum = (item.ablation_summary && typeof item.ablation_summary === 'object') ? item.ablation_summary : null;
+    const isMaxReturnTuned = item.tuning_status === 'max_return_tuned' || Boolean(abSum);
+    const tunedRetPct = Number(abSum?.tuned_metrics?.period_full?.total_return_pct);
+    const topSensParams = (Array.isArray(abSum?.top_sensitive_params) ? abSum.top_sensitive_params : []).slice(0, 3).map(x => String(x?.parameter || '').trim()).filter(Boolean);
+    const srTuningBadgeHtml = !isFactorItem && isMaxReturnTuned
+      ? `<div class="qbt-tuning-strip" style="margin:4px 0 8px">
+          <span class="qbt-tuning-pill is-tuned">✨ 已自动消融调优 · 最高收益版${Number.isFinite(tunedRetPct) ? ` (${tunedRetPct >= 0 ? '+' : ''}${tunedRetPct.toFixed(1)}%)` : ''}</span>
+          ${topSensParams.length ? `<span class="qbt-tuning-pill is-sens">Top敏感: ${esc(topSensParams.join(' / '))}</span>` : ''}
+          ${defTiming === 'pre_close' ? '<span class="qbt-tuning-pill is-timing">🕒 停盘前15分钟 14:45 调仓</span>' : ''}
+        </div>`
+      : '';
 
     const watchDrawerHtml = isConfigOpen ? `<div class="sr-watch-config-drawer" data-sr-watch-drawer="${esc(item.strategy_id)}">
       <div class="sr-watch-config-head">
         <h4>⚡ 配置「${esc(item.title)}」自动盯盘（已启用 ${watchMap.size} / ${MAX_WATCH_LIMIT}）</h4>
       </div>
+      ${srTuningBadgeHtml}
       <div class="sr-watch-config-grid">
         <label>初始资金量（元）
           <input type="number" data-watch-cash value="${esc(defCash)}" min="1000" max="1000000000" step="1000">
         </label>
         <label>波段硬止损阈值 (%)
           <input type="number" data-watch-stop value="${esc(defStop)}" min="0.5" max="50" step="0.5">
+        </label>
+        <label>调仓周期（交易日）
+          <input type="number" data-watch-rebalance value="${esc(defRebDays)}" min="1" max="60" step="1">
+        </label>
+        <label>调仓执行时机
+          <select data-watch-timing>
+            <option value="pre_close" ${defTiming !== 'next_open' ? 'selected' : ''}>停盘前15分钟 14:45 调仓 (推荐)</option>
+            <option value="next_open" ${defTiming === 'next_open' ? 'selected' : ''}>次日 09:30 开盘调仓</option>
+          </select>
         </label>
         <label>自动盯盘检查频率
           <select data-watch-interval>
@@ -682,6 +708,7 @@
           </div>
         </div>
         ${buildUnifiedMetricsHtml(item)}
+        ${srTuningBadgeHtml}
         <p class="sim-summary-lead sr-card-pitch" title="${esc(summaryPitch)}">${esc(summaryPitch)}</p>
         <details class="sr-card-rules-details">
           <summary>${isFactorItem ? '查看因子定义与门禁细则' : '查看买卖规则与仓位细则'}</summary>
@@ -1117,6 +1144,11 @@
           }
 
           const nowStr = new Date().toLocaleString('zh-CN', { hour12: false });
+          const recP = (item.recommended_params && typeof item.recommended_params === 'object') ? item.recommended_params : {};
+          const epP = (item.execution_policy && typeof item.execution_policy === 'object') ? item.execution_policy : {};
+          const rebValRaw = Math.round(Number(drawer?.querySelector('[data-watch-rebalance]')?.value || recP.rebalance_days || epP.rebalance_days || 5));
+          const rebVal = Number.isFinite(rebValRaw) && rebValRaw >= 1 ? Math.min(60, rebValRaw) : 5;
+          const timingVal = drawer?.querySelector('[data-watch-timing]')?.value || recP.execution_timing || epP.execution_timing || 'pre_close';
           const reqBody = {
             strategy_id: targetWatchSid,
             title: item.title,
@@ -1125,9 +1157,16 @@
             initial_cash: cashVal,
             stop_loss_pct: stopVal,
             fee_bps: 2.0,
+            bar_granularity: recP.bar_granularity || epP.bar_granularity || '1d',
+            execution_timing: timingVal === 'next_open' ? 'next_open' : 'pre_close',
+            rebalance_days: rebVal,
             check_interval: intervalVal,
             started_at: watched?.started_at || nowStr,
           };
+          for (const tk of ['top_n', 'max_position_pct', 'max_exposure_pct', 'max_drawdown_pct', 'max_daily_loss_pct', 'take_profit_pct', 'trailing_stop_pct']) {
+            const tv = recP[tk] ?? epP[tk];
+            if (tv !== undefined && tv !== null && tv !== '') reqBody[tk] = Number(tv);
+          }
           if (quickEmail) {
             reqBody.quick_bind_email = quickEmail;
           }

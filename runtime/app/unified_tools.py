@@ -386,6 +386,8 @@ def dispatch_quant_lab(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "architecture", "collected", "is_collected", "update_available",
                 "operating_mode", "creator_name", "creator_id", "source_group",
                 "updated_at", "tags", "signal", "risk",
+                "recommended_params", "tuned_params", "execution_policy",
+                "ablation_summary", "tuning_status", "optimization_objective",
             )
             out = {}
             for k in keep:
@@ -526,6 +528,18 @@ def dispatch_quant_lab(payload: Dict[str, Any]) -> Dict[str, Any]:
             "methods": wf_meta.get("methods", {}),
             "factors": wf_meta.get("factors", {}),
             "strategy_skills_count": len(skill_backtest.catalogue_payload().get("strategies") or []),
+            "strategy_skills": [
+                {
+                    "id": str(s.get("id") or ""),
+                    "title": str(s.get("title") or s.get("name") or ""),
+                    "tuning_status": s.get("tuning_status"),
+                    "optimization_objective": s.get("optimization_objective"),
+                    "recommended_params": s.get("recommended_params"),
+                    "execution_policy": s.get("execution_policy"),
+                }
+                for s in (skill_backtest.catalogue_payload().get("strategies") or [])
+                if isinstance(s, dict)
+            ],
             "factor_skills_count": len(skill_backtest.factor_skill_catalogue().get("skills") or []),
             "data_analysis_skills_count": len(skill_backtest.data_analysis_skill_catalogue().get("skills") or []),
         }

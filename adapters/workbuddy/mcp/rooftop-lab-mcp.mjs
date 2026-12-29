@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 
 const SERVER_NAME = 'rooftop-lab'
-const DEFAULT_SERVER_VERSION = '0.6.6'
+const DEFAULT_SERVER_VERSION = '0.6.7'
 const APP_URI = 'ui://rooftop-lab/panel.html'
 const DEFAULT_PORT = 18765
 
@@ -44,6 +44,8 @@ function isFile(candidate) {
 function readServerVersion() {
   const candidates = [
     resolve(__dirname, '..', 'package.json'),
+    resolve(__dirname, '..', 'plugin.json'),
+    resolve(__dirname, '..', '.codebuddy-plugin', 'plugin.json'),
     resolve(__dirname, '..', 'dsh-plugin', 'package.json'),
     resolve(__dirname, '..', 'version.json'),
     resolve(homedir(), '.rooftop-lab', 'runtime', 'version.json'),

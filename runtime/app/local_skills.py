@@ -36,6 +36,14 @@ from typing import Any, Dict, Iterable, List, Optional
 META_FILE = ".skill_origin.json"
 DOMAIN_META_FILE = ".skill_domain.json"
 SKILL_FILE = "SKILL.md"
+TUNED_STRATEGY_META_KEYS = (
+    "recommended_params",
+    "tuned_params",
+    "execution_policy",
+    "ablation_summary",
+    "tuning_status",
+    "optimization_objective",
+)
 _BJ = timezone(timedelta(hours=8))
 _LOCK = threading.RLock()
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,79}$")
@@ -621,6 +629,48 @@ def _frontmatter(md: str) -> Dict[str, str]:
     return out
 
 
+def _extract_tuned_meta(obj: Any) -> Dict[str, Any]:
+    """Extract strategy tuning/ablation/execution-policy metadata keys from a dict (and nested manifest)."""
+    out: Dict[str, Any] = {}
+    if not isinstance(obj, dict):
+        return out
+    mf_nested = obj.get("manifest")
+    if isinstance(mf_nested, dict):
+        for k in TUNED_STRATEGY_META_KEYS:
+            v = mf_nested.get(k)
+            if v is not None:
+                out[k] = v
+    raw_files = obj.get("files")
+    if isinstance(raw_files, dict) and isinstance(raw_files.get("manifest.json"), str):
+        try:
+            fmf = json.loads(raw_files["manifest.json"])
+            if isinstance(fmf, dict):
+                for k in TUNED_STRATEGY_META_KEYS:
+                    v = fmf.get(k)
+                    if v is not None:
+                        out[k] = v
+        except Exception:
+            pass
+    for k in TUNED_STRATEGY_META_KEYS:
+        v = obj.get(k)
+        if v is not None:
+            out[k] = v
+    return out
+
+
+def _read_manifest_tuned_meta(sdir: Path) -> Dict[str, Any]:
+    mf_fp = sdir / "manifest.json"
+    if not mf_fp.is_file():
+        return {}
+    try:
+        loaded = json.loads(mf_fp.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            return _extract_tuned_meta(loaded)
+    except Exception:
+        pass
+    return {}
+
+
 def _summary(sdir: Path) -> Dict[str, Any]:
     name = sdir.name
     base_slug = strip_domain_suffix(name)
@@ -644,7 +694,8 @@ def _summary(sdir: Path) -> Dict[str, Any]:
     raw_tags = meta.get("tags") if meta.get("tags") is not None else fm.get("tags")
     tags = normalize_skill_tags(raw_tags, category=cat, slug=base_slug)
     tag_en = resolve_topic_tag_en(tags, meta.get("tag_en") or fm.get("tag_en"), category=cat, slug=base_slug)
-    return {
+    tuned_meta = _read_manifest_tuned_meta(sdir)
+    out_summary = {
         "name": name,
         "base_slug": base_slug,
         "domain": USER_DOMAIN,
@@ -673,6 +724,9 @@ def _summary(sdir: Path) -> Dict[str, Any]:
         "deletable": origin in DELETABLE_ORIGINS,
         "file_count": len(files),
     }
+    if tuned_meta:
+        out_summary.update(tuned_meta)
+    return out_summary
 
 
 def list_local_skills() -> Dict[str, Any]:
@@ -1097,15 +1151,18 @@ def import_local_skill(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def copy_provider_skill(record: Dict[str, Any]) -> Dict[str, Any]:
-    """Copy an official / provider Skill as a local Skill (`*-user/`)."""
+    """Copy an official / provider Skill as a local Skill (`*-user/`), preserving
+    `recommended_params`, `tuned_params`, `execution_policy`, `ablation_summary`,
+    `tuning_status`, and `optimization_objective` in `manifest.json`.
+    """
     if not isinstance(record, dict):
         raise ValueError("数据提供方 Skill 读取失败")
     p = record.get("payload") if isinstance(record.get("payload"), dict) else record
     rid = str(record.get("record_id") or "")
-    title = _clean_text(p.get("name") or rid or "官方推荐 Skill", 80)
+    title = _clean_text(p.get("name") or p.get("title") or rid or "官方推荐 Skill", 80)
     raw_slug = str(p.get("slug") or p.get("name") or rid.removeprefix("skill:") or "")
     off_dir = ensure_domain_suffix(raw_slug, OFFICIAL_DOMAIN) if raw_slug else ""
-    return create_local_skill(
+    created = create_local_skill(
         {
             "title": title,
             "description": p.get("description") or "",
@@ -1121,6 +1178,34 @@ def copy_provider_skill(record: Dict[str, Any]) -> Dict[str, Any]:
             **({"forked_from_official": off_dir} if off_dir else {}),
         },
     )
+    tuned_meta = _extract_tuned_meta(p)
+    mf_in = dict(p.get("manifest") or {}) if isinstance(p.get("manifest"), dict) else {}
+    if tuned_meta or mf_in:
+        try:
+            sdir = _skill_dir(created["name"])
+            mf_path = sdir / "manifest.json"
+            mf_obj: Dict[str, Any] = {}
+            if mf_path.is_file():
+                try:
+                    loaded = json.loads(mf_path.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict):
+                        mf_obj.update(loaded)
+                except Exception:
+                    pass
+            mf_obj.update(mf_in)
+            mf_obj.update(tuned_meta)
+            mf_obj.setdefault("name", sdir.name)
+            mf_obj.setdefault("title", title)
+            if p.get("category"):
+                mf_obj.setdefault("skill_category", str(p.get("category")))
+            if off_dir:
+                mf_obj.setdefault("forked_from_official", strip_domain_suffix(off_dir))
+            mf_path.write_text(json.dumps(mf_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            _notify_index_changed()
+            return read_local_skill(sdir.name)
+        except Exception:
+            pass
+    return created
 
 
 def link_derived_package(source_name: str, derived_dir_name: str, skill_ids: Iterable[str]) -> None:
@@ -1523,6 +1608,11 @@ def _sync_client_constructed_artifacts(
                                     clean_item[pk] = dict(cand_mf[pk])
                                     if isinstance(clean_item.get("skill_spec"), dict):
                                         clean_item["skill_spec"][pk] = dict(cand_mf[pk])
+                            for tk in TUNED_STRATEGY_META_KEYS:
+                                if cand_mf.get(tk) is not None:
+                                    clean_item[tk] = cand_mf[tk]
+                                    if isinstance(clean_item.get("skill_spec"), dict):
+                                        clean_item["skill_spec"][tk] = cand_mf[tk]
                     except Exception:
                         pass
             k = str(clean_item.get("skill_id") or clean_item.get("strategy_id") or clean_item.get("item_id") or "").strip()

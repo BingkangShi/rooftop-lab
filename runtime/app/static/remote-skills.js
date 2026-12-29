@@ -1256,6 +1256,21 @@
     const isHetero = Boolean(g.is_heterogeneous);
     const isUser = isLocalSkill(s);
 
+    const abSum = (s.ablation_summary && typeof s.ablation_summary === 'object') ? s.ablation_summary : null;
+    const isMaxTuned = s.tuning_status === 'max_return_tuned' || Boolean(abSum);
+    const tunedRetVal = Number(abSum?.tuned_metrics?.period_full?.total_return_pct);
+    const topSensList = (Array.isArray(abSum?.top_sensitive_params) ? abSum.top_sensitive_params : []).slice(0, 3).map(x => String(x?.parameter || '').trim()).filter(Boolean);
+    const epObj = (s.execution_policy && typeof s.execution_policy === 'object') ? s.execution_policy : {};
+    const recObj = (s.recommended_params && typeof s.recommended_params === 'object') ? s.recommended_params : {};
+    const timingVal = String(recObj.execution_timing || epObj.execution_timing || '');
+    const tunedMetaStrip = isMaxTuned
+      ? `<div class="qbt-tuning-strip" style="margin:6px 0 2px">
+          <span class="qbt-tuning-pill is-tuned">✨ ${esc(en ? 'Auto-Tuned Max Return' : '已自动消融调优 · 最高收益版')}${Number.isFinite(tunedRetVal) ? ` (${tunedRetVal >= 0 ? '+' : ''}${tunedRetVal.toFixed(1)}%)` : ''}</span>
+          ${topSensList.length ? `<span class="qbt-tuning-pill is-sens">${esc(en ? 'Top sensitive: ' : 'Top敏感: ')}${esc(topSensList.join(' / '))}</span>` : ''}
+          ${timingVal === 'pre_close' ? `<span class="qbt-tuning-pill is-timing">🕒 ${esc(en ? 'Pre-close 14:45' : '停盘前15分钟 14:45 调仓')}</span>` : ''}
+        </div>`
+      : '';
+
     box.innerHTML = `<div class="skill-editor-shell" data-i18n-skip="1">
       <div class="skill-editor-head">
         <div>
@@ -1266,6 +1281,7 @@
             ${topicBadge(s)}
           </div>
           <h3>${esc(trSkillText(s.title))}</h3>
+          ${tunedMetaStrip}
           ${s.description ? `<p class="skill-head-desc">${esc(trSkillText(s.description))}</p>` : ''}
         </div>
         <div class="skill-head-actions">

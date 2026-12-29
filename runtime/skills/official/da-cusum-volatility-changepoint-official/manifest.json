@@ -1,12 +1,23 @@
 {
+  "name": "da-cusum-volatility-changepoint",
   "skill_id": "da-cusum-volatility-changepoint",
   "title": "时间序列方差变点与波动率制度突变检测 Skill",
-  "category": "data_analysis_skill",
+  "description": "采用因果滚动对数平方收益CUSUM累积和统计量检测波动率制度由低波平静期向高波湍流期的结构变点。",
+  "domain": "official",
+  "domain_label": "官方推荐",
   "skill_category": "data_analysis_skill",
-  "paradigm": "heterogeneous_skill",
-  "subskills": [
-    "subskills/L1_01_Module1.md",
-    "subskills/L1_02_Module2.md"
+  "tags": [
+    "波动率检测"
   ],
-  "has_generated_code": true
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_da_5",
+  "creator_id": "official_quant",
+  "creator_name": "RoofTop官方投研",
+  "version": "3.0.0",
+  "architecture": "L0 收益率抗尖峰截断 -> L1 滚动基准方差估计 -> L2 单侧因果CUSUM方差变点越界检验",
+  "analysis_category": "统计变点·CUSUM波动率突变检测",
+  "ground_truth_mode": "volatility_shift",
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
 }

@@ -17,6 +17,6 @@
   "backtest_id": "da-cusum-volatility-changepoint",
   "backtest_label": "通过 Infra Skill (rooftop-data-skill-tester) 测试",
   "source_kind": "backend_push",
-  "push_digest": "455bc62554fe032eae0aa4cc",
-  "pushed_at": "2026-12-20T08:30:20.250080+00:00"
+  "push_digest": "5be3499b5449f736c7b12566",
+  "pushed_at": "2026-12-29T09:26:01.790721+00:00"
 }

@@ -30,13 +30,20 @@ const safePrefix=id=>'sf_'+String(id||'').replace(/[^a-zA-Z0-9]/g,'_')+'_';
 function formatWatchModeBadge(account){
   const wc=account?.watch_config||{};
   const gran=String(account?.bar_granularity||wc.bar_granularity||'1d').toLowerCase();
-  const timing=String(account?.execution_timing||wc.execution_timing||(gran==='1d'?'pre_close':'next_bar_open')).toLowerCase();
   const rebDays=Math.max(1,Number(account?.rebalance_days??wc.rebalance_days??5)||5);
   const rebBars=Math.max(1,Number(account?.rebalance_bars??wc.rebalance_bars??1)||1);
-  if(gran==='5m'||gran==='15m'||gran==='30m'||gran==='60m'){
+  const minIv={ '5m':5, '15m':15, '30m':30, '60m':60 }[gran];
+  const atMostOnceDaily=!minIv||(rebBars*minIv>=240);
+  const timing=String(account?.execution_timing||wc.execution_timing||(atMostOnceDaily?'pre_close':'next_bar_open')).toLowerCase();
+  if(minIv){
+    if(atMostOnceDaily){
+      return timing==='next_open'
+        ? `${gran} · 次日开盘 · 每${rebBars}根K线`
+        : `${gran} · 停盘前15分钟 14:45 · 每${rebBars}根K线`;
+    }
     return rebBars>1?`${gran}分钟线 · 盘中实时买卖点 · 每${rebBars}根K线`:`${gran}分钟线 · 盘中实时买卖点`;
   }
-  return timing==='next_open'?`日线 · 次日开盘 · 每${rebDays}日`:`日线 · 尾盘14:45 · 每${rebDays}日`;
+  return timing==='next_open'?`日线 · 次日开盘 · 每${rebDays}日`:`日线 · 停盘前15分钟 14:45 · 每${rebDays}日`;
 }
 
 function readLocalJson(key,fallback=[]){

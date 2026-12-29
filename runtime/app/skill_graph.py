@@ -383,7 +383,19 @@ def _synthesize_remote_skill_files(record: Dict[str, Any], slug: str, category: 
     has_gen_code = bool(p.get("has_generated_code"))
     vfiles: Dict[str, str] = {"SKILL.md": content}
 
-    if isinstance(p.get("files"), list):
+    if isinstance(p.get("files"), dict):
+        for rel_k, raw_v in p["files"].items():
+            if isinstance(rel_k, str) and rel_k.strip() and raw_v is not None:
+                try:
+                    rp = _sanitize_rel_path(rel_k)
+                    rp = re.sub(r"skvm_operators\.py$", "strategy_operators.py", rp, flags=re.IGNORECASE)
+                    rp = re.sub(r"(^|/)L2_ZG_R(\d+)", r"\1L2_M_R\2", rp)
+                    rp = re.sub(r"(^|/)L2_TD_R(\d+)", r"\1L2_F_R\2", rp)
+                    raw_c = str(raw_v)
+                    vfiles[rp] = _clean_creator_text(raw_c) if rp.endswith((".md", ".txt", ".json")) else raw_c
+                except ValueError:
+                    continue
+    elif isinstance(p.get("files"), list):
         for item in p["files"]:
             if isinstance(item, dict) and item.get("path"):
                 try:
@@ -411,6 +423,24 @@ def _synthesize_remote_skill_files(record: Dict[str, Any], slug: str, category: 
             else "generated_strategy.py"
         )
         vfiles[code_name] = str(p["generated_code"])
+
+    tuned_meta = local_skills._extract_tuned_meta(p)
+    if tuned_meta:
+        mf_obj: Dict[str, Any] = {}
+        if isinstance(vfiles.get("manifest.json"), str):
+            try:
+                loaded_mf = json.loads(vfiles["manifest.json"])
+                if isinstance(loaded_mf, dict):
+                    mf_obj.update(loaded_mf)
+            except Exception:
+                pass
+        if isinstance(p.get("manifest"), dict):
+            mf_obj.update(p["manifest"])
+        mf_obj.update(tuned_meta)
+        mf_obj.setdefault("skill_id", slug)
+        mf_obj.setdefault("category", category)
+        mf_obj.setdefault("skill_category", category)
+        vfiles["manifest.json"] = json.dumps(mf_obj, ensure_ascii=False, indent=2) + "\n"
 
     if len(vfiles) > 1:
         return vfiles
@@ -1394,12 +1424,26 @@ def sync_pushed_skills_to_official_domain() -> int:
 
         if off_idx is not None:
             if off_variant == "newest" or bool(p.get("is_daily_update")):
-                # Let sync_latest_recommended_strategy_skills() own `rooftop-official-strategy-skill-{i}-newest-official`
+                # Let sync_latest_recommended_strategy_skills() own `rooftop-official-strategy-skill-{i}-newest-official`,
+                # while still propagating tuned params/execution_policy/ablation_summary into its manifest.json.
                 newest_dir = off_root / local_skills.ensure_domain_suffix(
                     f"rooftop-official-strategy-skill-{off_idx}-newest",
                     local_skills.OFFICIAL_DOMAIN,
                 )
                 if (newest_dir / "SKILL.md").is_file():
+                    tuned_meta = local_skills._extract_tuned_meta(p)
+                    if tuned_meta:
+                        try:
+                            mf_fp = newest_dir / "manifest.json"
+                            cur_mf = json.loads(mf_fp.read_text(encoding="utf-8")) if mf_fp.is_file() else {}
+                            if not isinstance(cur_mf, dict):
+                                cur_mf = {}
+                            if any(cur_mf.get(k) != v for k, v in tuned_meta.items()):
+                                cur_mf.update(tuned_meta)
+                                mf_fp.write_text(json.dumps(cur_mf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                                changed += 1
+                        except Exception:
+                            pass
                     continue
                 base_slug = f"rooftop-official-strategy-skill-{off_idx}-newest"
             else:
@@ -1408,6 +1452,19 @@ def sync_pushed_skills_to_official_domain() -> int:
                     local_skills.OFFICIAL_DOMAIN,
                 )
                 if (orig_dir / "SKILL.md").is_file():
+                    tuned_meta = local_skills._extract_tuned_meta(p)
+                    if tuned_meta:
+                        try:
+                            mf_fp = orig_dir / "manifest.json"
+                            cur_mf = json.loads(mf_fp.read_text(encoding="utf-8")) if mf_fp.is_file() else {}
+                            if not isinstance(cur_mf, dict):
+                                cur_mf = {}
+                            if any(cur_mf.get(k) != v for k, v in tuned_meta.items()):
+                                cur_mf.update(tuned_meta)
+                                mf_fp.write_text(json.dumps(cur_mf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                                changed += 1
+                        except Exception:
+                            pass
                     continue
                 base_slug = f"rooftop-official-strategy-skill-{off_idx}-original"
             ck = _canonical_key(base_slug)
@@ -1536,7 +1593,7 @@ def _infer_backtest_binding(base_slug: str, cat: str, sdir: Path, meta: Dict[str
 def _dir_mtime_sig(sdir: Path) -> int:
     try:
         sig = sdir.stat().st_mtime_ns
-        for m in (local_skills.META_FILE, local_skills.DOMAIN_META_FILE, "SKILL.md"):
+        for m in (local_skills.META_FILE, local_skills.DOMAIN_META_FILE, "SKILL.md", "manifest.json"):
             mp = sdir / m
             if mp.exists():
                 sig ^= mp.stat().st_mtime_ns
@@ -1653,6 +1710,9 @@ def _summarize_domain_skill_dir(sdir: Path, domain: str) -> Optional[Dict[str, A
         "_dir": sdir,
         "_virtual_files": None,
     }
+    tuned_meta = local_skills._read_manifest_tuned_meta(sdir)
+    if tuned_meta:
+        summary.update(tuned_meta)
     cache_copy = {k: v for k, v in summary.items() if k != "_dir"}
     with _MEM_LOCK:
         _DIR_SUMMARY_CACHE[cache_key] = cache_copy

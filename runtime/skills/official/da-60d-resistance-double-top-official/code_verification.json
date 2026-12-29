@@ -1,6 +1,12 @@
 {
-  "skill_id": "da-60d-resistance-double-top",
   "passed": true,
   "ast_safe": true,
-  "lookahead_free": true
+  "smoke_run_passed": true,
+  "lookahead_free": true,
+  "skill_kind": "data_analysis_skill",
+  "skill_id": "da-60d-resistance-double-top",
+  "filename": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "signature": "def analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame",
+  "max_prefix_diff": 0.0
 }

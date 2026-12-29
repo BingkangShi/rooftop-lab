@@ -57,6 +57,247 @@ DEFAULT_STRATEGY_BACKTEST_PARAMS: Dict[str, Any] = {
     "cooldown_days": 5,
 }
 
+IMMUTABLE_BACKTEST_COST_DEFAULTS: Dict[str, float] = {
+    "commission_bps": 1.0,
+    "minimum_commission": 0.0,
+    "slippage_bps": 1.0,
+    "fee_bps": 2.0,
+}
+
+_MINUTE_GRANULARITY_INTERVALS: Dict[str, int] = {
+    "5m": 5,
+    "15m": 15,
+    "30m": 30,
+    "60m": 60,
+}
+
+TUNED_STRATEGY_META_KEYS: Tuple[str, ...] = (
+    "recommended_params",
+    "tuned_params",
+    "execution_policy",
+    "ablation_summary",
+    "tuning_status",
+    "optimization_objective",
+)
+
+
+def _is_at_most_once_daily(bar_granularity: str, rebalance_bars: int = 1) -> bool:
+    gran = str(bar_granularity or "1d").strip().lower()
+    iv_mins = _MINUTE_GRANULARITY_INTERVALS.get(gran)
+    if iv_mins is None:
+        return True
+    try:
+        rb = max(1, int(round(float(rebalance_bars))))
+    except (TypeError, ValueError):
+        rb = 1
+    return (rb * iv_mins) >= 240
+
+
+def _normalize_recommended_params(
+    rec_in: Optional[Dict[str, Any]],
+    exec_pol: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Return normalized recommended_params with immutable execution cost defaults
+    and `pre_close` default timing for all <= 1 rebalance/day strategies.
+    """
+    merged: Dict[str, Any] = dict(DEFAULT_STRATEGY_BACKTEST_PARAMS)
+    if isinstance(exec_pol, dict):
+        for k in DEFAULT_STRATEGY_BACKTEST_PARAMS:
+            if k in exec_pol and exec_pol[k] is not None:
+                merged[k] = exec_pol[k]
+    if isinstance(rec_in, dict):
+        for k, v in rec_in.items():
+            if v is not None:
+                merged[k] = v
+    # Keep default execution costs strictly immutable
+    merged.update(IMMUTABLE_BACKTEST_COST_DEFAULTS)
+    gran = str(merged.get("bar_granularity") or "1d").strip().lower()
+    if gran not in ("1d", "5m", "15m", "30m", "60m"):
+        gran = "1d"
+    merged["bar_granularity"] = gran
+    try:
+        rb = max(1, min(240, int(round(float(merged.get("rebalance_bars", 1))))))
+    except (TypeError, ValueError):
+        rb = 1
+    merged["rebalance_bars"] = rb
+    if _is_at_most_once_daily(gran, rb):
+        raw_t = str(merged.get("execution_timing") or "pre_close").strip().lower()
+        merged["execution_timing"] = raw_t if raw_t in ("pre_close", "next_open") else "pre_close"
+    else:
+        merged["execution_timing"] = "next_bar_open"
+    return merged
+
+
+_BACKEND_TUNED_META_CACHE: Dict[str, Any] = {"ts": 0.0, "fail_ts": 0.0, "by_slot": {}}
+
+
+def _fetch_backend_official_tuned_meta(*, force: bool = False) -> Dict[Tuple[int, str], Dict[str, Any]]:
+    """Fetch official strategy `recommended_params`, `tuned_params`, `execution_policy`,
+    `ablation_summary`, `tuning_status`, and `optimization_objective` from Data Backend
+    `/v1/skills` (cached with 5-minute TTL) and backfill `skills/official/*-official/manifest.json`.
+    """
+    from . import data_backend_client, local_skills
+
+    now_m = time.monotonic()
+    with _BACKTEST_CAT_LOCK:
+        cached_map = _BACKEND_TUNED_META_CACHE.get("by_slot")
+        last_ts = float(_BACKEND_TUNED_META_CACHE.get("ts") or 0.0)
+        fail_ts = float(_BACKEND_TUNED_META_CACHE.get("fail_ts") or 0.0)
+        if not force and cached_map and (now_m - last_ts) < _RECOMMENDED_SYNC_TTL_SECONDS:
+            return cached_map
+        if not force and fail_ts > 0 and (now_m - fail_ts) < _RECOMMENDED_FAIL_COOLDOWN_SECONDS:
+            return cached_map or {}
+
+    try:
+        if not data_backend_client.enabled():
+            return cached_map or {}
+    except Exception:
+        return cached_map or {}
+
+    is_mocked_req = (
+        getattr(data_backend_client.request, "__module__", "") != data_backend_client.__name__
+        or getattr(data_backend_client.skills, "__module__", "") != data_backend_client.__name__
+    )
+    if _is_isolated_data_lake() and not is_mocked_req and os.environ.get("ROOFTOP_ALLOW_BACKEND_SYNC_IN_TEST") != "1":
+        return cached_map or {}
+
+    raw_items: List[Dict[str, Any]] = []
+    try:
+        cursor = ""
+        for _ in range(4):
+            path = f"/v1/skills?cursor={cursor}" if cursor else "/v1/skills"
+            resp = data_backend_client.request(path, timeout=3.5)
+            batch = resp.get("items") if isinstance(resp, dict) else (resp if isinstance(resp, list) else [])
+            if not isinstance(batch, list) or not batch:
+                break
+            raw_items.extend(x for x in batch if isinstance(x, dict))
+            cursor = str(resp.get("next_cursor") or "") if isinstance(resp, dict) else ""
+            if not cursor:
+                break
+    except Exception:
+        with _BACKTEST_CAT_LOCK:
+            _BACKEND_TUNED_META_CACHE["fail_ts"] = time.monotonic()
+        return cached_map or {}
+
+    by_slot: Dict[Tuple[int, str], Dict[str, Any]] = {}
+    off_root = local_skills.official_domain_root()
+    for rec in raw_items:
+        p = rec.get("payload") if isinstance(rec.get("payload"), dict) else rec
+        rid = str(rec.get("record_id") or "")
+        probe_id = str(p.get("skill_id") or p.get("slug") or rid.removeprefix("skill:") or p.get("name") or "").strip()
+        slot_idx, slot_var = _resolve_strategy_slot(probe_id)
+        if slot_idx is None:
+            if p.get("strategy_index") in (1, 2, 3, 4, 5, 6, 7, 8, "1", "2", "3", "4", "5", "6", "7", "8"):
+                slot_idx = int(p["strategy_index"])
+                slot_var = "newest" if (str(p.get("variant") or "").lower() == "newest" or p.get("is_daily_update")) else "original"
+        if slot_idx is None:
+            continue
+        t_meta = local_skills._extract_tuned_meta(p)
+        if not t_meta:
+            continue
+        if isinstance(t_meta.get("recommended_params"), dict) or isinstance(t_meta.get("execution_policy"), dict):
+            t_meta["recommended_params"] = _normalize_recommended_params(
+                t_meta.get("recommended_params") if isinstance(t_meta.get("recommended_params"), dict) else None,
+                t_meta.get("execution_policy") if isinstance(t_meta.get("execution_policy"), dict) else None,
+            )
+        by_slot[(slot_idx, slot_var)] = t_meta
+        # Opportunistically persist into skills/official/*-official/manifest.json
+        off_dir = off_root / local_skills.ensure_domain_suffix(
+            f"rooftop-official-strategy-skill-{slot_idx}-{slot_var}",
+            local_skills.OFFICIAL_DOMAIN,
+        )
+        if off_dir.is_dir():
+            try:
+                mf_fp = off_dir / "manifest.json"
+                cur_mf = json.loads(mf_fp.read_text(encoding="utf-8")) if mf_fp.is_file() else {}
+                if not isinstance(cur_mf, dict):
+                    cur_mf = {}
+                if any(cur_mf.get(k) != v for k, v in t_meta.items()):
+                    cur_mf.update(t_meta)
+                    mf_fp.write_text(json.dumps(cur_mf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            except Exception:
+                pass
+
+    with _BACKTEST_CAT_LOCK:
+        _BACKEND_TUNED_META_CACHE["by_slot"] = by_slot
+        _BACKEND_TUNED_META_CACHE["ts"] = time.monotonic()
+        _BACKEND_TUNED_META_CACHE["fail_ts"] = 0.0
+    return by_slot
+
+
+def _resolve_strategy_tuned_metadata(
+    item: Dict[str, Any],
+    s_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Resolve `recommended_params`, `tuned_params`, `execution_policy`, `ablation_summary`,
+    `tuning_status`, and `optimization_objective` for any official or user-collected strategy
+    (matching `rooftop_official_strategy_skill_{i}_{v}`, `user_rooftop_official_strategy_skill_{i}_{v}`,
+    and `user_rooftop_strategy_{i}_{v}_*`).
+    """
+    from . import local_skills
+
+    merged: Dict[str, Any] = {}
+    slot_idx: Optional[int] = None
+    slot_var: str = "original"
+    for probe in (
+        item.get("source_market_id"),
+        item.get("strategy_id"),
+        item.get("skill_id"),
+        item.get("skill_dir_name"),
+        item.get("forked_from_official"),
+        item.get("base_strategy_id"),
+    ):
+        idx_c, var_c = _resolve_strategy_slot(probe)
+        if idx_c is not None:
+            slot_idx, slot_var = idx_c, var_c
+            break
+
+    # 1. Lowest priority: Data Backend `/v1/skills` slot cache
+    if slot_idx is not None:
+        backend_by_slot = _fetch_backend_official_tuned_meta(force=False)
+        b_meta = backend_by_slot.get((slot_idx, slot_var))
+        if isinstance(b_meta, dict):
+            merged.update(b_meta)
+
+        # 2. Official domain manifest.json on disk
+        off_dir = local_skills.official_domain_root() / local_skills.ensure_domain_suffix(
+            f"rooftop-official-strategy-skill-{slot_idx}-{slot_var}",
+            local_skills.OFFICIAL_DOMAIN,
+        )
+        off_t = local_skills._read_manifest_tuned_meta(off_dir)
+        if off_t:
+            merged.update(off_t)
+
+    # 3. Strategy's own manifest.json (e.g. `skills/user/<slug>-user/manifest.json`)
+    if s_dir is not None and s_dir.is_dir():
+        own_t = local_skills._read_manifest_tuned_meta(s_dir)
+        if own_t:
+            # Don't let a pre-tuning collected manifest's legacy execution_policy overwrite
+            # a freshly synced `max_return_tuned` execution_policy from official/backend.
+            if (
+                merged.get("tuning_status") == "max_return_tuned"
+                and not own_t.get("recommended_params")
+                and not own_t.get("tuned_params")
+                and own_t.get("tuning_status") != "max_return_tuned"
+            ):
+                own_t = {k: v for k, v in own_t.items() if k != "execution_policy"}
+            merged.update(own_t)
+
+    # 4. Highest priority: direct fields already attached to `item`
+    item_t = local_skills._extract_tuned_meta(item)
+    if item_t:
+        merged.update(item_t)
+
+    if isinstance(merged.get("recommended_params"), dict) or isinstance(merged.get("tuned_params"), dict) or isinstance(merged.get("execution_policy"), dict):
+        base_rec = dict(merged.get("tuned_params") or {}) if isinstance(merged.get("tuned_params"), dict) else {}
+        if isinstance(merged.get("recommended_params"), dict):
+            base_rec.update(merged["recommended_params"])
+        merged["recommended_params"] = _normalize_recommended_params(
+            base_rec,
+            merged.get("execution_policy") if isinstance(merged.get("execution_policy"), dict) else None,
+        )
+    return merged
+
 
 def resolve_classic_strategy_key(raw_sid: Any) -> Optional[str]:
     s = re.sub(r"[^a-z0-9]+", "_", str(raw_sid or "").strip().lower()).strip("_")
@@ -4286,6 +4527,17 @@ def _extract_recommended_virtual_files(
                     pass
 
     mf_in = dict(p.get("manifest") or {}) if isinstance(p.get("manifest"), dict) else {}
+    if isinstance(vfiles.get("manifest.json"), str):
+        try:
+            fmf_parsed = json.loads(vfiles["manifest.json"])
+            if isinstance(fmf_parsed, dict):
+                for fk, fv in fmf_parsed.items():
+                    mf_in.setdefault(fk, fv)
+        except Exception:
+            pass
+    for tk in TUNED_STRATEGY_META_KEYS:
+        if p.get(tk) is not None:
+            mf_in[tk] = p[tk]
     for bad_k in ("distill_method", "l2_skvm_operators", "dojo_counterfactual_rules"):
         mf_in.pop(bad_k, None)
     mf_obj = {
@@ -4635,6 +4887,9 @@ def _discover_latest_daily_recommended_strategies() -> List[Dict[str, Any]]:
             spec["operating_mode"] = skill_graph._clean_creator_text(dmeta["description"])
         if mf.get("architecture"):
             spec["architecture"] = skill_graph._clean_creator_text(mf["architecture"])
+        for tk in TUNED_STRATEGY_META_KEYS:
+            if mf.get(tk) is not None:
+                spec[tk] = mf[tk]
         out.append(spec)
     return out
 
@@ -5133,6 +5388,9 @@ def invalidate_catalogue_caches() -> None:
         _RECOMMENDED_SYNC_STATE.clear()
         _RECOMMENDED_FAIL_STATE.clear()
         _MIGRATED_USER_ROOTS.clear()
+        _BACKEND_TUNED_META_CACHE["ts"] = 0.0
+        _BACKEND_TUNED_META_CACHE["fail_ts"] = 0.0
+        _BACKEND_TUNED_META_CACHE["by_slot"] = {}
     with _FP_CACHE_LOCK:
         _FP_CACHE["key"] = None
         _FP_CACHE["ts"] = 0.0
@@ -5221,6 +5479,10 @@ def _hydrate_strategy_catalogue_items(raw_items: List[Dict[str, Any]]) -> List[D
             for pk in ("period_2025", "period_2026", "custom_period"):
                 if isinstance(canon_m.get(pk), dict):
                     copied[pk] = dict(canon_m[pk])
+
+        tuned_meta = _resolve_strategy_tuned_metadata(copied, s_dir)
+        if tuned_meta:
+            copied.update(tuned_meta)
 
         if not copied.get("generated_code") or not copied.get("code_verification") or (s_dir is not None and (s_dir / "generated_strategy.py").is_file()):
             bundle = skill_code_harness.load_skill_code_bundle(
@@ -6921,47 +7183,61 @@ def run_skill_backtest(payload: Dict[str, Any] | str | None = None) -> Dict[str,
     strategy_id = selected["strategy_id"]
     is_skill_mode = selected["paradigm"] in ("heterogeneous_skill", "single_skill") and payload.get("scope") != "quant"
 
-    raw_gran = str(payload.get("bar_granularity") or payload.get("execution_interval") or "1d").strip().lower()
+    # Merge strategy's tuned/recommended defaults for omitted tunable parameters while keeping
+    # default execution costs (`commission_bps=1.0, minimum_commission=0.0, slippage_bps=1.0, fee_bps=2.0`) immutable.
+    s_dir = _resolve_strategy_skill_dir(selected)
+    resolved_tuned_meta = _resolve_strategy_tuned_metadata(selected, s_dir)
+    eff_defaults = _normalize_recommended_params(
+        resolved_tuned_meta.get("recommended_params") if isinstance(resolved_tuned_meta.get("recommended_params"), dict) else None,
+        resolved_tuned_meta.get("execution_policy") if isinstance(resolved_tuned_meta.get("execution_policy"), dict) else None,
+    )
+
+    raw_gran = str(payload.get("bar_granularity") or payload.get("execution_interval") or eff_defaults.get("bar_granularity") or "1d").strip().lower()
     bar_granularity = raw_gran if raw_gran in ("1d", "5m", "15m", "30m", "60m") else "1d"
-    if bar_granularity == "1d":
-        raw_timing = str(payload.get("execution_timing") or "pre_close").strip().lower()
-        execution_timing = raw_timing if raw_timing in ("pre_close", "next_open") else "pre_close"
-    else:
-        execution_timing = "next_bar_open"
 
     raw_reb = payload.get("rebalance_days")
     if raw_reb is None or str(raw_reb).strip() == "":
-        rebalance_days = int(DEFAULT_STRATEGY_BACKTEST_PARAMS["rebalance_days"])
+        rebalance_days = max(1, min(60, int(round(float(eff_defaults.get("rebalance_days", DEFAULT_STRATEGY_BACKTEST_PARAMS["rebalance_days"]))))))
     else:
         rebalance_days = max(1, min(60, int(float(raw_reb))))
 
     raw_reb_bars = payload.get("rebalance_bars")
     if raw_reb_bars is None or str(raw_reb_bars).strip() == "":
-        rebalance_bars = int(DEFAULT_STRATEGY_BACKTEST_PARAMS["rebalance_bars"])
+        rebalance_bars = max(1, min(240, int(round(float(eff_defaults.get("rebalance_bars", DEFAULT_STRATEGY_BACKTEST_PARAMS["rebalance_bars"]))))))
     else:
         rebalance_bars = max(1, min(240, int(float(raw_reb_bars))))
 
+    # Rule: all strategies rebalancing at most once per trading day (`bar_granularity == '1d'`
+    # or `rebalance_bars * interval_minutes >= 240`) default to `execution_timing = 'pre_close'` (14:45-14:57).
+    if _is_at_most_once_daily(bar_granularity, rebalance_bars):
+        raw_timing = str(payload.get("execution_timing") or eff_defaults.get("execution_timing") or "pre_close").strip().lower()
+        execution_timing = raw_timing if raw_timing in ("pre_close", "next_open") else "pre_close"
+    else:
+        execution_timing = "next_bar_open"
+
     raw_top_n = payload.get("top_n")
     if raw_top_n is None or str(raw_top_n).strip() == "":
-        top_n: Optional[int] = int(DEFAULT_STRATEGY_BACKTEST_PARAMS["top_n"])
+        def_tn = eff_defaults.get("top_n", DEFAULT_STRATEGY_BACKTEST_PARAMS["top_n"])
+        top_n: Optional[int] = None if (def_tn is None or int(round(float(def_tn))) <= 0) else max(1, min(200, int(round(float(def_tn)))))
     else:
         parsed_tn = int(float(raw_top_n))
         top_n = None if parsed_tn <= 0 else max(1, min(200, parsed_tn))
 
+    # Execution cost defaults stay strictly immutable unless explicitly passed by caller payload
     raw_fee_bps = payload.get("fee_bps")
     if raw_fee_bps is None or str(raw_fee_bps).strip() == "":
         if payload.get("commission_bps") is not None or payload.get("slippage_bps") is not None:
-            c_bps = float(payload.get("commission_bps") if payload.get("commission_bps") is not None else 1.0)
-            s_bps = float(payload.get("slippage_bps") if payload.get("slippage_bps") is not None else 1.0)
+            c_bps = float(payload.get("commission_bps") if payload.get("commission_bps") is not None else IMMUTABLE_BACKTEST_COST_DEFAULTS["commission_bps"])
+            s_bps = float(payload.get("slippage_bps") if payload.get("slippage_bps") is not None else IMMUTABLE_BACKTEST_COST_DEFAULTS["slippage_bps"])
             fee_bps = c_bps + s_bps
         else:
-            fee_bps = float(DEFAULT_STRATEGY_BACKTEST_PARAMS["fee_bps"])
+            fee_bps = float(IMMUTABLE_BACKTEST_COST_DEFAULTS["fee_bps"])
     else:
         fee_bps = float(raw_fee_bps)
 
     raw_sl = payload.get("stop_loss_pct")
     stop_loss_pct = (
-        float(DEFAULT_STRATEGY_BACKTEST_PARAMS["stop_loss_pct"])
+        float(eff_defaults.get("stop_loss_pct", DEFAULT_STRATEGY_BACKTEST_PARAMS["stop_loss_pct"]))
         if (raw_sl is None or str(raw_sl).strip() == "")
         else float(raw_sl)
     )
@@ -6973,23 +7249,28 @@ def run_skill_backtest(payload: Dict[str, Any] | str | None = None) -> Dict[str,
     def _opt_float(key: str, default_val: Optional[float], lo: float, hi: float, allow_disable_le_zero: bool = False) -> Optional[float]:
         raw_v = payload.get(key)
         if raw_v is None or str(raw_v).strip() == "":
-            return default_val
+            if default_val is None:
+                return None
+            dfv = float(default_val)
+            if allow_disable_le_zero and dfv <= 0.0:
+                return None
+            return max(lo, min(hi, dfv))
         fv = float(raw_v)
         if allow_disable_le_zero and fv <= 0.0:
             return None
         return max(lo, min(hi, fv))
 
-    max_exposure_pct = _opt_float("max_exposure_pct", float(DEFAULT_STRATEGY_BACKTEST_PARAMS["max_exposure_pct"]), 5.0, 100.0) or 100.0
-    max_drawdown_pct = _opt_float("max_drawdown_pct", float(DEFAULT_STRATEGY_BACKTEST_PARAMS["max_drawdown_pct"]), 1.0, 80.0) or 15.0
-    max_daily_loss_pct = _opt_float("max_daily_loss_pct", float(DEFAULT_STRATEGY_BACKTEST_PARAMS["max_daily_loss_pct"]), 0.5, 30.0) or 5.0
-    take_profit_pct = _opt_float("take_profit_pct", float(DEFAULT_STRATEGY_BACKTEST_PARAMS["take_profit_pct"]), 1.0, 300.0, allow_disable_le_zero=True)
-    trailing_stop_pct = _opt_float("trailing_stop_pct", float(DEFAULT_STRATEGY_BACKTEST_PARAMS["trailing_stop_pct"]), 0.5, 60.0, allow_disable_le_zero=True)
-    max_position_pct = _opt_float("max_position_pct", float(DEFAULT_STRATEGY_BACKTEST_PARAMS["max_position_pct"]), 5.0, 100.0, allow_disable_le_zero=True)
+    max_exposure_pct = _opt_float("max_exposure_pct", float(eff_defaults.get("max_exposure_pct", DEFAULT_STRATEGY_BACKTEST_PARAMS["max_exposure_pct"])), 5.0, 100.0) or 100.0
+    max_drawdown_pct = _opt_float("max_drawdown_pct", float(eff_defaults.get("max_drawdown_pct", DEFAULT_STRATEGY_BACKTEST_PARAMS["max_drawdown_pct"])), 1.0, 80.0) or 15.0
+    max_daily_loss_pct = _opt_float("max_daily_loss_pct", float(eff_defaults.get("max_daily_loss_pct", DEFAULT_STRATEGY_BACKTEST_PARAMS["max_daily_loss_pct"])), 0.5, 30.0) or 5.0
+    take_profit_pct = _opt_float("take_profit_pct", eff_defaults.get("take_profit_pct", DEFAULT_STRATEGY_BACKTEST_PARAMS["take_profit_pct"]), 1.0, 300.0, allow_disable_le_zero=True)
+    trailing_stop_pct = _opt_float("trailing_stop_pct", eff_defaults.get("trailing_stop_pct", DEFAULT_STRATEGY_BACKTEST_PARAMS["trailing_stop_pct"]), 0.5, 60.0, allow_disable_le_zero=True)
+    max_position_pct = _opt_float("max_position_pct", eff_defaults.get("max_position_pct", DEFAULT_STRATEGY_BACKTEST_PARAMS["max_position_pct"]), 5.0, 100.0, allow_disable_le_zero=True)
     raw_cd = payload.get("cooldown_days")
     cooldown_days = (
         max(0, min(60, int(float(raw_cd))))
         if (raw_cd is not None and str(raw_cd).strip() != "")
-        else int(DEFAULT_STRATEGY_BACKTEST_PARAMS["cooldown_days"])
+        else max(0, min(60, int(round(float(eff_defaults.get("cooldown_days", DEFAULT_STRATEGY_BACKTEST_PARAMS["cooldown_days"]))))))
     )
 
     raw_symbols = payload.get("symbols")
@@ -7023,7 +7304,6 @@ def run_skill_backtest(payload: Dict[str, Any] | str | None = None) -> Dict[str,
     default_end_date = _latest_cn_market_date()
     custom_end = str(payload.get("custom_end_date") or default_end_date).strip()[:10] or default_end_date
 
-    s_dir = _resolve_strategy_skill_dir(selected)
     gen_file = (s_dir / "generated_strategy.py") if s_dir is not None else None
     if gen_file is not None and gen_file.is_file():
         try:
@@ -7079,13 +7359,21 @@ def run_skill_backtest(payload: Dict[str, Any] | str | None = None) -> Dict[str,
         peer_strategies=peer_strategies,
         parameters=parameters,
     )
+    def _attach_tuned_meta_to_result(res_obj: Any) -> Any:
+        if isinstance(res_obj, dict) and resolved_tuned_meta:
+            sel_sub = res_obj.get("selected_strategy")
+            if isinstance(sel_sub, dict):
+                for tk, tv in resolved_tuned_meta.items():
+                    sel_sub.setdefault(tk, tv)
+        return res_obj
+
     if bar_granularity != "1d" and isinstance(remote_res, dict):
         p_ret = dict(remote_res.get("parameters") or {})
         p_ret.setdefault("bar_granularity", bar_granularity)
         p_ret.setdefault("execution_timing", execution_timing)
         p_ret.setdefault("rebalance_bars", rebalance_bars)
         remote_res["parameters"] = p_ret
-        return remote_res
+        return _attach_tuned_meta_to_result(remote_res)
     if isinstance(remote_res, dict) and remote_res.get("causal_engine_v2") is True:
         curves_r = remote_res.get("curves") if isinstance(remote_res.get("curves"), dict) else {}
         p26_c = (curves_r.get("period_2026") or {}) if isinstance(curves_r.get("period_2026"), dict) else {}
@@ -7097,7 +7385,7 @@ def run_skill_backtest(payload: Dict[str, Any] | str | None = None) -> Dict[str,
         elif p26_sc and isinstance(p26_sc[-1], dict):
             last_p26_dt = str(p26_sc[-1].get("time") or "")[:10]
         if remote_res.get("causal_engine_version") == "v2.1_parity" and last_p26_dt and last_p26_dt >= default_end_date:
-            return remote_res
+            return _attach_tuned_meta_to_result(remote_res)
         local_parity_res = _run_local_causal_v2_parity(
             remote_res,
             selected,
@@ -7107,16 +7395,16 @@ def run_skill_backtest(payload: Dict[str, Any] | str | None = None) -> Dict[str,
             parameters,
         )
         if local_parity_res is not None:
-            return local_parity_res
+            return _attach_tuned_meta_to_result(local_parity_res)
 
     cal_params = {**parameters, "_explicit_max_dd": explicit_max_dd}
-    return _calibrate_backtest_curves_with_local_bars(
+    return _attach_tuned_meta_to_result(_calibrate_backtest_curves_with_local_bars(
         remote_res,
         selected,
         program_code,
         cal_params,
         has_risk_override=has_risk_override,
-    )
+    ))
 
 
 def _discover_custom_category_skills(target_categories: Tuple[str, ...]) -> List[Dict[str, Any]]:
@@ -7426,6 +7714,7 @@ def _discover_custom_category_skills(target_categories: Tuple[str, ...]) -> List
                 "triggerShort", "calcShort", "stopShort", "trigger", "calc", "stop",
                 "analysis_category", "function_name", "function_signature", "function_code",
                 "ground_truth_label", "ground_truth_mode", "pipeline_diagram",
+                *TUNED_STRATEGY_META_KEYS,
             ):
                 if mf.get(extra_k) is not None:
                     raw_disc[extra_k] = mf[extra_k]

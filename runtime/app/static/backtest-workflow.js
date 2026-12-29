@@ -1926,35 +1926,149 @@
     ['30m','30分钟 (30m)'],
     ['60m','60分钟 (60m)'],
   ];
+  const MINUTE_GRANULARITY_INTERVALS={'5m':5,'15m':15,'30m':30,'60m':60};
   const DAILY_TIMING_OPTIONS=[
-    ['pre_close','尾盘 14:45 调仓 (推荐)'],
+    ['pre_close','停盘前15分钟 14:45 调仓 (推荐)'],
     ['next_open','次日 09:30 开盘调仓'],
   ];
-  function isMinuteGranularity(g){return g==='5m'||g==='15m'||g==='30m'||g==='60m';}
+  const IMMUTABLE_COST_DEFAULTS={commission_bps:1.0,minimum_commission:0.0,slippage_bps:1.0,fee_bps:2.0};
+  function isMinuteGranularity(g){return Object.prototype.hasOwnProperty.call(MINUTE_GRANULARITY_INTERVALS,String(g||'').trim().toLowerCase());}
+  function isAtMostOnceDaily(granularity,rebalanceBars=1){
+    const g=String(granularity||'1d').trim().toLowerCase();
+    const iv=MINUTE_GRANULARITY_INTERVALS[g];
+    if(!iv)return true;
+    const rb=Math.max(1,Math.round(Number(rebalanceBars)||1));
+    return (rb*iv)>=240;
+  }
   function normalizeGranularityConfig(cfg,defaultRebDays=5){
     const rawG=String(cfg?.bar_granularity||'1d').trim().toLowerCase();
     const g=BAR_GRANULARITY_OPTIONS.some(o=>o[0]===rawG)?rawG:'1d';
-    const rawT=String(cfg?.execution_timing||'').trim().toLowerCase();
-    const t=isMinuteGranularity(g)?'next_bar_open':(rawT==='next_open'?'next_open':'pre_close');
     const rdNum=Math.round(Number(cfg?.rebalance_days));
     const rd=Number.isFinite(rdNum)&&rdNum>=1?Math.min(60,rdNum):defaultRebDays;
     const rbNum=Math.round(Number(cfg?.rebalance_bars));
     const rb=Number.isFinite(rbNum)&&rbNum>=1?Math.min(240,rbNum):1;
+    const rawT=String(cfg?.execution_timing||'').trim().toLowerCase();
+    const t=isAtMostOnceDaily(g,rb)?(rawT==='next_open'?'next_open':'pre_close'):'next_bar_open';
     return {bar_granularity:g,execution_timing:t,rebalance_days:rd,rebalance_bars:rb};
   }
   function renderGranularityOptionsHtml(selected){
     const cur=BAR_GRANULARITY_OPTIONS.some(o=>o[0]===selected)?selected:'1d';
     return BAR_GRANULARITY_OPTIONS.map(([v,lbl])=>`<option value="${esc(v)}" ${cur===v?'selected':''}>${esc(lbl)}</option>`).join('');
   }
-  function renderTimingOptionsHtml(granularity,timing){
-    if(isMinuteGranularity(granularity)){
+  function renderTimingOptionsHtml(granularity,timing,rebalanceBars=1){
+    if(!isAtMostOnceDaily(granularity,rebalanceBars)){
       return '<option value="next_bar_open" selected>盘中每根K线收盘</option>';
     }
     const cur=timing==='next_open'?'next_open':'pre_close';
     return DAILY_TIMING_OPTIONS.map(([v,lbl])=>`<option value="${esc(v)}" ${cur===v?'selected':''}>${esc(lbl)}</option>`).join('');
   }
+  function resolveStrategyRecommendedDefaults(spec){
+    const ep=spec&&typeof spec.execution_policy==='object'&&spec.execution_policy?spec.execution_policy:{};
+    const tp=spec&&typeof spec.tuned_params==='object'&&spec.tuned_params?spec.tuned_params:{};
+    const rp=spec&&typeof spec.recommended_params==='object'&&spec.recommended_params?spec.recommended_params:{};
+    const merged={...ep,...tp,...rp};
+    const numOr=(k,fb,minVal)=>{
+      const v=merged[k];
+      if(v===null||v===undefined||v==='')return fb;
+      const n=Number(v);
+      return Number.isFinite(n)&&n>=minVal?n:fb;
+    };
+    const granCfg=normalizeGranularityConfig({
+      bar_granularity:merged.bar_granularity||'1d',
+      execution_timing:merged.execution_timing||'pre_close',
+      rebalance_days:merged.rebalance_days,
+      rebalance_bars:merged.rebalance_bars,
+    },5);
+    return {
+      ...granCfg,
+      execution_interval:granCfg.bar_granularity,
+      top_n:Math.min(200,Math.max(1,Math.round(numOr('top_n',5,1)))),
+      stop_loss_pct:Math.min(50,Math.max(0.5,numOr('stop_loss_pct',10.0,0.5))),
+      take_profit_pct:Math.min(500,Math.max(0,numOr('take_profit_pct',45.0,0))),
+      trailing_stop_pct:Math.min(60,Math.max(0,numOr('trailing_stop_pct',15.0,0))),
+      max_position_pct:Math.min(100,Math.max(1,numOr('max_position_pct',35.0,1))),
+      max_exposure_pct:Math.min(100,Math.max(5,numOr('max_exposure_pct',100.0,5))),
+      max_drawdown_pct:Math.min(100,Math.max(1,numOr('max_drawdown_pct',15.0,1))),
+      max_daily_loss_pct:Math.min(50,Math.max(0.5,numOr('max_daily_loss_pct',5.0,0.5))),
+      cooldown_days:Math.min(120,Math.max(0,Math.round(numOr('cooldown_days',5,0)))),
+      ...IMMUTABLE_COST_DEFAULTS,
+    };
+  }
+  function hydrateQuantDraftFromSpec(spec){
+    if(!spec||!spec.strategy_id)return false;
+    const rec=resolveStrategyRecommendedDefaults(spec);
+    quantDraft.strategy_id=spec.strategy_id;
+    quantDraft.bar_granularity=rec.bar_granularity;
+    quantDraft.execution_interval=rec.bar_granularity;
+    quantDraft.execution_timing=rec.execution_timing;
+    quantDraft.rebalance_days=rec.rebalance_days;
+    quantDraft.rebalance_bars=rec.rebalance_bars;
+    quantDraft.top_n=rec.top_n;
+    quantDraft.stop_loss_pct=rec.stop_loss_pct;
+    quantDraft.take_profit_pct=rec.take_profit_pct;
+    quantDraft.trailing_stop_pct=rec.trailing_stop_pct;
+    quantDraft.max_position_pct=rec.max_position_pct;
+    quantDraft.max_exposure_pct=rec.max_exposure_pct;
+    quantDraft.max_drawdown_pct=rec.max_drawdown_pct;
+    quantDraft.max_daily_loss_pct=rec.max_daily_loss_pct;
+    quantDraft.cooldown_days=rec.cooldown_days;
+    quantDraft.commission_bps=IMMUTABLE_COST_DEFAULTS.commission_bps;
+    quantDraft.minimum_commission=IMMUTABLE_COST_DEFAULTS.minimum_commission;
+    quantDraft.slippage_bps=IMMUTABLE_COST_DEFAULTS.slippage_bps;
+    quantDraft.fee_bps=IMMUTABLE_COST_DEFAULTS.fee_bps;
+    quantDraft._hydratedStrategyId=spec.strategy_id;
+    return true;
+  }
+  function hydrateSkillDraftFromSpec(spec){
+    if(!spec||!spec.strategy_id)return false;
+    const rec=resolveStrategyRecommendedDefaults(spec);
+    skillDraft.strategy_id=spec.strategy_id;
+    skillDraft.bar_granularity=rec.bar_granularity;
+    skillDraft.execution_timing=rec.execution_timing;
+    skillDraft.rebalance_days=rec.rebalance_days;
+    skillDraft.rebalance_bars=rec.rebalance_bars;
+    skillDraft.top_n=rec.top_n;
+    skillDraft.stop_loss_pct=rec.stop_loss_pct;
+    skillDraft.take_profit_pct=rec.take_profit_pct;
+    skillDraft.trailing_stop_pct=rec.trailing_stop_pct;
+    skillDraft.max_position_pct=rec.max_position_pct;
+    skillDraft.max_exposure_pct=rec.max_exposure_pct;
+    skillDraft.max_drawdown_pct=rec.max_drawdown_pct;
+    skillDraft.max_daily_loss_pct=rec.max_daily_loss_pct;
+    skillDraft.cooldown_days=rec.cooldown_days;
+    skillDraft.commission_bps=IMMUTABLE_COST_DEFAULTS.commission_bps;
+    skillDraft.minimum_commission=IMMUTABLE_COST_DEFAULTS.minimum_commission;
+    skillDraft.slippage_bps=IMMUTABLE_COST_DEFAULTS.slippage_bps;
+    skillDraft.fee_bps=IMMUTABLE_COST_DEFAULTS.fee_bps;
+    skillDraft._hydratedStrategyId=spec.strategy_id;
+    return true;
+  }
+  function renderStrategyTuningBadge(spec,timingCfg=null){
+    if(!spec||typeof spec!=='object')return '';
+    const ab=spec.ablation_summary&&typeof spec.ablation_summary==='object'?spec.ablation_summary:null;
+    const isTuned=spec.tuning_status==='max_return_tuned'||Boolean(ab);
+    const cfg=normalizeGranularityConfig(timingCfg||resolveStrategyRecommendedDefaults(spec),5);
+    const pills=[];
+    if(isTuned){
+      const retFull=Number(ab?.tuned_metrics?.period_full?.total_return_pct);
+      const retTxt=Number.isFinite(retFull)?` (${retFull>=0?'+':''}${retFull.toFixed(1)}%)`:'';
+      pills.push(`<span class="qbt-tuning-pill is-tuned">✨ 已自动消融调优 · 最高收益版${esc(retTxt)}</span>`);
+      const topSens=(Array.isArray(ab?.top_sensitive_params)?ab.top_sensitive_params:[])
+        .slice(0,3)
+        .map(x=>String(x?.parameter||'').trim())
+        .filter(Boolean);
+      if(topSens.length){
+        pills.push(`<span class="qbt-tuning-pill is-sens">Top敏感: ${esc(topSens.join(' / '))}</span>`);
+      }
+    }
+    if(isAtMostOnceDaily(cfg.bar_granularity,cfg.rebalance_bars)&&cfg.execution_timing==='pre_close'){
+      pills.push('<span class="qbt-tuning-pill is-timing">🕒 停盘前15分钟 14:45 调仓</span>');
+    }
+    if(!pills.length)return '';
+    return `<div class="qbt-tuning-strip" data-qbt-tuning-strip>${pills.join('')}</div>`;
+  }
 
-  let skillDraft={strategy_id:'',symbols:[],bar_granularity:'1d',execution_timing:'pre_close',rebalance_days:1,rebalance_bars:1,fee_bps:2.0,stop_loss_pct:10.0,custom_start_date:'2025-01-02',custom_end_date:todayCnIso()};
+  let skillDraft={strategy_id:'',_hydratedStrategyId:'',symbols:[],bar_granularity:'1d',execution_timing:'pre_close',rebalance_days:5,rebalance_bars:1,top_n:5,commission_bps:1.0,minimum_commission:0.0,slippage_bps:1.0,fee_bps:2.0,stop_loss_pct:10.0,take_profit_pct:45.0,trailing_stop_pct:15.0,max_position_pct:35.0,max_exposure_pct:100.0,max_drawdown_pct:15.0,max_daily_loss_pct:5.0,cooldown_days:5,custom_start_date:'2025-01-02',custom_end_date:todayCnIso()};
   let sbtDropdownOpen=false,sbtPickerModel=null,sbtDebounceTimer=null,sbtAbortCtrl=null,sbtReqSeq=0;
 
   function getQuantStrategyList(){
@@ -2015,12 +2129,18 @@
           if(qList.length&&!qList.some(s=>s.strategy_id===quantDraft.strategy_id)){
             quantDraft.strategy_id=qList[0].strategy_id;
           }
+          const qActiveSpec=qList.find(s=>s.strategy_id===quantDraft.strategy_id)||qList[0];
+          if(qActiveSpec&&quantDraft._hydratedStrategyId!==qActiveSpec.strategy_id){
+            hydrateQuantDraftFromSpec(qActiveSpec);
+          }
           qSel.innerHTML=qList.length
             ? qList.map(s=>`<option value="${esc(s.strategy_id)}" ${quantDraft.strategy_id===s.strategy_id?'selected':''}>${esc(s.title)}</option>`).join('')
             : '<option value="" disabled selected>暂无可回测策略</option>';
           if(quantDraft.strategy_id&&qList.some(s=>s.strategy_id===quantDraft.strategy_id)){
             qSel.value=quantDraft.strategy_id;
           }
+          const qTuneBox=qPage?.querySelector?.('[data-qbt-tuning-badge]');
+          if(qTuneBox&&qActiveSpec)qTuneBox.innerHTML=renderStrategyTuningBadge(qActiveSpec,quantDraft);
         }
         const sPage=document.getElementById('skillbacktestView');
         const sEndEl=sPage?.querySelector?.('[data-sbt-end]');
@@ -2033,10 +2153,16 @@
           if(sList.length&&!sList.some(s=>s.strategy_id===skillDraft.strategy_id)){
             skillDraft.strategy_id=sList[0].strategy_id;
           }
+          const sActiveSpec=sList.find(s=>s.strategy_id===skillDraft.strategy_id)||sList[0];
+          if(sActiveSpec&&skillDraft._hydratedStrategyId!==sActiveSpec.strategy_id){
+            hydrateSkillDraftFromSpec(sActiveSpec);
+          }
           sSel.innerHTML=sList.map(s=>`<option value="${esc(s.strategy_id)}" ${skillDraft.strategy_id===s.strategy_id?'selected':''}>${esc(s.title)}</option>`).join('');
           if(skillDraft.strategy_id&&sList.some(s=>s.strategy_id===skillDraft.strategy_id)){
             sSel.value=skillDraft.strategy_id;
           }
+          const sTuneBox=sPage?.querySelector?.('[data-sbt-tuning-badge]');
+          if(sTuneBox&&sActiveSpec)sTuneBox.innerHTML=renderStrategyTuningBadge(sActiveSpec,skillDraft);
         }
         return skillCat;
       }catch{
@@ -3225,10 +3351,15 @@
 
   function openQuantWatchStartupDialog(spec,defaultCash,defaultStop,feeBps,watchOpts=null){
     if(!spec||!spec.strategy_id)return;
-    const opts=watchOpts&&typeof watchOpts==='object'?watchOpts:{};
-    const granInit=normalizeGranularityConfig(opts,5);
+    const specRec=resolveStrategyRecommendedDefaults(spec);
+    const rawOpts=watchOpts&&typeof watchOpts==='object'?watchOpts:{};
+    const opts={...specRec,...Object.fromEntries(Object.entries(rawOpts).filter(([,v])=>v!==undefined&&v!==null&&v!==''))};
+    const effDefaultStop=(defaultStop!=null&&Number.isFinite(Number(defaultStop))&&Number(defaultStop)>=0.5)?Number(defaultStop):specRec.stop_loss_pct;
+    const effFeeBps=(feeBps!=null&&Number.isFinite(Number(feeBps))&&Number(feeBps)>=0)?Number(feeBps):IMMUTABLE_COST_DEFAULTS.fee_bps;
+    const granInit=normalizeGranularityConfig(opts,specRec.rebalance_days);
     const isMinInit=isMinuteGranularity(granInit.bar_granularity);
-    const carriedSymbols=Array.isArray(opts.symbols)?opts.symbols.filter(Boolean):[];
+    const isOnceDailyInit=isAtMostOnceDaily(granInit.bar_granularity,granInit.rebalance_bars);
+    const carriedSymbols=Array.isArray(rawOpts.symbols)?rawOpts.symbols.filter(Boolean):[];
     const emailRe=/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
     let mailSt={loaded:false,any_channel_enabled:false,active_channels_label:'未绑定通知通道',official_email:''};
     let dlg=document.querySelector('[data-qbt-watch-dialog]');
@@ -3269,12 +3400,13 @@
         <h4>⚡ 启动「${esc(spec.title||spec.strategy_id)}」自动盯盘</h4>
         <button type="button" class="secondary-button sr-init-pos-remove" data-qbt-watch-close aria-label="关闭弹窗">✕</button>
       </div>
+      ${renderStrategyTuningBadge(spec,granInit)}
       <div class="sr-watch-config-grid">
         <label>初始资金量（元）
           <input type="number" data-watch-cash value="${esc(defaultCash)}" min="1000" max="1000000000" step="1000">
         </label>
         <label>波段硬止损阈值 (%)
-          <input type="number" data-watch-stop value="${esc(defaultStop)}" min="0.5" max="50" step="0.5">
+          <input type="number" data-watch-stop value="${esc(effDefaultStop)}" min="0.5" max="50" step="0.5">
         </label>
         <label>K线粒度
           <select data-watch-granularity>
@@ -3282,8 +3414,8 @@
           </select>
         </label>
         <label>调仓执行时机
-          <select data-watch-timing ${isMinInit?'disabled':''}>
-            ${renderTimingOptionsHtml(granInit.bar_granularity,granInit.execution_timing)}
+          <select data-watch-timing ${isOnceDailyInit?'':'disabled'}>
+            ${renderTimingOptionsHtml(granInit.bar_granularity,granInit.execution_timing,granInit.rebalance_bars)}
           </select>
         </label>
         <label><span data-watch-reb-label>${isMinInit?'每隔多少根K线调仓':'每隔多少交易日调仓'}</span>
@@ -3309,7 +3441,7 @@
         </div>
       </details>
       <div class="sr-watch-config-actions">
-        <span class="wf-hint-text" data-watch-msg>默认 100% 纯现金 0 持仓待命 · 双边交易成本 ${fmt(feeBps,1)} bps</span>
+        <span class="wf-hint-text" data-watch-msg>默认 100% 纯现金 0 持仓待命 · 双边交易成本 ${fmt(effFeeBps,1)} bps</span>
         <button type="button" class="secondary-button" data-qbt-watch-cancel>取消</button>
         <button type="button" class="primary-button" data-qbt-watch-confirm>确认启动自动盯盘</button>
       </div>
@@ -3324,9 +3456,17 @@
     const timingSel=dlg.querySelector('[data-watch-timing]');
     const rebInput=dlg.querySelector('[data-watch-rebalance]');
     const rebLabel=dlg.querySelector('[data-watch-reb-label]');
+    const syncDlgTimingUi=()=>{
+      const curG=granSel?.value||'1d';
+      const onceDaily=isAtMostOnceDaily(curG,dlgRebBars);
+      if(timingSel){
+        timingSel.innerHTML=renderTimingOptionsHtml(curG,dlgDailyTiming,dlgRebBars);
+        timingSel.disabled=!onceDaily;
+      }
+    };
     if(timingSel){
       timingSel.onchange=e=>{
-        if(!isMinuteGranularity(granSel?.value||'1d')){
+        if(isAtMostOnceDaily(granSel?.value||'1d',dlgRebBars)){
           dlgDailyTiming=e.target.value==='next_open'?'next_open':'pre_close';
         }
       };
@@ -3338,8 +3478,9 @@
         if(isMinNow){
           dlgRebBars=Number.isFinite(v)&&v>=1?Math.min(240,v):1;
           e.target.value=String(dlgRebBars);
+          syncDlgTimingUi();
         }else{
-          dlgRebDays=Number.isFinite(v)&&v>=1?Math.min(60,v):5;
+          dlgRebDays=Number.isFinite(v)&&v>=1?Math.min(60,v):specRec.rebalance_days;
           e.target.value=String(dlgRebDays);
         }
       };
@@ -3348,15 +3489,12 @@
       granSel.onchange=e=>{
         const nextG=e.target.value||'1d';
         const isMinNext=isMinuteGranularity(nextG);
-        if(timingSel){
-          timingSel.innerHTML=renderTimingOptionsHtml(nextG,dlgDailyTiming);
-          timingSel.disabled=isMinNext;
-        }
         if(rebLabel)rebLabel.textContent=isMinNext?'每隔多少根K线调仓':'每隔多少交易日调仓';
         if(rebInput){
           rebInput.max=isMinNext?'240':'60';
           rebInput.value=String(isMinNext?dlgRebBars:dlgRebDays);
         }
+        syncDlgTimingUi();
       };
     }
 
@@ -3421,10 +3559,10 @@
       }
       const selectedGran=granSel?.value||granInit.bar_granularity||'1d';
       const isMinSel=isMinuteGranularity(selectedGran);
-      const selectedTiming=isMinSel?'next_bar_open':((timingSel?.value||dlgDailyTiming)==='next_open'?'next_open':'pre_close');
       const rawRebVal=Math.round(Number(rebInput?.value||(isMinSel?dlgRebBars:dlgRebDays)));
       const finalRebDays=isMinSel?dlgRebDays:(Number.isFinite(rawRebVal)&&rawRebVal>=1?Math.min(60,rawRebVal):dlgRebDays);
       const finalRebBars=isMinSel?(Number.isFinite(rawRebVal)&&rawRebVal>=1?Math.min(240,rawRebVal):dlgRebBars):dlgRebBars;
+      const selectedTiming=isAtMostOnceDaily(selectedGran,finalRebBars)?((timingSel?.value||dlgDailyTiming)==='next_open'?'next_open':'pre_close'):'next_bar_open';
 
       const intervalVal=dlg.querySelector('[data-watch-interval]')?.value||'实时 5 秒级盯盘';
       const quickInput=dlg.querySelector('[data-watch-quick-email]');
@@ -3470,7 +3608,7 @@
         relative_path:spec.relative_path||'',
         initial_cash:rawCash,
         stop_loss_pct:rawStop,
-        fee_bps:feeBps,
+        fee_bps:effFeeBps,
         check_interval:intervalVal,
         bar_granularity:selectedGran,
         execution_timing:selectedTiming,
@@ -3536,6 +3674,10 @@
       page.dataset.btMounted='1';
       const initSkillList=getSkillStrategyList();
       if(initSkillList.length&&!initSkillList.some(s=>s.strategy_id===skillDraft.strategy_id))skillDraft.strategy_id=initSkillList[0].strategy_id;
+      const initSkillSpec=initSkillList.find(s=>s.strategy_id===skillDraft.strategy_id)||initSkillList[0];
+      if(initSkillSpec&&skillDraft._hydratedStrategyId!==initSkillSpec.strategy_id){
+        hydrateSkillDraftFromSpec(initSkillSpec);
+      }
       const renderPanel=()=>{
         const skillList=getSkillStrategyList();
         const currentSpec=skillList.find(s=>s.strategy_id===skillDraft.strategy_id)||skillList[0];
@@ -3573,6 +3715,7 @@
                     </select>
                     <span class="skill-bt-relpath" data-sbt-relpath>${esc(relPath)}</span>
                   </div>
+                  <div data-sbt-tuning-badge>${renderStrategyTuningBadge(currentSpec,skillDraft)}</div>
                 </div>
                 <div class="wf-select-field" style="margin:12px 0">
                   <div class="wf-step-head" style="margin-bottom:6px">
@@ -3603,8 +3746,8 @@
                     </select>
                   </label>
                   <label>调仓执行时机
-                    <select data-sbt-timing ${isMinuteGranularity(skillDraft.bar_granularity)?'disabled':''}>
-                      ${renderTimingOptionsHtml(skillDraft.bar_granularity,skillDraft.execution_timing)}
+                    <select data-sbt-timing ${isAtMostOnceDaily(skillDraft.bar_granularity,skillDraft.rebalance_bars)?'':'disabled'}>
+                      ${renderTimingOptionsHtml(skillDraft.bar_granularity,skillDraft.execution_timing,skillDraft.rebalance_bars)}
                     </select>
                   </label>
                   <label><span data-sbt-reb-label>${isMinuteGranularity(skillDraft.bar_granularity)?'每隔多少根K线调仓':'每隔多少交易日调仓'}</span>
@@ -3640,9 +3783,34 @@
           onSelectionChange:syms=>{skillDraft.symbols=syms;},
           onMenuCloseAfterChange:()=>{scheduleSkillBt();}
         });
+        const syncSbtInputsFromDraft=(spec)=>{
+          const isMinNow=isMinuteGranularity(skillDraft.bar_granularity);
+          const onceDaily=isAtMostOnceDaily(skillDraft.bar_granularity,skillDraft.rebalance_bars);
+          const gEl=page.querySelector('[data-sbt-granularity]');
+          const tEl=page.querySelector('[data-sbt-timing]');
+          const rEl=page.querySelector('[data-sbt-rebalance]');
+          const rLbl=page.querySelector('[data-sbt-reb-label]');
+          const fEl=page.querySelector('[data-sbt-fee]');
+          const stEl=page.querySelector('[data-sbt-stop]');
+          const tbEl=page.querySelector('[data-sbt-tuning-badge]');
+          if(gEl)gEl.value=skillDraft.bar_granularity;
+          if(tEl){
+            tEl.innerHTML=renderTimingOptionsHtml(skillDraft.bar_granularity,skillDraft.execution_timing,skillDraft.rebalance_bars);
+            tEl.disabled=!onceDaily;
+          }
+          if(rLbl)rLbl.textContent=isMinNow?'每隔多少根K线调仓':'每隔多少交易日调仓';
+          if(rEl){rEl.max=isMinNow?'240':'60';rEl.value=String(isMinNow?skillDraft.rebalance_bars:skillDraft.rebalance_days);}
+          if(fEl)fEl.value=String(skillDraft.fee_bps);
+          if(stEl)stEl.value=String(skillDraft.stop_loss_pct);
+          if(tbEl&&spec)tbEl.innerHTML=renderStrategyTuningBadge(spec,skillDraft);
+        };
         page.querySelector('[data-sbt-strategy]').onchange=e=>{
           skillDraft.strategy_id=e.target.value;
           const spec=getSkillStrategyList().find(s=>s.strategy_id===skillDraft.strategy_id);
+          if(spec){
+            hydrateSkillDraftFromSpec(spec);
+            syncSbtInputsFromDraft(spec);
+          }
           const pathNode=page.querySelector('[data-sbt-relpath]');
           if(pathNode&&spec)pathNode.textContent=fmtRelPath(spec);
           const specBox=page.querySelector('[data-sbt-config-spec]');
@@ -3667,10 +3835,11 @@
           const nextG=e.target.value||'1d';
           skillDraft.bar_granularity=nextG;
           const isMinNext=isMinuteGranularity(nextG);
-          skillDraft.execution_timing=isMinNext?'next_bar_open':(skillDraft.execution_timing==='next_open'?'next_open':'pre_close');
+          const onceDaily=isAtMostOnceDaily(nextG,skillDraft.rebalance_bars);
+          skillDraft.execution_timing=onceDaily?(skillDraft.execution_timing==='next_open'?'next_open':'pre_close'):'next_bar_open';
           if(sbtTimingEl){
-            sbtTimingEl.innerHTML=renderTimingOptionsHtml(nextG,skillDraft.execution_timing);
-            sbtTimingEl.disabled=isMinNext;
+            sbtTimingEl.innerHTML=renderTimingOptionsHtml(nextG,skillDraft.execution_timing,skillDraft.rebalance_bars);
+            sbtTimingEl.disabled=!onceDaily;
           }
           if(sbtRebLbl)sbtRebLbl.textContent=isMinNext?'每隔多少根K线调仓':'每隔多少交易日调仓';
           if(sbtRebEl){
@@ -3680,7 +3849,7 @@
           scheduleSkillBt();
         };
         if(sbtTimingEl)sbtTimingEl.onchange=e=>{
-          if(!isMinuteGranularity(skillDraft.bar_granularity)){
+          if(isAtMostOnceDaily(skillDraft.bar_granularity,skillDraft.rebalance_bars)){
             skillDraft.execution_timing=e.target.value==='next_open'?'next_open':'pre_close';
             scheduleSkillBt();
           }
@@ -3691,8 +3860,14 @@
           if(isMinNow){
             skillDraft.rebalance_bars=Number.isFinite(v)&&v>=1?Math.min(240,v):1;
             e.target.value=String(skillDraft.rebalance_bars);
+            const onceDaily=isAtMostOnceDaily(skillDraft.bar_granularity,skillDraft.rebalance_bars);
+            skillDraft.execution_timing=onceDaily?(skillDraft.execution_timing==='next_open'?'next_open':'pre_close'):'next_bar_open';
+            if(sbtTimingEl){
+              sbtTimingEl.innerHTML=renderTimingOptionsHtml(skillDraft.bar_granularity,skillDraft.execution_timing,skillDraft.rebalance_bars);
+              sbtTimingEl.disabled=!onceDaily;
+            }
           }else{
-            skillDraft.rebalance_days=Number.isFinite(v)&&v>=1?Math.min(60,v):1;
+            skillDraft.rebalance_days=Number.isFinite(v)&&v>=1?Math.min(60,v):5;
             e.target.value=String(skillDraft.rebalance_days);
           }
           scheduleSkillBt();
@@ -3720,12 +3895,12 @@
           if(eIn?.value)skillDraft.custom_end_date=eIn.value;
           if(gIn?.value)skillDraft.bar_granularity=gIn.value;
           const isMinNow=isMinuteGranularity(skillDraft.bar_granularity);
-          skillDraft.execution_timing=isMinNow?'next_bar_open':((tIn?.value||skillDraft.execution_timing)==='next_open'?'next_open':'pre_close');
           if(rIn){
             const v=Math.round(Number(rIn.value));
             if(isMinNow){if(Number.isFinite(v)&&v>=1)skillDraft.rebalance_bars=Math.min(240,v);}
             else{if(Number.isFinite(v)&&v>=1)skillDraft.rebalance_days=Math.min(60,v);}
           }
+          skillDraft.execution_timing=isAtMostOnceDaily(skillDraft.bar_granularity,skillDraft.rebalance_bars)?((tIn?.value||skillDraft.execution_timing)==='next_open'?'next_open':'pre_close'):'next_bar_open';
           if(fIn){const v=Number(fIn.value);if(Number.isFinite(v)&&v>=0)skillDraft.fee_bps=v;}
           if(stIn){const v=Number(stIn.value);if(Number.isFinite(v)&&v>=0.5)skillDraft.stop_loss_pct=v;}
           runSkillBt();
@@ -3776,8 +3951,9 @@
         sbtAbortCtrl=ctrl;
         const btn=page.querySelector('[data-sbt-run]');if(btn)btn.disabled=true;
         try{
-          const normSbt=normalizeGranularityConfig(skillDraft,1);
+          const normSbt=normalizeGranularityConfig(skillDraft,5);
           const reqBody={...skillDraft,...normSbt};
+          delete reqBody._hydratedStrategyId;
           if(Array.isArray(skillDraft.symbols)&&skillDraft.symbols.length>0)reqBody.symbols=[...skillDraft.symbols];
           else delete reqBody.symbols;
           const r=await fetch('/api/skill-backtest/run',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl?.signal,body:JSON.stringify(reqBody)});
@@ -3825,6 +4001,7 @@
   let qbtDropdownOpen=false,qbtPickerModel=null,qbtDebounceTimer=null,qbtAbortCtrl=null,qbtReqSeq=0;
   let quantDraft={
     strategy_id:'',
+    _hydratedStrategyId:'',
     symbols:[],
     bar_granularity:'1d',
     execution_timing:'pre_close',
@@ -3882,9 +4059,17 @@
       const initQuantList=getQuantStrategyList();
       if(initQuantList.length&&!initQuantList.some(s=>s.strategy_id===quantDraft.strategy_id))quantDraft.strategy_id=initQuantList[0].strategy_id;
       else if(!initQuantList.length)quantDraft.strategy_id='';
+      const initQuantSpec=initQuantList.find(s=>s.strategy_id===quantDraft.strategy_id)||initQuantList[0];
+      if(initQuantSpec&&quantDraft._hydratedStrategyId!==initQuantSpec.strategy_id){
+        hydrateQuantDraftFromSpec(initQuantSpec);
+      }
       const isSkillSpec=s=>Boolean(s&&(s.paradigm==='heterogeneous_skill'||s.paradigm==='single_skill'||String(s.strategy_id||'').startsWith('chat_strategy_')||String(s.relative_skill_path||'').includes('skills/')));
 
-      const buildRiskSummaryText=()=>`总仓 ${fmt(quantDraft.max_exposure_pct,0)}% · 回撤红线 ${fmt(quantDraft.max_drawdown_pct,1)}% · 单日损失 ${fmt(quantDraft.max_daily_loss_pct,1)}% · 单笔止损 ${fmt(quantDraft.stop_loss_pct,1)}% · 止盈 ${fmt(quantDraft.take_profit_pct,0)}% · 移动止损 ${fmt(quantDraft.trailing_stop_pct,1)}% · 单标的 ${fmt(quantDraft.max_position_pct,0)}% · 冷静期 ${quantDraft.cooldown_days}日 · 双边 ${fmt(quantDraft.fee_bps,1)} bps`;
+      const buildRiskSummaryText=()=>{
+        const tpTxt=Number(quantDraft.take_profit_pct)>0?`${fmt(quantDraft.take_profit_pct,0)}%`:'不限';
+        const trTxt=Number(quantDraft.trailing_stop_pct)>0?`${fmt(quantDraft.trailing_stop_pct,1)}%`:'关闭';
+        return `总仓 ${fmt(quantDraft.max_exposure_pct,0)}% · 回撤红线 ${fmt(quantDraft.max_drawdown_pct,1)}% · 单日损失 ${fmt(quantDraft.max_daily_loss_pct,1)}% · 单笔止损 ${fmt(quantDraft.stop_loss_pct,1)}% · 止盈 ${tpTxt} · 移动止损 ${trTxt} · 单标的 ${fmt(quantDraft.max_position_pct,0)}% · 冷静期 ${quantDraft.cooldown_days}日 · 双边 ${fmt(quantDraft.fee_bps,1)} bps`;
+      };
 
       const renderPanel=()=>{
         const quantList=getQuantStrategyList();
@@ -3921,6 +4106,7 @@
                   <button type="button" class="secondary-button wf-mini-btn" data-qbt-synth ${currentIsSkill?'':'hidden'}>重新合成代码</button>
                 </div>
               </div>
+              <div data-qbt-tuning-badge>${renderStrategyTuningBadge(currentSpec,quantDraft)}</div>
 
               <div class="qbt-core-controls">
                 <div class="wf-select-field" data-wf-tour="qbt-symbols">
@@ -3943,8 +4129,8 @@
                     </select>
                   </label>
                   <label data-wf-tour="qbt-timing">调仓执行时机
-                    <select data-qbt-timing ${isMinuteGranularity(quantDraft.bar_granularity)?'disabled':''}>
-                      ${renderTimingOptionsHtml(quantDraft.bar_granularity,quantDraft.execution_timing)}
+                    <select data-qbt-timing ${isAtMostOnceDaily(quantDraft.bar_granularity,quantDraft.rebalance_bars)?'':'disabled'}>
+                      ${renderTimingOptionsHtml(quantDraft.bar_granularity,quantDraft.execution_timing,quantDraft.rebalance_bars)}
                     </select>
                   </label>
                   <label data-wf-tour="qbt-rebalance"><span data-qbt-reb-label>${isMinuteGranularity(quantDraft.bar_granularity)?'每隔多少根K线调仓':'每隔多少交易日调仓'}</span>
@@ -3965,8 +4151,8 @@
                 <div class="qbt-drawer-body">
                   <div class="wf-risk-fields">
                     <label data-wf-tour="qbt-stop">单标的止损（%）<input type="number" data-qbt-stop value="${esc(quantDraft.stop_loss_pct)}" min="0.5" max="50" step="0.5"></label>
-                    <label data-wf-tour="qbt-tp">单标的止盈（%）<input type="number" data-qbt-tp value="${esc(quantDraft.take_profit_pct)}" min="1" max="500" step="1"></label>
-                    <label data-wf-tour="qbt-trail">移动止损（%）<input type="number" data-qbt-trail value="${esc(quantDraft.trailing_stop_pct)}" min="0.5" max="50" step="0.5"></label>
+                    <label data-wf-tour="qbt-tp">单标的止盈（%，0=不限）<input type="number" data-qbt-tp value="${esc(quantDraft.take_profit_pct)}" min="0" max="500" step="1"></label>
+                    <label data-wf-tour="qbt-trail">移动止损（%，0=关闭）<input type="number" data-qbt-trail value="${esc(quantDraft.trailing_stop_pct)}" min="0" max="60" step="0.5"></label>
                     <label data-wf-tour="qbt-maxpos">单标的仓位上限（%）<input type="number" data-qbt-maxpos value="${esc(quantDraft.max_position_pct)}" min="1" max="100" step="1"></label>
                     <label data-wf-tour="qbt-maxexp">总仓位上限（%）<input type="number" data-qbt-maxexp value="${esc(quantDraft.max_exposure_pct)}" min="1" max="100" step="1"></label>
                     <label data-wf-tour="qbt-maxdd">账户回撤红线（%）<input type="number" data-qbt-maxdd value="${esc(quantDraft.max_drawdown_pct)}" min="1" max="100" step="0.5"></label>
@@ -4051,9 +4237,45 @@
           }
         };
 
+        const syncQuantInputsFromDraft=(spec)=>{
+          const isMinNow=isMinuteGranularity(quantDraft.bar_granularity);
+          const onceDaily=isAtMostOnceDaily(quantDraft.bar_granularity,quantDraft.rebalance_bars);
+          const setVal=(sel,val)=>{const el=page.querySelector(sel);if(el)el.value=String(val);};
+          setVal('[data-qbt-granularity]',quantDraft.bar_granularity);
+          const tEl=page.querySelector('[data-qbt-timing]');
+          if(tEl){
+            tEl.innerHTML=renderTimingOptionsHtml(quantDraft.bar_granularity,quantDraft.execution_timing,quantDraft.rebalance_bars);
+            tEl.disabled=!onceDaily;
+          }
+          const rLbl=page.querySelector('[data-qbt-reb-label]');
+          if(rLbl)rLbl.textContent=isMinNow?'每隔多少根K线调仓':'每隔多少交易日调仓';
+          const rEl=page.querySelector('[data-qbt-rebalance]');
+          if(rEl){rEl.max=isMinNow?'240':'60';rEl.value=String(isMinNow?quantDraft.rebalance_bars:quantDraft.rebalance_days);}
+          setVal('[data-qbt-topn]',quantDraft.top_n);
+          setVal('[data-qbt-stop]',quantDraft.stop_loss_pct);
+          setVal('[data-qbt-tp]',quantDraft.take_profit_pct);
+          setVal('[data-qbt-trail]',quantDraft.trailing_stop_pct);
+          setVal('[data-qbt-maxpos]',quantDraft.max_position_pct);
+          setVal('[data-qbt-maxexp]',quantDraft.max_exposure_pct);
+          setVal('[data-qbt-maxdd]',quantDraft.max_drawdown_pct);
+          setVal('[data-qbt-maxdaily]',quantDraft.max_daily_loss_pct);
+          setVal('[data-qbt-cooldown]',quantDraft.cooldown_days);
+          setVal('[data-qbt-fee]',quantDraft.commission_bps);
+          setVal('[data-qbt-mincomm]',quantDraft.minimum_commission);
+          setVal('[data-qbt-slippage]',quantDraft.slippage_bps);
+          const badge=page.querySelector('[data-qbt-risk-summary]');
+          if(badge)badge.textContent=buildRiskSummaryText();
+          const tuneBox=page.querySelector('[data-qbt-tuning-badge]');
+          if(tuneBox)tuneBox.innerHTML=renderStrategyTuningBadge(spec,quantDraft);
+        };
+
         page.querySelector('[data-qbt-strategy]').onchange=e=>{
           quantDraft.strategy_id=e.target.value;
           const spec=getQuantStrategyList().find(s=>s.strategy_id===quantDraft.strategy_id);
+          if(spec){
+            hydrateQuantDraftFromSpec(spec);
+            syncQuantInputsFromDraft(spec);
+          }
           const pathNode=page.querySelector('[data-qbt-relpath]');
           if(pathNode&&spec)pathNode.textContent=fmtRelPath(spec,'app/backtest_workflow.py');
           const specBox=page.querySelector('[data-qbt-config-spec]');
@@ -4072,21 +4294,28 @@
           quantDraft.bar_granularity=nextG;
           quantDraft.execution_interval=nextG;
           const isMinNext=isMinuteGranularity(nextG);
-          quantDraft.execution_timing=isMinNext?'next_bar_open':(quantDraft.execution_timing==='next_open'?'next_open':'pre_close');
+          const onceDaily=isAtMostOnceDaily(nextG,quantDraft.rebalance_bars);
+          quantDraft.execution_timing=onceDaily?(quantDraft.execution_timing==='next_open'?'next_open':'pre_close'):'next_bar_open';
           if(qbtTimingEl){
-            qbtTimingEl.innerHTML=renderTimingOptionsHtml(nextG,quantDraft.execution_timing);
-            qbtTimingEl.disabled=isMinNext;
+            qbtTimingEl.innerHTML=renderTimingOptionsHtml(nextG,quantDraft.execution_timing,quantDraft.rebalance_bars);
+            qbtTimingEl.disabled=!onceDaily;
           }
           if(qbtRebLbl)qbtRebLbl.textContent=isMinNext?'每隔多少根K线调仓':'每隔多少交易日调仓';
           if(rebEl){
             rebEl.max=isMinNext?'240':'60';
             rebEl.value=String(isMinNext?quantDraft.rebalance_bars:quantDraft.rebalance_days);
           }
+          const curSpecNow=getQuantStrategyList().find(s=>s.strategy_id===quantDraft.strategy_id);
+          const tuneBox=page.querySelector('[data-qbt-tuning-badge]');
+          if(tuneBox&&curSpecNow)tuneBox.innerHTML=renderStrategyTuningBadge(curSpecNow,quantDraft);
           scheduleQuantBt();
         };
         if(qbtTimingEl)qbtTimingEl.onchange=e=>{
-          if(!isMinuteGranularity(quantDraft.bar_granularity)){
+          if(isAtMostOnceDaily(quantDraft.bar_granularity,quantDraft.rebalance_bars)){
             quantDraft.execution_timing=e.target.value==='next_open'?'next_open':'pre_close';
+            const curSpecNow=getQuantStrategyList().find(s=>s.strategy_id===quantDraft.strategy_id);
+            const tuneBox=page.querySelector('[data-qbt-tuning-badge]');
+            if(tuneBox&&curSpecNow)tuneBox.innerHTML=renderStrategyTuningBadge(curSpecNow,quantDraft);
             scheduleQuantBt();
           }
         };
@@ -4096,6 +4325,12 @@
           if(isMinNow){
             quantDraft.rebalance_bars=Number.isFinite(v)&&v>=1?Math.min(240,v):1;
             e.target.value=String(quantDraft.rebalance_bars);
+            const onceDaily=isAtMostOnceDaily(quantDraft.bar_granularity,quantDraft.rebalance_bars);
+            quantDraft.execution_timing=onceDaily?(quantDraft.execution_timing==='next_open'?'next_open':'pre_close'):'next_bar_open';
+            if(qbtTimingEl){
+              qbtTimingEl.innerHTML=renderTimingOptionsHtml(quantDraft.bar_granularity,quantDraft.execution_timing,quantDraft.rebalance_bars);
+              qbtTimingEl.disabled=!onceDaily;
+            }
           }else{
             quantDraft.rebalance_days=Number.isFinite(v)&&v>=1?Math.min(60,v):5;
             e.target.value=String(quantDraft.rebalance_days);
@@ -4153,25 +4388,30 @@
           e?.preventDefault?.();
           e?.stopPropagation?.();
           clearTimeout(qbtDebounceTimer);
-          quantDraft.bar_granularity='1d';
-          quantDraft.execution_interval='1d';
-          quantDraft.execution_timing='pre_close';
-          quantDraft.rebalance_days=5;
-          quantDraft.rebalance_bars=1;
-          quantDraft.top_n=5;
+          const activeSp=getQuantStrategyList().find(s=>s.strategy_id===quantDraft.strategy_id)||null;
+          if(activeSp){
+            hydrateQuantDraftFromSpec(activeSp);
+          }else{
+            quantDraft.bar_granularity='1d';
+            quantDraft.execution_interval='1d';
+            quantDraft.execution_timing='pre_close';
+            quantDraft.rebalance_days=5;
+            quantDraft.rebalance_bars=1;
+            quantDraft.top_n=5;
+            quantDraft.commission_bps=1.0;
+            quantDraft.minimum_commission=0.0;
+            quantDraft.slippage_bps=1.0;
+            quantDraft.fee_bps=2.0;
+            quantDraft.stop_loss_pct=10.0;
+            quantDraft.take_profit_pct=45.0;
+            quantDraft.trailing_stop_pct=15.0;
+            quantDraft.max_position_pct=35.0;
+            quantDraft.max_exposure_pct=100.0;
+            quantDraft.max_drawdown_pct=15.0;
+            quantDraft.max_daily_loss_pct=5.0;
+            quantDraft.cooldown_days=5;
+          }
           quantDraft.initial_cash=10000;
-          quantDraft.commission_bps=1.0;
-          quantDraft.minimum_commission=0.0;
-          quantDraft.slippage_bps=1.0;
-          quantDraft.fee_bps=2.0;
-          quantDraft.stop_loss_pct=10.0;
-          quantDraft.take_profit_pct=45.0;
-          quantDraft.trailing_stop_pct=15.0;
-          quantDraft.max_position_pct=35.0;
-          quantDraft.max_exposure_pct=100.0;
-          quantDraft.max_drawdown_pct=15.0;
-          quantDraft.max_daily_loss_pct=5.0;
-          quantDraft.cooldown_days=5;
           renderPanel();runQuantBt();
         };
         page.querySelector('[data-qbt-stop]').onchange=e=>{
@@ -4183,14 +4423,14 @@
         const tpEl=page.querySelector('[data-qbt-tp]');
         if(tpEl)tpEl.onchange=e=>{
           const v=Number(e.target.value);
-          quantDraft.take_profit_pct=Number.isFinite(v)&&v>=1?v:45.0;
+          quantDraft.take_profit_pct=Number.isFinite(v)&&v>=0?v:45.0;
           refreshRiskSummaryBadge();
           scheduleQuantBt();
         };
         const trailEl=page.querySelector('[data-qbt-trail]');
         if(trailEl)trailEl.onchange=e=>{
           const v=Number(e.target.value);
-          quantDraft.trailing_stop_pct=Number.isFinite(v)&&v>=0.5?v:15.0;
+          quantDraft.trailing_stop_pct=Number.isFinite(v)&&v>=0?v:15.0;
           refreshRiskSummaryBadge();
           scheduleQuantBt();
         };
@@ -4253,12 +4493,12 @@
           if(eIn?.value)quantDraft.custom_end_date=eIn.value;
           if(gIn?.value){quantDraft.bar_granularity=gIn.value;quantDraft.execution_interval=gIn.value;}
           const isMinRun=isMinuteGranularity(quantDraft.bar_granularity);
-          quantDraft.execution_timing=isMinRun?'next_bar_open':((tIn?.value||quantDraft.execution_timing)==='next_open'?'next_open':'pre_close');
           if(rebIn){
             const v=Math.round(Number(rebIn.value));
             if(isMinRun){if(Number.isFinite(v)&&v>=1)quantDraft.rebalance_bars=Math.min(240,v);}
             else{if(Number.isFinite(v)&&v>=1)quantDraft.rebalance_days=Math.min(60,v);}
           }
+          quantDraft.execution_timing=isAtMostOnceDaily(quantDraft.bar_granularity,quantDraft.rebalance_bars)?((tIn?.value||quantDraft.execution_timing)==='next_open'?'next_open':'pre_close'):'next_bar_open';
           if(topnIn){const v=Math.round(Number(topnIn.value));if(Number.isFinite(v)&&v>=1)quantDraft.top_n=Math.min(200,v);}
           if(cashIn){const v=Number(cashIn.value);if(Number.isFinite(v)&&v>=1000)quantDraft.initial_cash=v;}
           if(fIn){const v=Number(fIn.value);if(Number.isFinite(v)&&v>=0)quantDraft.commission_bps=v;}
@@ -4266,8 +4506,8 @@
           if(slIn){const v=Number(slIn.value);if(Number.isFinite(v)&&v>=0)quantDraft.slippage_bps=v;}
           quantDraft.fee_bps=Number(quantDraft.commission_bps||1.0)+Number(quantDraft.slippage_bps||1.0);
           if(stIn){const v=Number(stIn.value);if(Number.isFinite(v)&&v>=0.5)quantDraft.stop_loss_pct=v;}
-          if(tpIn){const v=Number(tpIn.value);if(Number.isFinite(v)&&v>=1)quantDraft.take_profit_pct=v;}
-          if(trIn){const v=Number(trIn.value);if(Number.isFinite(v)&&v>=0.5)quantDraft.trailing_stop_pct=v;}
+          if(tpIn){const v=Number(tpIn.value);if(Number.isFinite(v)&&v>=0)quantDraft.take_profit_pct=v;}
+          if(trIn){const v=Number(trIn.value);if(Number.isFinite(v)&&v>=0)quantDraft.trailing_stop_pct=v;}
           if(mpIn){const v=Number(mpIn.value);if(Number.isFinite(v)&&v>=1)quantDraft.max_position_pct=v;}
           if(meIn){const v=Number(meIn.value);quantDraft.max_exposure_pct=Number.isFinite(v)&&v>=1?Math.min(100,v):100.0;}
           if(mdIn){const v=Number(mdIn.value);quantDraft.max_drawdown_pct=Number.isFinite(v)&&v>=1?Math.min(100,v):15.0;}
@@ -4322,6 +4562,7 @@
         try{
           const normQbt=normalizeGranularityConfig(quantDraft,5);
           const reqBody={...quantDraft,...normQbt,scope:isSkillMode?'skill':'quant'};
+          delete reqBody._hydratedStrategyId;
           if(Array.isArray(quantDraft.symbols)&&quantDraft.symbols.length>0)reqBody.symbols=[...quantDraft.symbols];
           else delete reqBody.symbols;
           const r=await fetch('/api/skill-backtest/run',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl?.signal,body:JSON.stringify(reqBody)});
@@ -5519,10 +5760,12 @@
     try{const r=await fetch('/api/skill-backtest',{cache:'no-store'});if(r.ok){skillCat=await r.json();syncLoadedEndDates();}}catch{}
     if(itemId){
       const match=findStrategyByFlexibleId(skillCat?.strategies||[],itemId);
-      if(match)quantDraft.strategy_id=match.strategy_id;
+      if(match){
+        hydrateQuantDraftFromSpec(match);
+      }
     }
-    if(action.rebalance_days)quantDraft.rebalance_days=Number(action.rebalance_days)||5;
-    if(action.top_n)quantDraft.top_n=Number(action.top_n)||5;
+    if(action.rebalance_days)quantDraft.rebalance_days=Number(action.rebalance_days)||quantDraft.rebalance_days;
+    if(action.top_n)quantDraft.top_n=Number(action.top_n)||quantDraft.top_n;
     if(Array.isArray(action.symbols))quantDraft.symbols=[...action.symbols];
     const pctVal=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?(n<=1?Math.round(n*1000)/10:n):null;};
     const slV=pctVal(action.risk?.stop_loss_pct);if(slV!=null)quantDraft.stop_loss_pct=slV;
@@ -5553,7 +5796,12 @@
     if(options.targetRoute==='dataskillbt'||target?.skill_category==='data_analysis_skill'){
       return openConstructedArtifact({artifact_type:'data_analysis_skill',target_route:'dataskillbt',skill_id:strategyId});
     }
-    quantDraft.strategy_id=target?target.strategy_id:strategyId;
+    if(target){
+      hydrateQuantDraftFromSpec(target);
+    }else{
+      quantDraft.strategy_id=strategyId;
+      quantDraft._hydratedStrategyId='';
+    }
     window.navigateWorkspace?.('models');
     await mountStrategyBacktestPage(true);
     document.getElementById('modelsView')?.scrollIntoView({behavior:'smooth',block:'start'});
@@ -5718,7 +5966,7 @@
       }
     });
   }
-  window.BacktestWorkflow={mount,preloadAll,mountSkillPage:mountStrategyBacktestPage,mountStrategyBacktestPage,mountFactorSkillPage:mount,mountDataAnalysisSkillPage,mountFormulaStrategies,openConstructedArtifact,preset,presetSkill,refreshStrategyCatalogInPlace,invalidateSkillCat:()=>{skillCat=null;},renderResult,renderSkillArchitectureDiagram,renderFactorStructureCard,renderDataAnalysisPipelineCard,renderSkillConfigSpec,renderSkillBacktestOutput,bindBacktestCanvases,resolveFactorSpec,getQuantDraft:()=>clone(quantDraft),getSkillDraft:()=>clone(skillDraft),createInvestableTargetPickerModel,renderInvestableTargetPickerShell,bindInvestableTargetPicker,getDefaultCoreSymbols,PICKER_CATEGORIES,PICKER_INITIAL_PAGE_SIZE,PICKER_LOAD_MORE_STEP,collect,loadConfig,getFactorCatalog:()=>({catalog:FACTOR_CATALOG,skills:factorSkillList}),isReady:()=>Boolean(meta&&host)};
+  window.BacktestWorkflow={mount,preloadAll,mountSkillPage:mountStrategyBacktestPage,mountStrategyBacktestPage,mountFactorSkillPage:mount,mountDataAnalysisSkillPage,mountFormulaStrategies,openConstructedArtifact,preset,presetSkill,refreshStrategyCatalogInPlace,invalidateSkillCat:()=>{skillCat=null;},renderResult,renderSkillArchitectureDiagram,renderFactorStructureCard,renderDataAnalysisPipelineCard,renderSkillConfigSpec,renderSkillBacktestOutput,renderStrategyTuningBadge,resolveStrategyRecommendedDefaults,hydrateQuantDraftFromSpec,hydrateSkillDraftFromSpec,isAtMostOnceDaily,bindBacktestCanvases,resolveFactorSpec,getQuantDraft:()=>clone(quantDraft),getSkillDraft:()=>clone(skillDraft),createInvestableTargetPickerModel,renderInvestableTargetPickerShell,bindInvestableTargetPicker,getDefaultCoreSymbols,PICKER_CATEGORIES,PICKER_INITIAL_PAGE_SIZE,PICKER_LOAD_MORE_STEP,collect,loadConfig,getFactorCatalog:()=>({catalog:FACTOR_CATALOG,skills:factorSkillList}),isReady:()=>Boolean(meta&&host)};
   if(typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'){
     const v=new URLSearchParams(location.search).get('view');
     if(v==='strategy')mount();

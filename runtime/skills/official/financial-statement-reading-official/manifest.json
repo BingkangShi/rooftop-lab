@@ -1,0 +1,18 @@
+{
+  "name": "financial-statement-reading",
+  "skill_id": "financial-statement-reading",
+  "title": "财报阅读",
+  "description": "从定期报告中提取主业真实盈利、现金流匹配度、存货预付款结构与偿债风险，辅助标的基本面排雷。",
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "category": "tool_skill",
+  "skill_category": "tool_skill",
+  "tags": [
+    "财报排雷"
+  ],
+  "paradigm": "single_skill",
+  "method_id": "official_tool_3",
+  "creator_id": "official_tools",
+  "creator_name": "RoofTop官方投研",
+  "version": "2.0.0"
+}

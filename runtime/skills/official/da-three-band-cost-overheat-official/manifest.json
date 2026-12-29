@@ -1,12 +1,23 @@
 {
+  "name": "da-three-band-cost-overheat",
   "skill_id": "da-three-band-cost-overheat",
   "title": "成本通道·三段式成本通道偏离与过热反噬冲击诊断 Skill",
-  "category": "data_analysis_skill",
+  "description": "基于长期滚动均价与波动通道构建底仓安全带、顺势扩张带与极端偏离过热带三段式诊断序列，识别高位过热反噬拐点。",
+  "domain": "official",
+  "domain_label": "官方推荐",
   "skill_category": "data_analysis_skill",
-  "paradigm": "heterogeneous_skill",
-  "subskills": [
-    "subskills/L1_01_Module1.md",
-    "subskills/L1_02_Module2.md"
+  "tags": [
+    "量价诊断"
   ],
-  "has_generated_code": true
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_da_3",
+  "creator_id": "official_quant",
+  "creator_name": "RoofTop官方投研",
+  "version": "3.0.0",
+  "architecture": "L0 滚动中位数成本锚定 -> L1 三段式无量纲成本比值分带 -> L2 过热加速偏离与动量衰减预警",
+  "analysis_category": "成本通道·三段式偏离过热诊断",
+  "ground_truth_mode": "atr_inflection",
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
 }

@@ -1,12 +1,23 @@
 {
+  "name": "da-ma60-pinbar-vs-breakdown",
   "skill_id": "da-ma60-pinbar-vs-breakdown",
   "title": "均线结构·单针探底插针 vs 反抽不过有效跌破鉴别 Skill",
-  "category": "data_analysis_skill",
+  "description": "围绕60日均线支撑带量化长下影单针探底回抽韧性与缩量反抽受阻再下破结构，区分假跌破洗盘与趋势破位风险。",
+  "domain": "official",
+  "domain_label": "官方推荐",
   "skill_category": "data_analysis_skill",
-  "paradigm": "heterogeneous_skill",
-  "subskills": [
-    "subskills/L1_01_Module1.md",
-    "subskills/L1_02_Module2.md"
+  "tags": [
+    "量价诊断"
   ],
-  "has_generated_code": true
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_da_2",
+  "creator_id": "official_quant",
+  "creator_name": "RoofTop官方投研",
+  "version": "3.0.0",
+  "architecture": "L0 因果中位数去噪 -> L1 MA60偏离与下影线吸收强度 -> L2 反抽斜率衰竭与放量破位鉴别器",
+  "analysis_category": "均线结构·探底插针与破位鉴别",
+  "ground_truth_mode": "atr_inflection",
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
 }

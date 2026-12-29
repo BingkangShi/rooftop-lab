@@ -1,12 +1,23 @@
 {
+  "name": "da-cross-asset-tail-contagion",
   "skill_id": "da-cross-asset-tail-contagion",
   "title": "跨资产领滞相关性与尾部极端风险传染分析 Skill",
-  "category": "data_analysis_skill",
+  "description": "度量左尾分位收益聚集度、下行半方差扩张比与领滞自相关传染强度，刻画极端行情下的尾部风险联动放大。",
+  "domain": "official",
+  "domain_label": "官方推荐",
   "skill_category": "data_analysis_skill",
-  "paradigm": "heterogeneous_skill",
-  "subskills": [
-    "subskills/L1_01_Module1.md",
-    "subskills/L1_02_Module2.md"
+  "tags": [
+    "跨资产风险"
   ],
-  "has_generated_code": true
+  "paradigm": "heterogeneous_skill",
+  "method_id": "official_da_7",
+  "creator_id": "official_quant",
+  "creator_name": "RoofTop官方投研",
+  "version": "3.0.0",
+  "architecture": "L0 因果收益标准化 -> L1 下行半方差与左尾超额损失率 -> L2 领滞自相关尾部风险传染评分",
+  "analysis_category": "尾部风险·跨期领滞传染诊断",
+  "ground_truth_mode": "drawdown_tail",
+  "generated_code_file": "generated_analysis.py",
+  "function_name": "analyze_market_series",
+  "function_signature": "analyze_market_series(df_bars: pd.DataFrame, window: int = 20) -> pd.DataFrame"
 }

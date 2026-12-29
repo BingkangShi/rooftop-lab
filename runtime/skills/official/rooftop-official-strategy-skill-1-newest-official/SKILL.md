@@ -2,14 +2,14 @@
 name: rooftop-official-strategy-skill-1-newest
 title: "RoofTop官方推荐策略skill-1-newest"
 base_skill_name: "rooftop-official-strategy-skill-1-original"
-version_tag: "20261227_0300"
+version_tag: "20261229_0300"
 description: Validation-gated parametric investment methodology (Macro-Geopolitics, US Treasury Liquidity, Precious Metals, Energy & Cross-Market Strategy) optimized via 参数化规则自演进 bounded textual edits and held-out chronological gating.
-version: "2.3.0-20261227_0300"
+version: "2.3.0-20261229_0300"
 architecture: "宏观跨资产 · 经验规则自演进与情景记忆调权"
-pit_validation_cutoff: "2026-12-27"
+pit_validation_cutoff: "2026-12-29"
 validation_gate_score: 0.7690
  rule_update_budget: "max_lines=12, max_tokens=240"
-updated_at: "2026-12-27 03:00:19+08:00"
+updated_at: "2026-12-29 03:00:17+08:00"
 reasoning_effort: "xhigh"
 thinking_mode: "enabled"
 backtest_policy: "client_side_only"
@@ -117,15 +117,15 @@ backtest_policy: "client_side_only"
 - **[2026-04-13] 杠杆黄金仓位：做多止盈、不做空**: 对做多仓位止盈。；不建议做空。（失效条件：未说明）
 - **[2026-04-13] 无杠杆黄金降低持仓成本**: 若想降低持仓成本，可止盈一部分。；不要动资金的大头。；等下周市场恐慌时再买回来。（失效条件：未说明）
 
-## 5. 每日最新投研规则增量快照 (`20261227_0300` · 截止 `2026-12-27`)
+## 5. 每日最新投研规则增量快照 (`20261229_0300` · 截止 `2026-12-29`)
 
 - **投研更新引擎**: `RoofTop官方投研更新引擎`（宏观跨资产 · 经验规则自演进与情景记忆调权）
 - **策略研发团队**: `RoofTop官方投研`
-- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-1-original` -> 最新每日更新版 `rooftop-official-strategy-skill-1-newest`（版本标识 `20261227_0300`）
+- **版本演进关系**: 基线策略 `rooftop-official-strategy-skill-1-original` -> 最新每日更新版 `rooftop-official-strategy-skill-1-newest`（版本标识 `20261229_0300`）
 - **更新模型与思考强度**: `quant-rule-compiler` · 思考强度 `xhigh (thinking=enabled)`
 - **回测执行说明**: 数据后端仅执行每日策略规则增量更新与归档；策略回测由客户端用户在客户端回测沙箱中自主执行。
-- **更新时间 (北京时间)**: `2026-12-27 03:00:19+08:00`
-- **语料参考水位线**: 新增文档 `0` 篇（参考窗口 `6` 篇 + 已预提炼结构化方法 `12` 条）
+- **更新时间 (北京时间)**: `2026-12-29 03:00:17+08:00`
+- **语料参考水位线**: 新增文档 `0` 篇（参考窗口 `10` 篇 + 已预提炼结构化方法 `12` 条）
 
 ### 5.1 最新投研语料增量规则
 - **[2026-10-02] 通过通胀就业数据、MOVE与CTA仓位判断2年期美债利率回调风险（已核验结构化方法）**: 执行步骤：观察PCE、就业等数据是否弱于预期。 -> 若数据弱于预期，判断加息预期下降、2年期国债利率可能下跌。 -> 观察MOVE美债波动率指数是否偏高，以评估2年期国债利率回调可能性。 -> 观察高盛债券CTA的10年期美债空头头寸是否拉满；若经济数据不支持高利率，判断CTA反转可能推动债券价格上涨、利率下跌。；失效边界：未说明。
