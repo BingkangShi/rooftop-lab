@@ -1660,6 +1660,16 @@ def investable_universe(*, query='', board_group='', core_only=False, eligible_o
     return {'ok': True, 'assets': result if isinstance(result, list) else [], 'cache': cache}
 
 
+def watch_priority_universe(*, limit=200, timeout=3.5, ttl_seconds: float = 300.0):
+    """Fetch the dynamic CN A-share / ETF live-watch priority universe (`GET /v1/market/watch-universe`)."""
+    lim = max(10, min(int(limit or 200), 500))
+    path = f'/v1/market/watch-universe?limit={lim}'
+    result, cache = cached_read(path, timeout=timeout, quiet_health=True, ttl_seconds=ttl_seconds)
+    if isinstance(result, dict):
+        return {**result, 'cache': cache}
+    return {'ok': False, 'symbols': [], 'names': {}, 'items': [], 'cache': cache}
+
+
 def skills(query='', category='', cursor='', mode='exact'):
     path = '/v1/skills?' + urlencode({'q': str(query)[:200], 'category': str(category)[:80], 'cursor': str(cursor)[:300], 'mode': mode, 'limit': 50})
     result, cache = cached_read(path)

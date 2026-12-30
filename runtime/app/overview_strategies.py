@@ -14,7 +14,8 @@ RESEND_INTERVAL_SECONDS = 180.0
 
 _WATCH_PRIORITY_UNIVERSE = (
     '510300', '510500', '512760', '588200', '159937', '512800', '511260', '512400',
-    '600036', '601899', '601398', '601088', '600938', '518880', '510050', '159516',
+    '600036', '601899', '601398', '601939', '601288', '601988', '601328', '601658',
+    '601088', '600938', '518880', '510050', '159516',
     '562500', '516650', '517400', '517520', '512480', '515080', '600900',
 )
 
@@ -30,6 +31,11 @@ _WATCH_DEFAULT_NAMES = {
     '600036': '招商银行',
     '601899': '紫金矿业',
     '601398': '工商银行',
+    '601939': '建设银行',
+    '601288': '农业银行',
+    '601988': '中国银行',
+    '601328': '交通银行',
+    '601658': '邮储银行',
     '601088': '中国神华',
     '600938': '中国海油',
     '518880': '黄金ETF',
@@ -51,6 +57,70 @@ _WATCH_ONBOARD_TS: dict[str, float] = {}
 import threading as _threading
 _WATCH_MARKET_SYNC_LOCK = _threading.Lock()
 _WATCH_MINUTE_SYNC_LOCK = _threading.Lock()
+_WATCH_UNIVERSE_LOCK = _threading.Lock()
+_WATCH_UNIVERSE_CACHE: dict[str, object] = {
+    'ts': 0.0,
+    'symbols': tuple(_WATCH_PRIORITY_UNIVERSE),
+    'source': 'static_fallback',
+}
+_WATCH_UNIVERSE_TTL_SECONDS = 300.0
+
+
+def _get_watch_priority_universe(*, force: bool = False) -> tuple[str, ...]:
+    """Return the dynamic live-watch priority universe synced from Data Backend (`/v1/market/watch-universe`).
+
+    Falls back cleanly to static `_WATCH_PRIORITY_UNIVERSE` when offline or running in isolated tests.
+    """
+    import os
+    import time as _time
+
+    if os.environ.get('ROOFTOP_DATA_BACKEND_URL', '').strip().lower() in ('off', 'none', 'disabled'):
+        return tuple(_WATCH_PRIORITY_UNIVERSE)
+
+    now_m = _time.monotonic()
+    with _WATCH_UNIVERSE_LOCK:
+        cached_syms = _WATCH_UNIVERSE_CACHE.get('symbols')
+        cached_ts = float(_WATCH_UNIVERSE_CACHE.get('ts') or 0.0)
+        if (not force) and cached_syms and (now_m - cached_ts) < _WATCH_UNIVERSE_TTL_SECONDS:
+            return tuple(cached_syms)  # type: ignore[arg-type]
+
+    remote_syms: list[str] = []
+    remote_names: dict[str, str] = {}
+    source_label = 'static_fallback'
+    try:
+        from . import data_backend_client
+        if data_backend_client.enabled():
+            resp = data_backend_client.watch_priority_universe(
+                limit=200,
+                timeout=3.5,
+                ttl_seconds=0.0 if force else _WATCH_UNIVERSE_TTL_SECONDS,
+            )
+            if isinstance(resp, dict) and resp.get('ok') and isinstance(resp.get('symbols'), list):
+                remote_syms = [
+                    str(s).strip()
+                    for s in resp.get('symbols') or []
+                    if str(s or '').strip()
+                ]
+                raw_names = resp.get('names')
+                if isinstance(raw_names, dict):
+                    remote_names = {
+                        str(k).strip(): str(v).strip()
+                        for k, v in raw_names.items()
+                        if str(k or '').strip() and str(v or '').strip()
+                    }
+                if remote_syms:
+                    source_label = str(resp.get('source') or 'data_backend')
+    except Exception:
+        remote_syms = []
+
+    merged = tuple(dict.fromkeys([*remote_syms, *_WATCH_PRIORITY_UNIVERSE]))
+    with _WATCH_UNIVERSE_LOCK:
+        if remote_names:
+            _WATCH_DEFAULT_NAMES.update(remote_names)
+        _WATCH_UNIVERSE_CACHE['symbols'] = merged
+        _WATCH_UNIVERSE_CACHE['ts'] = _time.monotonic()
+        _WATCH_UNIVERSE_CACHE['source'] = source_label
+    return merged
 
 _WATCH_BAR_GRANULARITIES = ('1d', '5m', '15m', '30m', '60m')
 _MINUTE_GRANULARITY_INTERVALS = {'5m': 5, '15m': 15, '30m': 30, '60m': 60}
@@ -1403,7 +1473,7 @@ def sync_watch_minute_bars(symbols, interval_minutes: int, *, force: bool = Fals
     iv = int(interval_minutes or 15)
     if iv not in (1, 5, 15, 30, 60):
         iv = 15
-    syms = list(dict.fromkeys(str(s).strip() for s in (symbols or _WATCH_PRIORITY_UNIVERSE) if str(s or '').strip()))
+    syms = list(dict.fromkeys(str(s).strip() for s in (symbols or _get_watch_priority_universe()) if str(s or '').strip()))
     if not syms:
         return {'status': 'EMPTY', 'interval_minutes': iv, 'bars_upserted': 0}
 
@@ -1635,7 +1705,7 @@ def sync_watch_market_data(candidate_syms=None, *, force: bool = False) -> dict:
     if not on_demand_remote.is_live_remote_enabled(need_market=True):
         return {'status': 'SKIPPED', 'reason': 'OFFLINE_OR_ISOLATED'}
 
-    syms = list(dict.fromkeys(str(s).strip() for s in (candidate_syms or _WATCH_PRIORITY_UNIVERSE) if str(s).strip()))
+    syms = list(dict.fromkeys(str(s).strip() for s in (candidate_syms or _get_watch_priority_universe()) if str(s).strip()))
     if not syms:
         return {'status': 'EMPTY'}
 
@@ -1882,7 +1952,7 @@ def compute_watch_strategy_signal(
                 for p in (state_pre.get('positions') or [])
                 if float(p.get('quantity') or 0) > 0 and p.get('symbol')
             ]
-            cfg_syms_pre = watch_config.get('symbols') or list(_WATCH_PRIORITY_UNIVERSE)
+            cfg_syms_pre = watch_config.get('symbols') or list(_get_watch_priority_universe())
             sync_syms_pre = list(dict.fromkeys([*held_pre, *cfg_syms_pre]))
             if is_minute_mode:
                 sync_watch_minute_bars(sync_syms_pre, minute_iv, force=False)
@@ -1936,7 +2006,7 @@ def compute_watch_strategy_signal(
                     disabled_ids.add(int(s_id))
 
         held_syms = [str(p.get('symbol') or '').strip() for p in cur_positions if p.get('symbol')]
-        base_universe = watch_config['symbols'] if watch_config.get('symbols') else list(_WATCH_PRIORITY_UNIVERSE)
+        base_universe = watch_config['symbols'] if watch_config.get('symbols') else list(_get_watch_priority_universe())
         candidate_syms = list(dict.fromkeys([*held_syms, *base_universe]))
         eval_now_cn = _coerce_cn_dt(now_dt)
         eval_today_cn = eval_now_cn.strftime('%Y-%m-%d')
@@ -2731,7 +2801,7 @@ def evaluate_watch_strategies_and_notify(
                         for wp in (st_item.get('positions') or [])
                         if float(wp.get('quantity') or 0) > 0 and wp.get('symbol')
                     ]
-                    uni_item = wc_item.get('symbols') or list(_WATCH_PRIORITY_UNIVERSE)
+                    uni_item = wc_item.get('symbols') or list(_get_watch_priority_universe())
                     syms_item = list(dict.fromkeys([*held_item, *uni_item]))
                     gran_item = wc_item['bar_granularity']
                     if gran_item in _MINUTE_GRANULARITY_INTERVALS:

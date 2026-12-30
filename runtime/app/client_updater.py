@@ -49,7 +49,7 @@ _OBSOLETE_OTA_REL_PATHS: tuple[str, ...] = ("app/skill_backtest_real_curves.json
 PLUGIN_PACKAGE_NAME = "rooftop-lab"
 NPMMIRROR_REGISTRY = "https://registry.npmmirror.com"
 PLUGIN_UPDATE_COMMAND = f"npx -y --registry={NPMMIRROR_REGISTRY} {PLUGIN_PACKAGE_NAME}@latest update"
-_DEFAULT_PLUGIN_VERSION = "0.6.7"
+_DEFAULT_PLUGIN_VERSION = "0.6.8"
 _AGENT_HOST_ORDER: tuple[str, ...] = ("dsh", "antigravity", "codex", "workbuddy", "hermes")
 
 
