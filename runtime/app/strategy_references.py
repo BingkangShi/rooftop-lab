@@ -506,7 +506,11 @@ def _attach_market_collection_state(
 
 
 def _build_market_factor_cards() -> list[dict]:
-    from . import local_skills
+    from . import local_skills, skill_backtest
+    try:
+        skill_backtest._sync_dynamic_backend_official_factors()
+    except Exception:
+        pass
     out: list[dict] = []
     seen_mids: set[str] = set()
 
@@ -709,6 +713,13 @@ def _build_skill_and_operator_reference_cards():
             'target_route': 'models',
             'target_route_label': '策略回测',
         },
+        'skill_anti_quant': {
+            'key': 'skill_anti_quant',
+            'label': '官方反量化与新增策略簇',
+            'color': '#06b6d4',
+            'target_route': 'models',
+            'target_route_label': '策略回测',
+        },
         'quant_classic': {
             'key': 'quant_classic',
             'label': '经典量化模板策略簇',
@@ -729,6 +740,8 @@ def _build_skill_and_operator_reference_cards():
         'rooftop_official_strategy_skill_6_original': (0.38, 0.38, 0.86, 0.22, 0.84, 0.42),
         'rooftop_official_strategy_skill_7_original': (0.42, 0.46, 0.96, 0.30, 0.94, 0.40),
         'rooftop_official_strategy_skill_8_original': (0.30, 0.50, 0.92, 0.28, 0.96, 0.32),
+        'rooftop_anti_quant_smooth_compounder': (0.76, 0.16, 0.45, 0.62, 0.94, 0.22),
+        'rooftop_anti_quant_pullback_hunter': (0.54, 0.78, 0.48, 0.52, 0.92, 0.18),
     }
 
     strategies = cat['strategies']
@@ -737,7 +750,9 @@ def _build_skill_and_operator_reference_cards():
         sid = s['strategy_id']
         base_vec = ortho_feature_specs.get(sid) or ortho_feature_specs.get(s.get('base_strategy_id', ''))
         if base_vec is None:
-            base_vec = (0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
+            # Deterministic hash-spread coordinates so arbitrarily named new strategies never overlap on scatter
+            h = hashlib.sha256(str(sid).encode('utf-8')).digest()
+            base_vec = tuple(round(0.22 + (h[i] / 255.0) * 0.68, 3) for i in range(6))
         elif s.get('is_daily_recommended'):
             base_vec = tuple(min(0.99, max(0.01, v + (0.02 if idx % 2 == 0 else -0.015))) for idx, v in enumerate(base_vec))
         raw_vectors.append(base_vec)
@@ -759,6 +774,8 @@ def _build_skill_and_operator_reference_cards():
 
         if s.get('is_daily_recommended'):
             c_key = 'skill_daily_recommended'
+        elif s.get('is_dynamic_backend_strategy') or s.get('creator_id') not in ('official_macro', 'official_fundamental'):
+            c_key = 'skill_anti_quant'
         elif s['creator_id'] == 'official_macro':
             c_key = 'skill_macro'
         else:
@@ -1401,6 +1418,9 @@ def _materialize_market_item_to_user_dir(item: dict, *, overwrite: bool) -> dict
         ):
             if item.get(copy_k) is not None:
                 mf_obj[copy_k] = item[copy_k]
+        if item.get('generated_code') and isinstance(item.get('generated_code'), str):
+            code_fn = 'generated_factor.py' if item_kind == 'factor' else 'generated_strategy.py'
+            (user_dir / code_fn).write_text(str(item['generated_code']), encoding='utf-8')
         (user_dir / 'manifest.json').write_text(json.dumps(mf_obj, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
     # Ensure verified causal executable code exists inside user_dir

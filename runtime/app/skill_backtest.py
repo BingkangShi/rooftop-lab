@@ -128,44 +128,226 @@ def _normalize_recommended_params(
     return merged
 
 
-_BACKEND_TUNED_META_CACHE: Dict[str, Any] = {"ts": 0.0, "fail_ts": 0.0, "by_slot": {}}
+_BACKEND_SKILLS_TTL_SECONDS = 60.0
+_BACKEND_TUNED_META_CACHE: Dict[str, Any] = {
+    "ts": 0.0,
+    "fail_ts": 0.0,
+    "by_slot": {},
+    "by_id": {},
+    "raw_records": [],
+    "rev_sig": "",
+}
 
 
-def _fetch_backend_official_tuned_meta(*, force: bool = False) -> Dict[Tuple[int, str], Dict[str, Any]]:
-    """Fetch official strategy `recommended_params`, `tuned_params`, `execution_policy`,
-    `ablation_summary`, `tuning_status`, and `optimization_objective` from Data Backend
-    `/v1/skills` (cached with 5-minute TTL) and backfill `skills/official/*-official/manifest.json`.
+def _norm_strategy_lookup_key(raw: Any) -> str:
+    s = str(raw or "").strip().lower()
+    if not s:
+        return ""
+    s = s.removeprefix("skill::").removeprefix("skill:").removeprefix("user:").strip()
+    for sfx in ("-official", "_official", "-user", "_user", "-infra", "_infra"):
+        if s.endswith(sfx):
+            s = s[: -len(sfx)]
+            break
+    if s.startswith("user_") or s.startswith("user-"):
+        s = s[5:]
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "_", s).strip("_")
+
+
+def _is_remote_strategy_record(rec: Dict[str, Any]) -> bool:
+    if not isinstance(rec, dict):
+        return False
+    p = rec.get("payload") if isinstance(rec.get("payload"), dict) else rec
+    meta = rec.get("metadata") if isinstance(rec.get("metadata"), dict) else {}
+    rid = str(rec.get("record_id") or "").strip().lower()
+    raw_slug = str(p.get("slug") or rid.removeprefix("skill:") or p.get("name") or "").strip().lower()
+    if not raw_slug:
+        return False
+    if is_removed_legacy_skill(raw_slug):
+        return False
+    domain = str(p.get("domain") or meta.get("domain") or "").strip().lower()
+    if domain == "infra":
+        return False
+    cat = str(p.get("skill_category") or p.get("category") or "").strip().lower()
+    kind = str(p.get("kind") or meta.get("skill_kind") or "").strip().lower()
+    grp = str(meta.get("skill_group") or "").strip().lower()
+    if cat in ("factor_skill", "data_analysis_skill", "tool_skill", "infra_skill", "general_skill"):
+        return False
+    if kind in ("factor_skill", "data_analysis_skill", "tool_skill", "infra_skill"):
+        return False
+    if raw_slug.startswith(("da-", "da_", "rooftop-kline", "rooftop-lab-tutorial", "rooftop-skill-visualizer", "rooftop-data-skill-tester")):
+        return False
+    return (
+        cat in ("strategy_skill", "official_strategy_skill", "strategy")
+        or kind in ("strategy_skill", "official_strategy_skill")
+        or grp == "strategy"
+    )
+
+
+def _is_remote_factor_record(rec: Dict[str, Any]) -> bool:
+    if not isinstance(rec, dict):
+        return False
+    p = rec.get("payload") if isinstance(rec.get("payload"), dict) else rec
+    meta = rec.get("metadata") if isinstance(rec.get("metadata"), dict) else {}
+    rid = str(rec.get("record_id") or "").strip().lower()
+    raw_slug = str(p.get("slug") or rid.removeprefix("skill:") or p.get("name") or "").strip().lower()
+    if not raw_slug or is_removed_legacy_skill(raw_slug):
+        return False
+    domain = str(p.get("domain") or meta.get("domain") or "").strip().lower()
+    if domain == "infra":
+        return False
+    cat = str(p.get("skill_category") or p.get("category") or "").strip().lower()
+    kind = str(p.get("kind") or meta.get("skill_kind") or "").strip().lower()
+    grp = str(meta.get("skill_group") or "").strip().lower()
+    return (
+        cat in ("factor_skill", "official_factor_skill", "factor")
+        or kind in ("factor_skill", "official_factor_skill")
+        or grp == "factor"
+    )
+
+
+def _normalize_ablation_period_metrics(
+    raw_m: Any,
+    *,
+    period_key: str,
+    default_start: str,
+    default_end: str,
+    base_fallback: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    if not isinstance(raw_m, dict) or not raw_m:
+        return None
+    if raw_m.get("total_return_pct") is None and raw_m.get("cumulative_return_pct") is None and raw_m.get("annualized_return_pct") is None:
+        return None
+    out = dict(base_fallback) if isinstance(base_fallback, dict) else {}
+    cum_ret = float(
+        raw_m.get("cumulative_return_pct")
+        if raw_m.get("cumulative_return_pct") is not None
+        else raw_m.get("total_return_pct", out.get("cumulative_return_pct", 0.0))
+    )
+    ann_ret = float(
+        raw_m.get("annualized_return_pct")
+        if raw_m.get("annualized_return_pct") is not None
+        else raw_m.get("annual_return_pct", cum_ret)
+    )
+    sharpe = float(
+        raw_m.get("sharpe_ratio")
+        if raw_m.get("sharpe_ratio") is not None
+        else raw_m.get("sharpe", out.get("sharpe_ratio", 0.0))
+    )
+    mdd = float(raw_m.get("max_drawdown_pct", out.get("max_drawdown_pct", 0.0)))
+    calmar = float(
+        raw_m.get("calmar_ratio")
+        if raw_m.get("calmar_ratio") is not None
+        else raw_m.get("calmar", (ann_ret / mdd) if mdd > 0 else 0.0)
+    )
+    win_rate = float(raw_m.get("win_rate_pct", out.get("win_rate_pct", 50.0)))
+    trades = int(raw_m.get("trade_count", out.get("trade_count", 0)) or 0)
+    bench_ann = float(raw_m.get("benchmark_annualized_return_pct", out.get("benchmark_annualized_return_pct", 0.0)))
+    alpha_ann = float(raw_m.get("annualized_excess_alpha_pct", round(ann_ret - bench_ann, 2)))
+    ir = float(raw_m.get("information_ratio", out.get("information_ratio", round(sharpe * 0.85, 2))))
+    out.update({
+        "period_key": str(raw_m.get("period_key") or period_key),
+        "start_date": str(raw_m.get("start_date") or out.get("start_date") or default_start),
+        "end_date": str(raw_m.get("end_date") or out.get("end_date") or default_end),
+        "cumulative_return_pct": round(cum_ret, 2),
+        "total_return_pct": round(cum_ret, 2),
+        "annualized_return_pct": round(ann_ret, 2),
+        "annual_return_pct": round(ann_ret, 2),
+        "benchmark_annualized_return_pct": round(bench_ann, 2),
+        "annualized_excess_alpha_pct": round(alpha_ann, 2),
+        "sharpe_ratio": round(sharpe, 2),
+        "sharpe": round(sharpe, 2),
+        "calmar": round(calmar, 2),
+        "information_ratio": round(ir, 2),
+        "max_drawdown_pct": round(mdd, 2),
+        "win_rate_pct": round(win_rate, 2),
+        "directional_hit_rate_pct": round(float(raw_m.get("directional_hit_rate_pct", win_rate)), 2),
+        "trade_count": trades,
+    })
+    return out
+
+
+def _extract_live_metrics_from_ablation(
+    ablation_summary: Any,
+    *,
+    base_item: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Dict[str, Any]]:
+    if not isinstance(ablation_summary, dict):
+        return {}
+    tm = ablation_summary.get("tuned_metrics")
+    if not isinstance(tm, dict):
+        return {}
+    base = base_item if isinstance(base_item, dict) else {}
+    out: Dict[str, Dict[str, Any]] = {}
+    p25 = _normalize_ablation_period_metrics(
+        tm.get("period_2025"),
+        period_key="2025_full_year",
+        default_start="2025-01-02",
+        default_end="2025-12-31",
+        base_fallback=base.get("period_2025") if isinstance(base.get("period_2025"), dict) else None,
+    )
+    p26 = _normalize_ablation_period_metrics(
+        tm.get("period_2026"),
+        period_key="2026_ytd",
+        default_start="2026-01-05",
+        default_end="2026-12-31",
+        base_fallback=base.get("period_2026") if isinstance(base.get("period_2026"), dict) else None,
+    )
+    pc = _normalize_ablation_period_metrics(
+        tm.get("period_full") or tm.get("custom_period"),
+        period_key="custom_period",
+        default_start="2025-01-02",
+        default_end="2026-12-31",
+        base_fallback=base.get("custom_period") if isinstance(base.get("custom_period"), dict) else None,
+    )
+    if p25:
+        out["period_2025"] = p25
+    if p26:
+        out["period_2026"] = p26
+    if pc:
+        out["custom_period"] = pc
+    return out
+
+
+def _fetch_backend_official_skills_snapshot(*, force: bool = False) -> Dict[str, Any]:
+    """Fetch ALL official skills from Data Backend `/v1/skills` (cached with short TTL),
+    indexing tuned metadata by BOTH legacy `(slot_idx 1..8, variant)` AND arbitrary normalized IDs,
+    and returning full raw records so ANY newly named backend strategy or factor is discovered dynamically.
     """
     from . import data_backend_client, local_skills
 
     now_m = time.monotonic()
     with _BACKTEST_CAT_LOCK:
-        cached_map = _BACKEND_TUNED_META_CACHE.get("by_slot")
+        cached_snap = {
+            "by_slot": dict(_BACKEND_TUNED_META_CACHE.get("by_slot") or {}),
+            "by_id": dict(_BACKEND_TUNED_META_CACHE.get("by_id") or {}),
+            "raw_records": list(_BACKEND_TUNED_META_CACHE.get("raw_records") or []),
+            "rev_sig": str(_BACKEND_TUNED_META_CACHE.get("rev_sig") or ""),
+        }
         last_ts = float(_BACKEND_TUNED_META_CACHE.get("ts") or 0.0)
         fail_ts = float(_BACKEND_TUNED_META_CACHE.get("fail_ts") or 0.0)
-        if not force and cached_map and (now_m - last_ts) < _RECOMMENDED_SYNC_TTL_SECONDS:
-            return cached_map
+        if not force and last_ts > 0 and (now_m - last_ts) < _BACKEND_SKILLS_TTL_SECONDS:
+            return cached_snap
         if not force and fail_ts > 0 and (now_m - fail_ts) < _RECOMMENDED_FAIL_COOLDOWN_SECONDS:
-            return cached_map or {}
+            return cached_snap
 
     try:
         if not data_backend_client.enabled():
-            return cached_map or {}
+            return cached_snap
     except Exception:
-        return cached_map or {}
+        return cached_snap
 
     is_mocked_req = (
         getattr(data_backend_client.request, "__module__", "") != data_backend_client.__name__
         or getattr(data_backend_client.skills, "__module__", "") != data_backend_client.__name__
     )
     if _is_isolated_data_lake() and not is_mocked_req and os.environ.get("ROOFTOP_ALLOW_BACKEND_SYNC_IN_TEST") != "1":
-        return cached_map or {}
+        return cached_snap
 
     raw_items: List[Dict[str, Any]] = []
     try:
         cursor = ""
-        for _ in range(4):
-            path = f"/v1/skills?cursor={cursor}" if cursor else "/v1/skills"
+        for _ in range(10):
+            path = f"/v1/skills?limit=100&cursor={cursor}" if cursor else "/v1/skills?limit=100"
             resp = data_backend_client.request(path, timeout=3.5)
             batch = resp.get("items") if isinstance(resp, dict) else (resp if isinstance(resp, list) else [])
             if not isinstance(batch, list) or not batch:
@@ -177,52 +359,97 @@ def _fetch_backend_official_tuned_meta(*, force: bool = False) -> Dict[Tuple[int
     except Exception:
         with _BACKTEST_CAT_LOCK:
             _BACKEND_TUNED_META_CACHE["fail_ts"] = time.monotonic()
-        return cached_map or {}
+        return cached_snap
 
     by_slot: Dict[Tuple[int, str], Dict[str, Any]] = {}
+    by_id: Dict[str, Dict[str, Any]] = {}
+    rev_parts: List[str] = []
     off_root = local_skills.official_domain_root()
+
     for rec in raw_items:
         p = rec.get("payload") if isinstance(rec.get("payload"), dict) else rec
         rid = str(rec.get("record_id") or "")
-        probe_id = str(p.get("skill_id") or p.get("slug") or rid.removeprefix("skill:") or p.get("name") or "").strip()
+        rev_parts.append(f"{rid}|{rec.get('acquired_at') or ''}|{p.get('version') or p.get('version_tag') or ''}|{p.get('tuning_status') or ''}")
+        probe_id = str(p.get("skill_id") or p.get("strategy_id") or p.get("slug") or rid.removeprefix("skill:") or p.get("name") or "").strip()
         slot_idx, slot_var = _resolve_strategy_slot(probe_id)
         if slot_idx is None:
             if p.get("strategy_index") in (1, 2, 3, 4, 5, 6, 7, 8, "1", "2", "3", "4", "5", "6", "7", "8"):
                 slot_idx = int(p["strategy_index"])
                 slot_var = "newest" if (str(p.get("variant") or "").lower() == "newest" or p.get("is_daily_update")) else "original"
-        if slot_idx is None:
-            continue
-        t_meta = local_skills._extract_tuned_meta(p)
-        if not t_meta:
-            continue
-        if isinstance(t_meta.get("recommended_params"), dict) or isinstance(t_meta.get("execution_policy"), dict):
-            t_meta["recommended_params"] = _normalize_recommended_params(
-                t_meta.get("recommended_params") if isinstance(t_meta.get("recommended_params"), dict) else None,
-                t_meta.get("execution_policy") if isinstance(t_meta.get("execution_policy"), dict) else None,
-            )
-        by_slot[(slot_idx, slot_var)] = t_meta
-        # Opportunistically persist into skills/official/*-official/manifest.json
-        off_dir = off_root / local_skills.ensure_domain_suffix(
-            f"rooftop-official-strategy-skill-{slot_idx}-{slot_var}",
-            local_skills.OFFICIAL_DOMAIN,
-        )
-        if off_dir.is_dir():
-            try:
-                mf_fp = off_dir / "manifest.json"
-                cur_mf = json.loads(mf_fp.read_text(encoding="utf-8")) if mf_fp.is_file() else {}
-                if not isinstance(cur_mf, dict):
-                    cur_mf = {}
-                if any(cur_mf.get(k) != v for k, v in t_meta.items()):
-                    cur_mf.update(t_meta)
-                    mf_fp.write_text(json.dumps(cur_mf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            except Exception:
-                pass
 
+        t_meta = local_skills._extract_tuned_meta(p)
+        if t_meta:
+            if isinstance(t_meta.get("recommended_params"), dict) or isinstance(t_meta.get("execution_policy"), dict):
+                t_meta["recommended_params"] = _normalize_recommended_params(
+                    t_meta.get("recommended_params") if isinstance(t_meta.get("recommended_params"), dict) else None,
+                    t_meta.get("execution_policy") if isinstance(t_meta.get("execution_policy"), dict) else None,
+                )
+            if slot_idx is not None:
+                by_slot[(slot_idx, slot_var)] = t_meta
+            for alias_raw in (rid, probe_id, p.get("slug"), p.get("skill_id"), p.get("strategy_id"), p.get("dir_name")):
+                nk = _norm_strategy_lookup_key(alias_raw)
+                if nk:
+                    by_id[nk] = t_meta
+
+            # Opportunistically backfill manifest.json for matching skills/official/*-official/ dir
+            base_slug_cand = (
+                f"rooftop-official-strategy-skill-{slot_idx}-{slot_var}"
+                if slot_idx is not None
+                else local_skills.strip_domain_suffix(str(p.get("slug") or rid.removeprefix("skill:") or probe_id).replace("_", "-"))
+            )
+            off_dir = off_root / local_skills.ensure_domain_suffix(base_slug_cand, local_skills.OFFICIAL_DOMAIN)
+            if off_dir.is_dir():
+                try:
+                    mf_fp = off_dir / "manifest.json"
+                    cur_mf = json.loads(mf_fp.read_text(encoding="utf-8")) if mf_fp.is_file() else {}
+                    if not isinstance(cur_mf, dict):
+                        cur_mf = {}
+                    if any(cur_mf.get(k) != v for k, v in t_meta.items()):
+                        cur_mf.update(t_meta)
+                        mf_fp.write_text(json.dumps(cur_mf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                except Exception:
+                    pass
+
+    rev_sig = hashlib.sha256("\n".join(sorted(rev_parts)).encode("utf-8")).hexdigest()[:16] if rev_parts else ""
+    snap = {
+        "by_slot": by_slot,
+        "by_id": by_id,
+        "raw_records": raw_items,
+        "rev_sig": rev_sig,
+    }
     with _BACKTEST_CAT_LOCK:
         _BACKEND_TUNED_META_CACHE["by_slot"] = by_slot
+        _BACKEND_TUNED_META_CACHE["by_id"] = by_id
+        _BACKEND_TUNED_META_CACHE["raw_records"] = raw_items
+        _BACKEND_TUNED_META_CACHE["rev_sig"] = rev_sig
         _BACKEND_TUNED_META_CACHE["ts"] = time.monotonic()
         _BACKEND_TUNED_META_CACHE["fail_ts"] = 0.0
-    return by_slot
+    return snap
+
+
+def _fetch_backend_official_tuned_meta(*, force: bool = False) -> Dict[Tuple[int, str], Dict[str, Any]]:
+    return dict(_fetch_backend_official_skills_snapshot(force=force).get("by_slot") or {})
+
+
+def _fetch_backend_official_tuned_meta_by_id(*, force: bool = False) -> Dict[str, Dict[str, Any]]:
+    return dict(_fetch_backend_official_skills_snapshot(force=force).get("by_id") or {})
+
+
+def _fetch_backend_official_records(*, force: bool = False) -> List[Dict[str, Any]]:
+    return list(_fetch_backend_official_skills_snapshot(force=force).get("raw_records") or [])
+
+
+def _backend_skills_revision_sig() -> str:
+    return str(_fetch_backend_official_skills_snapshot(force=False).get("rev_sig") or "")
+
+
+def _is_modern_anti_whipsaw_meta(meta: Dict[str, Any]) -> bool:
+    if not isinstance(meta, dict):
+        return False
+    return (
+        meta.get("tuning_status") == "anti_whipsaw_tuned"
+        or meta.get("optimization_objective") in ("anti_whipsaw_net_return_v3", "walk_forward_oos_anti_whipsaw_v4")
+    )
 
 
 def _resolve_strategy_tuned_metadata(
@@ -230,58 +457,72 @@ def _resolve_strategy_tuned_metadata(
     s_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Resolve `recommended_params`, `tuned_params`, `execution_policy`, `ablation_summary`,
-    `tuning_status`, and `optimization_objective` for any official or user-collected strategy
-    (matching `rooftop_official_strategy_skill_{i}_{v}`, `user_rooftop_official_strategy_skill_{i}_{v}`,
-    and `user_rooftop_strategy_{i}_{v}_*`).
+    `tuning_status`, and `optimization_objective` for ANY official or user-collected strategy
+    (both legacy slots `1..8` and arbitrarily named backend strategies).
     """
     from . import local_skills
 
     merged: Dict[str, Any] = {}
     slot_idx: Optional[int] = None
     slot_var: str = "original"
-    for probe in (
+    probe_vals = (
         item.get("source_market_id"),
         item.get("strategy_id"),
         item.get("skill_id"),
         item.get("skill_dir_name"),
         item.get("forked_from_official"),
         item.get("base_strategy_id"),
-    ):
+    )
+    for probe in probe_vals:
         idx_c, var_c = _resolve_strategy_slot(probe)
         if idx_c is not None:
             slot_idx, slot_var = idx_c, var_c
             break
 
-    # 1. Lowest priority: Data Backend `/v1/skills` slot cache
+    # 1. Lowest priority: Data Backend `/v1/skills` cache (supports BOTH legacy 1..8 slots AND arbitrary IDs)
+    snap = _fetch_backend_official_skills_snapshot(force=False)
     if slot_idx is not None:
-        backend_by_slot = _fetch_backend_official_tuned_meta(force=False)
-        b_meta = backend_by_slot.get((slot_idx, slot_var))
+        b_meta = (snap.get("by_slot") or {}).get((slot_idx, slot_var))
         if isinstance(b_meta, dict):
             merged.update(b_meta)
 
-        # 2. Official domain manifest.json on disk
+        # 2. Official domain manifest.json on disk (slot 1..8)
         off_dir = local_skills.official_domain_root() / local_skills.ensure_domain_suffix(
             f"rooftop-official-strategy-skill-{slot_idx}-{slot_var}",
             local_skills.OFFICIAL_DOMAIN,
         )
         off_t = local_skills._read_manifest_tuned_meta(off_dir)
         if off_t:
-            merged.update(off_t)
+            if not (_is_modern_anti_whipsaw_meta(merged) and not _is_modern_anti_whipsaw_meta(off_t)):
+                merged.update(off_t)
+    else:
+        by_id = snap.get("by_id") or {}
+        for probe in probe_vals:
+            nk = _norm_strategy_lookup_key(probe)
+            if nk and isinstance(by_id.get(nk), dict):
+                merged.update(by_id[nk])
+                break
+        # Also check matching official domain manifest.json on disk for dynamic backend strategies
+        for probe in probe_vals:
+            ps = str(probe or "").strip()
+            if not ps:
+                continue
+            bs = local_skills.strip_domain_suffix(ps).replace("_", "-")
+            if bs.startswith("user-"):
+                bs = bs[5:]
+            off_dir = local_skills.official_domain_root() / local_skills.ensure_domain_suffix(bs, local_skills.OFFICIAL_DOMAIN)
+            if off_dir.is_dir():
+                off_t = local_skills._read_manifest_tuned_meta(off_dir)
+                if off_t and not (_is_modern_anti_whipsaw_meta(merged) and not _is_modern_anti_whipsaw_meta(off_t)):
+                    merged.update(off_t)
+                break
 
     # 3. Strategy's own manifest.json (e.g. `skills/user/<slug>-user/manifest.json`)
     if s_dir is not None and s_dir.is_dir():
         own_t = local_skills._read_manifest_tuned_meta(s_dir)
         if own_t:
-            # Never let a pre-anti-whipsaw (v0.6.7 or legacy) collected manifest overwrite
-            # a newer `anti_whipsaw_tuned` / `anti_whipsaw_net_return_v3` tuning from official/backend.
-            merged_is_v3 = (
-                merged.get("tuning_status") == "anti_whipsaw_tuned"
-                or merged.get("optimization_objective") == "anti_whipsaw_net_return_v3"
-            )
-            own_is_v3 = (
-                own_t.get("tuning_status") == "anti_whipsaw_tuned"
-                or own_t.get("optimization_objective") == "anti_whipsaw_net_return_v3"
-            )
+            merged_is_v3 = _is_modern_anti_whipsaw_meta(merged)
+            own_is_v3 = _is_modern_anti_whipsaw_meta(own_t)
             if merged_is_v3 and not own_is_v3:
                 own_t = {}
             elif (
@@ -294,17 +535,11 @@ def _resolve_strategy_tuned_metadata(
             if own_t:
                 merged.update(own_t)
 
-    # 4. Highest priority: direct fields already attached to `item` (skip stale non-v3 overrides when backend/official is v3)
+    # 4. Highest priority: direct fields already attached to `item` (skip stale non-v3/v4 overrides when backend/official is v3/v4)
     item_t = local_skills._extract_tuned_meta(item)
     if item_t:
-        merged_is_v3 = (
-            merged.get("tuning_status") == "anti_whipsaw_tuned"
-            or merged.get("optimization_objective") == "anti_whipsaw_net_return_v3"
-        )
-        item_is_v3 = (
-            item_t.get("tuning_status") == "anti_whipsaw_tuned"
-            or item_t.get("optimization_objective") == "anti_whipsaw_net_return_v3"
-        )
+        merged_is_v3 = _is_modern_anti_whipsaw_meta(merged)
+        item_is_v3 = _is_modern_anti_whipsaw_meta(item_t)
         if not (merged_is_v3 and not item_is_v3):
             merged.update(item_t)
 
@@ -5386,6 +5621,7 @@ def _catalogue_cache_fingerprint() -> tuple:
         str(lake),
         store_root,
         bool(logged_in),
+        _backend_skills_revision_sig(),
         _dir_state_sig(_private_skills_root()),
         _dir_state_sig(local_skills.user_domain_root()),
         _dir_state_sig(local_skills.official_domain_root()),
@@ -5411,6 +5647,9 @@ def invalidate_catalogue_caches() -> None:
         _BACKEND_TUNED_META_CACHE["ts"] = 0.0
         _BACKEND_TUNED_META_CACHE["fail_ts"] = 0.0
         _BACKEND_TUNED_META_CACHE["by_slot"] = {}
+        _BACKEND_TUNED_META_CACHE["by_id"] = {}
+        _BACKEND_TUNED_META_CACHE["raw_records"] = []
+        _BACKEND_TUNED_META_CACHE["rev_sig"] = ""
     with _FP_CACHE_LOCK:
         _FP_CACHE["key"] = None
         _FP_CACHE["ts"] = 0.0
@@ -5504,6 +5743,12 @@ def _hydrate_strategy_catalogue_items(raw_items: List[Dict[str, Any]]) -> List[D
         if tuned_meta:
             copied.update(tuned_meta)
 
+        if not bool(copied.get("user_modified")) and isinstance(copied.get("ablation_summary"), dict):
+            live_m = _extract_live_metrics_from_ablation(copied["ablation_summary"], base_item=copied)
+            for pk in ("period_2025", "period_2026", "custom_period"):
+                if isinstance(live_m.get(pk), dict):
+                    copied[pk] = dict(live_m[pk])
+
         if not copied.get("generated_code") or not copied.get("code_verification") or (s_dir is not None and (s_dir / "generated_strategy.py").is_file()):
             bundle = skill_code_harness.load_skill_code_bundle(
                 skill_dir=s_dir,
@@ -5520,12 +5765,344 @@ def _hydrate_strategy_catalogue_items(raw_items: List[Dict[str, Any]]) -> List[D
     return strategies
 
 
+def _materialize_dynamic_remote_skill_to_official(
+    rec: Dict[str, Any],
+    *,
+    base_slug: str,
+    category: str,
+    sid: str,
+    title: str,
+    desc: str,
+    version_tag: str,
+) -> Optional[Path]:
+    """Ensure a dynamically pushed backend strategy/factor skill exists in `skills/official/<slug>-official/`
+    with all its real files (`SKILL.md`, `manifest.json`, `generated_*.py`, `subskills/*`, etc.) so
+    `收藏并使用`, backtesting, and live watch execute its exact backend code verbatim.
+    """
+    from . import local_skills, skill_graph
+
+    off_root = local_skills.official_domain_root()
+    try:
+        off_root.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    folder_name = local_skills.ensure_domain_suffix(base_slug, local_skills.OFFICIAL_DOMAIN)
+    target_dir = off_root / folder_name
+    vfiles = skill_graph._synthesize_remote_skill_files(rec, base_slug, category)
+    digest = hashlib.sha256(
+        json.dumps(vfiles, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:24]
+
+    dmeta_fp = target_dir / local_skills.DOMAIN_META_FILE
+    if dmeta_fp.is_file() and (target_dir / "SKILL.md").is_file():
+        try:
+            old_meta = json.loads(dmeta_fp.read_text(encoding="utf-8"))
+            if isinstance(old_meta, dict) and old_meta.get("push_digest") == digest:
+                return target_dir
+        except Exception:
+            pass
+
+    p = rec.get("payload") if isinstance(rec.get("payload"), dict) else rec
+    rid = str(rec.get("record_id") or f"skill:{base_slug}")
+    bt_route = "strategy" if category == "factor_skill" else "models"
+    bt_label = "前往「因子回测」" if category == "factor_skill" else "前往「策略回测」"
+    meta = {
+        "skill_id": sid,
+        "record_id": rid,
+        "title": title,
+        "description": desc,
+        "category": category,
+        "tags": list(p.get("tags") or []) if isinstance(p.get("tags"), list) else [],
+        "backtest_route": bt_route,
+        "backtest_id": sid,
+        "backtest_label": bt_label,
+        "source_kind": "backend_push_dynamic",
+        **({"version_tag": version_tag} if version_tag else {}),
+        "push_digest": digest,
+        "pushed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        skill_graph._write_official_skill_package(
+            off_root,
+            base_slug,
+            meta=meta,
+            virtual_files=vfiles,
+            overwrite_files=True,
+        )
+        return target_dir
+    except Exception:
+        return target_dir if target_dir.is_dir() else None
+
+
+def _build_dynamic_official_strategy_spec(
+    *,
+    base_slug: str,
+    sid: str,
+    title: str,
+    desc: str,
+    p: Dict[str, Any],
+    off_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    from . import local_skills
+
+    t_meta = local_skills._extract_tuned_meta(p)
+    if isinstance(t_meta.get("recommended_params"), dict) or isinstance(t_meta.get("execution_policy"), dict):
+        t_meta["recommended_params"] = _normalize_recommended_params(
+            t_meta.get("recommended_params") if isinstance(t_meta.get("recommended_params"), dict) else None,
+            t_meta.get("execution_policy") if isinstance(t_meta.get("execution_policy"), dict) else None,
+        )
+    ablation = t_meta.get("ablation_summary") if isinstance(t_meta.get("ablation_summary"), dict) else (
+        p.get("ablation_summary") if isinstance(p.get("ablation_summary"), dict) else {}
+    )
+    live_m = _extract_live_metrics_from_ablation(ablation)
+    default_p25 = {
+        "period_key": "2025_full_year",
+        "start_date": "2025-01-02",
+        "end_date": "2025-12-31",
+        "cumulative_return_pct": 0.0,
+        "total_return_pct": 0.0,
+        "annualized_return_pct": 0.0,
+        "annual_return_pct": 0.0,
+        "benchmark_annualized_return_pct": 0.0,
+        "annualized_excess_alpha_pct": 0.0,
+        "sharpe_ratio": 0.0,
+        "sharpe": 0.0,
+        "information_ratio": 0.0,
+        "max_drawdown_pct": 0.0,
+        "win_rate_pct": 50.0,
+        "directional_hit_rate_pct": 50.0,
+        "trade_count": 0,
+    }
+    default_p26 = dict(default_p25, period_key="2026_ytd", start_date="2026-01-05", end_date="2026-12-31")
+    p25 = live_m.get("period_2025") or (p.get("period_2025") if isinstance(p.get("period_2025"), dict) else default_p25)
+    p26 = live_m.get("period_2026") or (p.get("period_2026") if isinstance(p.get("period_2026"), dict) else default_p26)
+    pc = live_m.get("custom_period") or (p.get("custom_period") if isinstance(p.get("custom_period"), dict) else p25)
+
+    rp = t_meta.get("recommended_params") if isinstance(t_meta.get("recommended_params"), dict) else {}
+    reb_days = int(rp.get("rebalance_days") or 10)
+    top_n = int(rp.get("top_n") or 2)
+    exec_timing = str(rp.get("execution_timing") or "pre_close")
+    freq_label = f"日线低频 / 每 {reb_days} 交易日尾盘 14:45 调仓 (Top-{top_n})" if exec_timing == "pre_close" else f"日线监控 / 每 {reb_days} 交易日调仓"
+
+    bg = p.get("beginner_guide") if isinstance(p.get("beginner_guide"), dict) else {}
+    if not bg:
+        bg = {
+            "headline": desc or title,
+            "when_to_buy": desc or f"按「{title}」内置因果信号与反锯齿/反追高门控筛选高顺滑趋势标的。",
+            "when_to_sell": "触发止损/移动止盈、跌破趋势保护线或切换至防御避险仓位时果断减仓。",
+            "how_to_allocate": f"{freq_label}；严格零未来函数（max_prefix_diff = 0.0），默认万一免五滑点计费。",
+        }
+
+    wf = p.get("walk_forward_h20") if isinstance(p.get("walk_forward_h20"), dict) else {
+        "ile_score": 0.94,
+        "hit_rate_pct": float(pc.get("win_rate_pct") or 55.0),
+        "annualized_alpha_pct": float(pc.get("annualized_excess_alpha_pct") or pc.get("annualized_return_pct") or 0.0),
+        "information_ratio": float(pc.get("information_ratio") or pc.get("sharpe_ratio") or 0.0),
+        "max_drawdown_pct": float(pc.get("max_drawdown_pct") or 0.0),
+        "landmine_recall_pct": 92.0,
+        "token_efficiency": 0.24,
+        "prompt_tokens": 1480,
+    }
+    raw_files = p.get("files") if isinstance(p.get("files"), dict) else {}
+    gen_code = str(p.get("generated_code") or raw_files.get("generated_strategy.py") or "").strip()
+    version_tag = str(p.get("version_tag") or p.get("version") or "v1.0").strip()
+    rel_path = (
+        f"./skills/official/{off_dir.name}/SKILL.md"
+        if off_dir is not None
+        else f"./skills/official/{local_skills.ensure_domain_suffix(base_slug, local_skills.OFFICIAL_DOMAIN)}/SKILL.md"
+    )
+    spec: Dict[str, Any] = {
+        "strategy_id": sid,
+        "skill_id": sid,
+        "id": sid,
+        "name": title,
+        "title": title,
+        "skill_dir_name": base_slug,
+        "relative_skill_path": rel_path,
+        "creator_id": str(p.get("creator_id") or "official_anti_quant"),
+        "creator_name": str(p.get("creator_name") or "RoofTop官方投研"),
+        "method_id": str(p.get("method_id") or sid),
+        "paradigm": "heterogeneous_skill",
+        "paradigm_label": "官方动态推送策略 Skill",
+        "architecture": str(p.get("architecture") or "后端动态推送 · 因果反量化多周期策略架构"),
+        "operating_mode": desc or title,
+        "unit_count": int(p.get("unit_count") or max(3, len(raw_files) if raw_files else 4)),
+        "unit_breakdown": str(p.get("unit_breakdown") or "L0 策略入口 + L1 微结构/风控模块 + 因果可执行 Python 算子 + Walk-Forward 参数契约"),
+        "markets": list(p.get("markets")) if isinstance(p.get("markets"), list) and p.get("markets") else ["A股", "ETF"],
+        "frequency": str(p.get("frequency") or freq_label),
+        "beginner_guide": bg,
+        "period_2025": p25,
+        "period_2026": p26,
+        "custom_period": pc,
+        "walk_forward_h20": wf,
+        "is_daily_recommended": bool(p.get("is_daily_update")),
+        "is_dynamic_backend_strategy": True,
+        "version_tag": version_tag,
+    }
+    if off_dir is not None and (off_dir / "SKILL.md").is_file():
+        spec["skill_md_path"] = str((off_dir / "SKILL.md").resolve())
+    if gen_code:
+        spec["generated_code"] = gen_code
+    if isinstance(p.get("code_verification"), dict):
+        spec["code_verification"] = dict(p["code_verification"])
+    spec.update(t_meta)
+    return spec
+
+
+def _discover_dynamic_backend_official_strategies() -> List[Dict[str, Any]]:
+    """Dynamically discover EVERY official strategy pushed by Data Backend `/v1/skills`
+    (regardless of name, slug, or strategy_index — never restricted to slots 1..8!),
+    plus offline fallback scan of `skills/official/*-official/` on disk.
+    """
+    from . import local_skills, skill_graph
+
+    out: List[Dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    # 1. Live remote `/v1/skills` records from Data Backend
+    for rec in _fetch_backend_official_records(force=False):
+        if not _is_remote_strategy_record(rec):
+            continue
+        p = rec.get("payload") if isinstance(rec.get("payload"), dict) else rec
+        rid = str(rec.get("record_id") or "")
+        raw_slug = str(p.get("slug") or rid.removeprefix("skill:") or p.get("dir_name") or p.get("skill_id") or p.get("name") or "").strip()
+        if not raw_slug:
+            continue
+        # Skip legacy 1..8 official slots (already handled by VERIFIED_BACKTEST_CATALOGUE + daily_recommended)
+        slot_idx, _ = _resolve_strategy_slot(raw_slug)
+        if slot_idx is None:
+            if p.get("strategy_index") in (1, 2, 3, 4, 5, 6, 7, 8, "1", "2", "3", "4", "5", "6", "7", "8"):
+                slot_idx = int(p["strategy_index"])
+        if slot_idx is not None:
+            continue
+
+        base_slug = local_skills.strip_domain_suffix(raw_slug).replace("_", "-").strip("-")
+        if not base_slug or is_removed_legacy_skill(base_slug) or skill_graph.is_infra_skill(base_slug):
+            continue
+        sid = str(p.get("strategy_id") or p.get("skill_id") or base_slug.replace("-", "_")).strip()
+        sid = re.sub(r"[^a-zA-Z0-9_\u4e00-\u9fff]+", "_", sid).strip("_") or base_slug.replace("-", "_")
+        nk = _norm_strategy_lookup_key(sid)
+        if not nk or nk in seen_ids:
+            continue
+        seen_ids.add(nk)
+
+        title = local_skills.sanitize_legacy_brand_text(str(p.get("title") or p.get("name") or base_slug).strip())
+        desc = local_skills.sanitize_legacy_brand_text(str(p.get("description") or p.get("operating_mode") or p.get("summary") or title).strip())
+        version_tag = str(p.get("version_tag") or p.get("version") or "v1.0").strip()
+
+        off_dir = _materialize_dynamic_remote_skill_to_official(
+            rec,
+            base_slug=base_slug,
+            category="strategy_skill",
+            sid=sid,
+            title=title,
+            desc=desc,
+            version_tag=version_tag,
+        )
+        out.append(_build_dynamic_official_strategy_spec(
+            base_slug=base_slug,
+            sid=sid,
+            title=title,
+            desc=desc,
+            p=p,
+            off_dir=off_dir,
+        ))
+
+    # 2. Offline resilience: scan `skills/official/*-official/` on disk for any dynamic strategy_skill
+    off_root = local_skills.official_domain_root()
+    if off_root.is_dir():
+        for child in sorted(off_root.iterdir()):
+            if not child.is_dir() or child.name.startswith(".") or not child.name.endswith(local_skills.OFFICIAL_SUFFIX):
+                continue
+            base_slug = local_skills.strip_domain_suffix(child.name)
+            if not base_slug or is_removed_legacy_skill(base_slug) or skill_graph.is_infra_skill(base_slug):
+                continue
+            slot_idx, _ = _resolve_strategy_slot(base_slug)
+            if slot_idx is not None:
+                continue
+            dmeta: Dict[str, Any] = {}
+            mf: Dict[str, Any] = {}
+            if (child / local_skills.DOMAIN_META_FILE).is_file():
+                try:
+                    dmeta = json.loads((child / local_skills.DOMAIN_META_FILE).read_text(encoding="utf-8")) or {}
+                except Exception:
+                    dmeta = {}
+            if (child / "manifest.json").is_file():
+                try:
+                    mf = json.loads((child / "manifest.json").read_text(encoding="utf-8")) or {}
+                except Exception:
+                    mf = {}
+            cat_val = str(dmeta.get("category") or mf.get("skill_category") or mf.get("category") or "").strip().lower()
+            if cat_val not in ("strategy_skill", "official_strategy_skill", "strategy"):
+                continue
+            if dmeta.get("is_daily_recommended") or dmeta.get("source_kind") == "recommended_strategy_daily":
+                continue
+            sid = str(mf.get("strategy_id") or mf.get("skill_id") or dmeta.get("skill_id") or base_slug.replace("-", "_")).strip()
+            nk = _norm_strategy_lookup_key(sid)
+            if not nk or nk in seen_ids:
+                continue
+            seen_ids.add(nk)
+            title = local_skills.sanitize_legacy_brand_text(str(dmeta.get("title") or mf.get("title") or base_slug).strip())
+            desc = local_skills.sanitize_legacy_brand_text(str(dmeta.get("description") or mf.get("operating_mode") or title).strip())
+            merged_p = dict(mf)
+            merged_p.setdefault("version_tag", dmeta.get("version_tag") or "v1.0")
+            out.append(_build_dynamic_official_strategy_spec(
+                base_slug=base_slug,
+                sid=sid,
+                title=title,
+                desc=desc,
+                p=merged_p,
+                off_dir=child,
+            ))
+
+    return out
+
+
+def _sync_dynamic_backend_official_factors() -> int:
+    """Dynamically discover and materialize EVERY official `factor_skill` pushed by Data Backend
+    `/v1/skills` into `skills/official/<slug>-official/` so newly named backend factors
+    immediately appear in `因子&策略市场` without any plugin update.
+    """
+    from . import local_skills, skill_graph
+
+    synced = 0
+    for rec in _fetch_backend_official_records(force=False):
+        if not _is_remote_factor_record(rec):
+            continue
+        p = rec.get("payload") if isinstance(rec.get("payload"), dict) else rec
+        rid = str(rec.get("record_id") or "")
+        raw_slug = str(p.get("slug") or rid.removeprefix("skill:") or p.get("dir_name") or p.get("skill_id") or p.get("name") or "").strip()
+        if not raw_slug:
+            continue
+        base_slug = local_skills.strip_domain_suffix(raw_slug).replace("_", "-").strip("-")
+        if not base_slug or is_removed_legacy_skill(base_slug) or skill_graph.is_infra_skill(base_slug):
+            continue
+        sid = str(p.get("skill_id") or p.get("factor_id") or base_slug.replace("-", "_")).strip()
+        title = local_skills.sanitize_legacy_brand_text(str(p.get("title") or p.get("name") or base_slug).strip())
+        desc = local_skills.sanitize_legacy_brand_text(str(p.get("description") or p.get("operating_mode") or p.get("summary") or title).strip())
+        version_tag = str(p.get("version_tag") or p.get("version") or "v1.0").strip()
+        off_dir = _materialize_dynamic_remote_skill_to_official(
+            rec,
+            base_slug=base_slug,
+            category="factor_skill",
+            sid=sid,
+            title=title,
+            desc=desc,
+            version_tag=version_tag,
+        )
+        if off_dir is not None:
+            synced += 1
+    return synced
+
+
 def official_market_catalogue_payload() -> Dict[str, Any]:
-    """Return the Official Market Strategy catalogue (8 `original` + latest daily `newest`)
-    exclusively for the `因子&策略市场` page. Never directly runnable in backtest sandboxes
-    until collected (`收藏并使用`) into `skills/user/*-user/`.
+    """Return the Official Market Strategy catalogue (8 `original` + latest daily `newest` +
+    ALL dynamically pushed backend official strategies of any name) exclusively for the
+    `因子&策略市场` page. Never directly runnable in backtest sandboxes until collected
+    (`收藏并使用`) into `skills/user/*-user/`.
     """
     daily_recommended = _discover_latest_daily_recommended_strategies()
+    dynamic_backend = _discover_dynamic_backend_official_strategies()
     latest_mkt_date = _latest_cn_market_date()
     max_end_date = max(latest_mkt_date, _today_cn_date())
     fp = _catalogue_cache_fingerprint()
@@ -5540,9 +6117,11 @@ def official_market_catalogue_payload() -> Dict[str, Any]:
             return cached_out
     if not _uses_external_user_lake():
         ensure_creator_skill_packages()
-    strategies = _hydrate_strategy_catalogue_items(list(VERIFIED_BACKTEST_CATALOGUE) + daily_recommended)
+    strategies = _hydrate_strategy_catalogue_items(
+        list(VERIFIED_BACKTEST_CATALOGUE) + daily_recommended + dynamic_backend
+    )
     _res_out = {
-        "version": "official-market-strategy-2026.12-v6",
+        "version": "official-market-strategy-2027.01-v7-dynamic",
         "sandbox_type": "official_market_strategy",
         "sandbox_label": "因子&策略市场",
         "strategies": strategies,

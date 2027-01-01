@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "ast_safe": true,
+  "smoke_run_passed": true,
+  "lookahead_free": true,
+  "skill_kind": "strategy_skill",
+  "skill_id": "rooftop-anti-quant-smooth-compounder",
+  "filename": "generated_strategy.py",
+  "function_name": "generate_target_weights",
+  "generator": "anti_quant_flagship_compiler_v3",
+  "max_prefix_diff": 0.0
+}

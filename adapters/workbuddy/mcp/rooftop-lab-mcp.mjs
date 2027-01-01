@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 
 const SERVER_NAME = 'rooftop-lab'
-const DEFAULT_SERVER_VERSION = '0.6.9'
+const DEFAULT_SERVER_VERSION = '0.6.10'
 const APP_URI = 'ui://rooftop-lab/panel.html'
 const DEFAULT_PORT = 18765
 

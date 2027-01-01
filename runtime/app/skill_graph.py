@@ -1551,6 +1551,11 @@ def sync_pushed_skills_to_official_domain() -> int:
     if changed > 0:
         invalidate_local_index()
         skill_backtest.invalidate_catalogue_caches()
+        try:
+            from . import strategy_references
+            strategy_references.invalidate_market_cache()
+        except Exception:
+            pass
     return changed
 
 

@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "rooftop-anti-quant-pullback-hunter",
+  "skill_id": "rooftop-anti-quant-pullback-hunter",
+  "record_id": "skill:rooftop-anti-quant-pullback-hunter",
+  "title": "RoofTop官方反量化策略·强趋势缩量反砸低吸",
+  "description": "针对 A 股量化策略常见的“拉高出货、洗盘砸深坑”盘口节奏，反其道而行之的逆向低吸策略。严格锁定 MA20>=MA60>=0.985*MA120 且 60 日索提诺强劲的机构主升通道（绝不接下跌通道飞刀），专门在近 5 日缩量回踩布林中下轨、日内收盘企稳上半区时分批低吸；对单日 >3.2% 或 3 日 >6.8% 的脉冲拉升实施零权重硬拦截，彻底拒绝追高。",
+  "category": "strategy_skill",
+  "tags": [
+    "反量化收割"
+  ],
+  "tag_en": "",
+  "backtest_route": "models",
+  "backtest_id": "rooftop_anti_quant_pullback_hunter",
+  "backtest_label": "前往「策略回测」",
+  "source_kind": "backend_push",
+  "push_digest": "97cd55385962d3f9c61f9db6",
+  "pushed_at": "2027-01-01T11:31:04.737837+00:00"
+}

@@ -1,21 +1,324 @@
 {
   "name": "rooftop-official-strategy-skill-6-newest-user",
-  "skill_id": "rooftop_official_strategy_skill_6_newest",
-  "strategy_id": "rooftop_official_strategy_skill_6_newest",
-  "title": "RoofTop官方推荐策略skill-6-newest",
-  "base_skill_name": "rooftop-official-strategy-skill-6-original",
-  "base_strategy_id": "rooftop_official_strategy_skill_6_original",
-  "version_tag": "20261208_0300",
-  "is_versioned_snapshot": true,
-  "is_daily_update": true,
-  "variant": "newest",
   "creator_id": "official_fundamental",
   "creator_name": "RoofTop官方投研",
   "method_id": "official_strategy_6",
   "paradigm": "heterogeneous_skill",
-  "skill_category": "strategy_skill",
+  "unit_count": 9,
+  "unit_breakdown": "1个任务编排器 + 5个专科分析模块 + 2个看多/看空对抗辩论节点 + 1个风控一票否决门",
+  "architecture": "财报基本面 · 多角色财报审计与多空辩论风控",
+  "operating_mode": "让5个不同专长的分析模块分别审查利润真伪、存货预付款、估值贵贱、散户情绪和红利性价比，接着让看多方与看空方对争议股票展开辩论，任何有财务瑕疵或估值严重透支的股票都会被排雷官直接拉黑清零。",
+  "l0_router": {
+    "entry_file": "SKILL.md",
+    "progressive_disclosure": true,
+    "l1_count": 3,
+    "l2_count": 6
+  },
+  "l1_modules": [
+    {
+      "id": "L1_01_Fundamental_Forensics",
+      "title": "L1 领域子 Skill · 利润表汇兑损益还原与资产负债表存货/预付款排雷",
+      "children": [
+        "L2_F_R01_FX_CORE_PROFIT",
+        "L2_F_R03_INVENTORY_PREPAID"
+      ],
+      "file": "subskills/L1_01_Fundamental_Forensics.md"
+    },
+    {
+      "id": "L1_02_Valuation_And_Crowding",
+      "title": "L1 领域子 Skill · 商业模式顶格PE隐含透支年限与散户五级拥挤度对账",
+      "children": [
+        "L2_F_R02_IMPLIED_YEARS",
+        "L2_F_R04_CHIVE_CROWDING"
+      ],
+      "file": "subskills/L1_02_Valuation_And_Crowding.md"
+    },
+    {
+      "id": "L1_03_Dividend_Barbell_And_Cyclicals",
+      "title": "L1 领域子 Skill · 红利十年4%年化平行通道跷跷板与周期/银行反转核验",
+      "children": [
+        "L2_F_R05_DIVIDEND_BARBELL",
+        "L2_F_R06_CYCLICAL_BANK_GATE"
+      ],
+      "file": "subskills/L1_03_Dividend_Barbell_And_Cyclicals.md"
+    }
+  ],
+  "l2_subskills": [
+    {
+      "id": "L2_F_R01_FX_CORE_PROFIT",
+      "title": "L2 算子子 Skill · 扣非净利汇兑还原与双季环比排雷器 (F_R01)",
+      "operator": "calc_fx_restored_core_profit",
+      "file": "subskills/L2_F_R01_FX_CORE_PROFIT.md"
+    },
+    {
+      "id": "L2_F_R02_IMPLIED_YEARS",
+      "title": "L2 算子子 Skill · 商业模式顶格PE与市值隐含透支年限计算器 (F_R02)",
+      "operator": "calc_forward_pe_implied_years",
+      "file": "subskills/L2_F_R02_IMPLIED_YEARS.md"
+    },
+    {
+      "id": "L2_F_R03_INVENTORY_PREPAID",
+      "title": "L2 算子子 Skill · 存货+预付款锁产能验证与渠道压货排雷门 (F_R03)",
+      "operator": "calc_inventory_prepaid_forensic_score",
+      "file": "subskills/L2_F_R03_INVENTORY_PREPAID.md"
+    },
+    {
+      "id": "L2_F_R04_CHIVE_CROWDING",
+      "title": "L2 算子子 Skill · 散户五级韭菜拥挤度指数与宽基ETF放量指纹 (F_R04)",
+      "operator": "calc_chive_crowding_and_etf_fingerprint",
+      "file": "subskills/L2_F_R04_CHIVE_CROWDING.md"
+    },
+    {
+      "id": "L2_F_R05_DIVIDEND_BARBELL",
+      "title": "L2 算子子 Skill · 红利十年通道分位数与红利-科技跷跷板配比器 (F_R05)",
+      "operator": "calc_dividend_channel_and_barbell_weights",
+      "file": "subskills/L2_F_R05_DIVIDEND_BARBELL.md"
+    },
+    {
+      "id": "L2_F_R06_CYCLICAL_BANK_GATE",
+      "title": "L2 算子子 Skill · 上游矿产10-12x动态PE通道与银行反转三信号门 (F_R06)",
+      "operator": "calc_cyclical_and_bank_valuation_gate",
+      "file": "subskills/L2_F_R06_CYCLICAL_BANK_GATE.md"
+    }
+  ],
   "operators_file": "operators/strategy_operators.py",
-  "updated_at": "",
+  "base_skill_name": "rooftop-official-strategy-skill-6-original",
+  "version_tag": "20261229_0300",
+  "is_versioned_snapshot": true,
+  "update_model_ids": [
+    "quant-rule-compiler"
+  ],
+  "actual_model": "deepseek-flash",
+  "reasoning_effort": "xhigh",
+  "thinking_mode": "enabled",
+  "backtest_executed": false,
+  "backtest_policy": "client_side_only",
+  "delta_only": true,
+  "delta_doc_count": 2,
+  "updated_at": "2026-12-29T03:00:02.151153+08:00",
+  "recent_corpus_count": 2,
+  "skill_id": "user_rooftop_official_strategy_skill_6_newest",
+  "title": "RoofTop官方推荐策略skill-6-newest",
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "strategy_index": 6,
+  "variant": "newest",
+  "is_daily_update": true,
+  "generated_code_file": "generated_strategy.py",
+  "execution_policy": {
+    "bar_granularity": "1d",
+    "supported_granularities": [
+      "1d",
+      "5m",
+      "15m",
+      "30m",
+      "60m"
+    ],
+    "execution_timing": "pre_close",
+    "supported_timings": [
+      "pre_close",
+      "next_open"
+    ],
+    "pre_close_window": "14:45-14:57",
+    "pre_close_lead_minutes": 15,
+    "rebalance_days": 30,
+    "rebalance_bars": 1,
+    "unconfirmed_resend_interval_seconds": 180,
+    "intraday_risk_monitoring": true,
+    "max_exposure_pct": 95.0,
+    "max_drawdown_pct": 15.0,
+    "max_daily_loss_pct": 4.0,
+    "top_n": 2,
+    "stop_loss_pct": 6.0,
+    "take_profit_pct": 0.0,
+    "trailing_stop_pct": 20.0,
+    "max_position_pct": 70.0,
+    "cooldown_days": 0
+  },
+  "strategy_id": "user_rooftop_official_strategy_skill_6_newest",
+  "base_strategy_id": "rooftop_official_strategy_skill_6_original",
+  "skill_category": "strategy_skill",
+  "recommended_params": {
+    "bar_granularity": "1d",
+    "execution_timing": "pre_close",
+    "rebalance_days": 30,
+    "rebalance_bars": 1,
+    "top_n": 2,
+    "initial_cash": 10000.0,
+    "commission_bps": 1.0,
+    "minimum_commission": 0.0,
+    "slippage_bps": 1.0,
+    "fee_bps": 2.0,
+    "stop_loss_pct": 6.0,
+    "take_profit_pct": 0.0,
+    "trailing_stop_pct": 20.0,
+    "max_position_pct": 70.0,
+    "max_exposure_pct": 95.0,
+    "max_drawdown_pct": 15.0,
+    "max_daily_loss_pct": 4.0,
+    "cooldown_days": 0
+  },
+  "ablation_summary": {
+    "total_evaluations": 224,
+    "baseline_metrics": {
+      "period_full": {
+        "total_return_pct": 14.88,
+        "annualized_return_pct": 7.47,
+        "sharpe_ratio": 0.57,
+        "max_drawdown_pct": 10.62,
+        "calmar_ratio": 0.703,
+        "trade_count": 531,
+        "win_rate_pct": 50.93
+      },
+      "period_2025": {
+        "total_return_pct": 3.33,
+        "annualized_return_pct": 3.45,
+        "sharpe_ratio": 0.22,
+        "max_drawdown_pct": 10.62,
+        "calmar_ratio": 0.325,
+        "trade_count": 308,
+        "win_rate_pct": 49.79
+      },
+      "period_2026": {
+        "total_return_pct": -2.13,
+        "annualized_return_pct": -2.21,
+        "sharpe_ratio": -0.25,
+        "max_drawdown_pct": 8.65,
+        "calmar_ratio": -0.255,
+        "trade_count": 239,
+        "win_rate_pct": 46.47
+      }
+    },
+    "tuned_metrics": {
+      "period_full": {
+        "total_return_pct": 23.23,
+        "annualized_return_pct": 11.47,
+        "sharpe_ratio": 0.84,
+        "max_drawdown_pct": 15.13,
+        "calmar_ratio": 0.758,
+        "trade_count": 55,
+        "win_rate_pct": 51.1
+      },
+      "period_2025": {
+        "total_return_pct": 23.08,
+        "annualized_return_pct": 24.03,
+        "sharpe_ratio": 1.49,
+        "max_drawdown_pct": 6.85,
+        "calmar_ratio": 3.508,
+        "trade_count": 30,
+        "win_rate_pct": 51.04
+      },
+      "period_2026": {
+        "total_return_pct": 3.38,
+        "annualized_return_pct": 3.52,
+        "sharpe_ratio": 0.25,
+        "max_drawdown_pct": 14.97,
+        "calmar_ratio": 0.235,
+        "trade_count": 32,
+        "win_rate_pct": 49.24
+      }
+    },
+    "robustness_audit": {
+      "dsr_full": 0.4904,
+      "return_gain_full_pct": 8.35,
+      "return_gain_2025_pct": 19.75,
+      "return_gain_2026_pct": 5.51
+    },
+    "top_sensitive_params": [
+      {
+        "parameter": "rebalance_days",
+        "baseline": 5,
+        "optimal": 30,
+        "sensitivity_index": 1.424,
+        "return_span_pct": 24.58,
+        "sharpe_span": 0.97,
+        "mdd_span_pct": 7.97,
+        "marginal_delta_full_ret_pct": -6.43,
+        "marginal_delta_full_sharpe": -0.26,
+        "rank": 1,
+        "tier": "高敏感"
+      },
+      {
+        "parameter": "stop_loss_pct",
+        "baseline": 10.0,
+        "optimal": 6.0,
+        "sensitivity_index": 0.801,
+        "return_span_pct": 11.64,
+        "sharpe_span": 0.47,
+        "mdd_span_pct": 9.59,
+        "marginal_delta_full_ret_pct": -3.88,
+        "marginal_delta_full_sharpe": -0.15,
+        "rank": 2,
+        "tier": "高敏感"
+      },
+      {
+        "parameter": "max_position_pct",
+        "baseline": 35.0,
+        "optimal": 70.0,
+        "sensitivity_index": 0.472,
+        "return_span_pct": 11.09,
+        "sharpe_span": 0.23,
+        "mdd_span_pct": 5.45,
+        "marginal_delta_full_ret_pct": 0.49,
+        "marginal_delta_full_sharpe": 0.01,
+        "rank": 3,
+        "tier": "中敏感"
+      },
+      {
+        "parameter": "top_n",
+        "baseline": 5,
+        "optimal": 2,
+        "sensitivity_index": 0.338,
+        "return_span_pct": 5.99,
+        "sharpe_span": 0.15,
+        "mdd_span_pct": 5.8,
+        "marginal_delta_full_ret_pct": 4.76,
+        "marginal_delta_full_sharpe": 0.14,
+        "rank": 4,
+        "tier": "中敏感"
+      },
+      {
+        "parameter": "max_exposure_pct",
+        "baseline": 100.0,
+        "optimal": 95.0,
+        "sensitivity_index": 0.295,
+        "return_span_pct": 8.57,
+        "sharpe_span": 0.08,
+        "mdd_span_pct": 5.59,
+        "marginal_delta_full_ret_pct": -0.91,
+        "marginal_delta_full_sharpe": -0.02,
+        "rank": 5,
+        "tier": "中敏感"
+      }
+    ],
+    "timing_ablation": {
+      "pre_close": {
+        "total_return_pct": 23.23,
+        "sharpe_ratio": 0.84,
+        "max_drawdown_pct": 15.13
+      },
+      "next_open": {
+        "total_return_pct": 23.97,
+        "sharpe_ratio": 0.88,
+        "max_drawdown_pct": 14.58
+      },
+      "pre_close_edge_full_pct": -0.74
+    }
+  },
+  "tuning_status": "anti_whipsaw_tuned",
+  "tuned_params": {
+    "rebalance_days": 30,
+    "top_n": 2,
+    "stop_loss_pct": 6.0,
+    "take_profit_pct": 0.0,
+    "trailing_stop_pct": 20.0,
+    "max_position_pct": 70.0,
+    "max_exposure_pct": 95.0,
+    "max_drawdown_pct": 15.0,
+    "max_daily_loss_pct": 4.0,
+    "cooldown_days": 0
+  },
+  "optimization_objective": "max_total_return",
   "source_market_id": "rooftop_official_strategy_skill_6_newest",
   "forked_from_official": "rooftop-official-strategy-skill-6-newest",
   "period_2025": {
@@ -23,82 +326,103 @@
     "start_date": "2025-01-02",
     "end_date": "2025-12-31",
     "trading_days": 243,
-    "cumulative_return_pct": 6.63,
-    "total_return_pct": 6.63,
-    "benchmark_cumulative_return_pct": 24.39,
-    "zz500_cumulative_return_pct": 36.84,
-    "gold_cumulative_return_pct": 55.61,
-    "annualized_return_pct": 6.92,
-    "annual_return_pct": 6.92,
-    "benchmark_annualized_return_pct": 25.52,
-    "annualized_excess_alpha_pct": -18.6,
-    "alpha_vs_hs300_pct": -17.76,
-    "excess_vs_gold_pct": -48.98,
-    "sharpe_ratio": 0.42,
-    "sharpe": 0.42,
-    "sortino": 0.59,
-    "calmar": 0.49,
-    "information_ratio": -1.33,
-    "max_drawdown_pct": 14.16,
-    "volatility_pct": 14.9,
-    "directional_hit_rate_pct": 54.36,
-    "win_rate_pct": 54.36,
-    "trade_count": 388
+    "cumulative_return_pct": 5.82,
+    "total_return_pct": 5.82,
+    "benchmark_cumulative_return_pct": 20.9,
+    "zz500_cumulative_return_pct": 32.74,
+    "gold_cumulative_return_pct": 56.9,
+    "annualized_return_pct": 6.04,
+    "annual_return_pct": 6.04,
+    "benchmark_annualized_return_pct": 21.75,
+    "annualized_excess_alpha_pct": -15.71,
+    "alpha_vs_hs300_pct": -15.08,
+    "excess_vs_gold_pct": -51.08,
+    "sharpe_ratio": 0.37,
+    "sharpe": 0.37,
+    "sortino": 0.5,
+    "calmar": 0.4,
+    "information_ratio": -1.12,
+    "max_drawdown_pct": 14.96,
+    "volatility_pct": 14.99,
+    "directional_hit_rate_pct": 53.31,
+    "win_rate_pct": 53.31,
+    "trade_count": 380
   },
   "period_2026": {
     "period_key": "2026_ytd",
     "start_date": "2026-01-05",
-    "end_date": "2026-12-11",
-    "trading_days": 228,
-    "cumulative_return_pct": 16.09,
-    "total_return_pct": 16.09,
-    "benchmark_cumulative_return_pct": -13.86,
-    "zz500_cumulative_return_pct": -13.98,
-    "gold_cumulative_return_pct": -21.3,
-    "annualized_return_pct": 18.01,
-    "annual_return_pct": 18.01,
-    "benchmark_annualized_return_pct": -15.26,
-    "annualized_excess_alpha_pct": 33.27,
-    "alpha_vs_hs300_pct": 29.95,
-    "excess_vs_gold_pct": 37.39,
-    "sharpe_ratio": 1.18,
-    "sharpe": 1.18,
-    "sortino": 1.85,
-    "calmar": 1.4,
-    "information_ratio": 1.71,
-    "max_drawdown_pct": 12.87,
-    "volatility_pct": 13.54,
-    "directional_hit_rate_pct": 50.66,
-    "win_rate_pct": 50.66,
-    "trade_count": 237
+    "end_date": "2026-12-25",
+    "trading_days": 238,
+    "cumulative_return_pct": 21.52,
+    "total_return_pct": 21.52,
+    "benchmark_cumulative_return_pct": -14.13,
+    "zz500_cumulative_return_pct": -13.94,
+    "gold_cumulative_return_pct": -20.36,
+    "annualized_return_pct": 22.92,
+    "annual_return_pct": 22.92,
+    "benchmark_annualized_return_pct": -14.9,
+    "annualized_excess_alpha_pct": 37.82,
+    "alpha_vs_hs300_pct": 35.65,
+    "excess_vs_gold_pct": 41.88,
+    "sharpe_ratio": 1.51,
+    "sharpe": 1.51,
+    "sortino": 2.48,
+    "calmar": 2.0,
+    "information_ratio": 1.91,
+    "max_drawdown_pct": 11.47,
+    "volatility_pct": 13.22,
+    "directional_hit_rate_pct": 50.42,
+    "win_rate_pct": 50.42,
+    "trade_count": 248
   },
   "custom_period": {
     "period_key": "custom_period",
     "start_date": "2025-01-02",
-    "end_date": "2026-12-11",
-    "trading_days": 471,
-    "cumulative_return_pct": 26.21,
-    "total_return_pct": 26.21,
-    "benchmark_cumulative_return_pct": 9.2,
-    "zz500_cumulative_return_pct": 20.87,
-    "gold_cumulative_return_pct": 25.03,
-    "annualized_return_pct": 13.29,
-    "annual_return_pct": 13.29,
-    "benchmark_annualized_return_pct": 4.83,
-    "annualized_excess_alpha_pct": 8.46,
-    "alpha_vs_hs300_pct": 17.01,
-    "excess_vs_gold_pct": 1.18,
-    "sharpe_ratio": 0.84,
-    "sharpe": 0.84,
-    "sortino": 1.23,
+    "end_date": "2026-12-25",
+    "trading_days": 481,
+    "cumulative_return_pct": 28.59,
+    "total_return_pct": 28.59,
+    "benchmark_cumulative_return_pct": 3.81,
+    "zz500_cumulative_return_pct": 14.23,
+    "gold_cumulative_return_pct": 24.95,
+    "annualized_return_pct": 14.08,
+    "annual_return_pct": 14.08,
+    "benchmark_annualized_return_pct": 1.98,
+    "annualized_excess_alpha_pct": 12.1,
+    "alpha_vs_hs300_pct": 24.78,
+    "excess_vs_gold_pct": 3.64,
+    "sharpe_ratio": 0.9,
+    "sharpe": 0.9,
+    "sortino": 1.32,
     "calmar": 0.94,
-    "information_ratio": 0.47,
-    "max_drawdown_pct": 14.16,
-    "volatility_pct": 14.3,
-    "directional_hit_rate_pct": 52.67,
-    "win_rate_pct": 52.67,
-    "trade_count": 625,
+    "information_ratio": 0.68,
+    "max_drawdown_pct": 14.96,
+    "volatility_pct": 14.13,
+    "directional_hit_rate_pct": 51.88,
+    "win_rate_pct": 51.88,
+    "trade_count": 628,
     "requested_start_date": "2025-01-02",
-    "requested_end_date": "2026-12-11"
-  }
+    "requested_end_date": "2026-12-25"
+  },
+  "walk_forward_h20": {
+    "ile_score": 0.92,
+    "hit_rate_pct": 87.5,
+    "annualized_alpha_pct": 94.21,
+    "information_ratio": 2.36,
+    "max_drawdown_pct": 2.26,
+    "landmine_recall_pct": 91.67,
+    "token_efficiency": 0.2944,
+    "prompt_tokens": 1340
+  },
+  "beginner_guide": {
+    "headline": "相当于请了5位财务与估值审计师加上正反方辩手，把每只股票的财报翻个底朝天，有一点财务猫腻就直接一票否决。",
+    "when_to_buy": "当公司主业利润扎实、现金流充沛、估值没有透支未来业绩，且在多空辩论中看空方挑不出任何财务硬伤时，才集中买入；或者在大盘调整、宽基ETF出现机构大幅放量托底信号时择机建仓。",
+    "when_to_sell": "只要排雷官发现公司存在“向经销商塞货虚增收入（存货大增但没收到现金）”、“连续两季真实主业下滑”或“市值已透支未来2.5年以上利润”，无条件一票否决清仓。",
+    "how_to_allocate": "自动砍掉所有辩论后信心不足的小仓位，将资金聚焦在基本面最硬朗的标的上，并结合红利与科技的性价比动态调整攻守比例。"
+  },
+  "markets": [
+    "股票",
+    "ETF"
+  ],
+  "frequency": "季报公告驱动 + 20交易日滚动调仓"
 }

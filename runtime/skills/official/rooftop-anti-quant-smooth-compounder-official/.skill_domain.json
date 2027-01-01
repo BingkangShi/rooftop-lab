@@ -1,0 +1,22 @@
+{
+  "domain": "official",
+  "domain_label": "官方推荐",
+  "domain_tag": "官方推荐",
+  "folder_suffix": "-official",
+  "base_slug": "rooftop-anti-quant-smooth-compounder",
+  "skill_id": "rooftop-anti-quant-smooth-compounder",
+  "record_id": "skill:rooftop-anti-quant-smooth-compounder",
+  "title": "RoofTop官方反量化策略·机构慢牛平滑复利",
+  "description": "专为规避 A 股高频 T0 量化扫损与游资假突破收割设计的慢频机构趋势复利策略。通过 60/35 日考夫曼路径效率系数（KER）、20 日影线锯齿惩罚、收益一阶正自相关（AC1）筛选与温和放量确认，主动过滤狗啃锯齿 K 线与暴量诱多标的，仅持有低噪声、机构慢推主升通道标的，并配合 8 日 EMA 信号惯性与低频尾盘调仓。",
+  "category": "strategy_skill",
+  "tags": [
+    "反量化收割"
+  ],
+  "tag_en": "",
+  "backtest_route": "models",
+  "backtest_id": "rooftop_anti_quant_smooth_compounder",
+  "backtest_label": "前往「策略回测」",
+  "source_kind": "backend_push",
+  "push_digest": "f6f5a7faabb4e6d68f12b84e",
+  "pushed_at": "2027-01-01T11:31:04.737837+00:00"
+}
