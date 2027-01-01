@@ -686,6 +686,9 @@
       settingsSubView: "",
       settingsSection: "",
       iframeLoaded: false,
+      iframeReady: false,
+      lastIframeReloadAt: 0,
+      iframeReloadAttempts: 0,
       mountedAt: Date.now(),
       everResolvedBackend: false,
       consecutiveFails: 0,
@@ -751,6 +754,7 @@
       if (extra.asset) qs.set("asset", extra.asset);
       if (extra.query) qs.set("query", extra.query);
       if (state.agentApp) qs.set("agent_app", state.agentApp);
+      if (extra.cacheBust) qs.set("_rt_reload", String(extra.cacheBust));
       return `${state.sidecarUrl}/?${qs.toString()}`;
     }
 
@@ -889,9 +893,10 @@
       const targetUrl = buildSidecarUrl(targetRoute, {
         asset: context.asset || "",
         query: context.query || "",
+        cacheBust: forceReload ? Date.now() : "",
       });
 
-      if (!forceReload && state.iframeLoaded && frame.src && frame.src.startsWith(state.sidecarUrl)) {
+      if (!forceReload && state.iframeReady && frame.src && frame.src.startsWith(state.sidecarUrl)) {
         const sent = postToIframe({
           type: "rooftop-lab:navigate",
           view: targetRoute,
@@ -899,6 +904,8 @@
         });
         if (sent) return;
       }
+      state.iframeReady = false;
+      state.iframeLoaded = false;
       frame.src = targetUrl;
     }
 
@@ -927,7 +934,7 @@
         section: state.settingsSection,
       });
 
-      if (state.iframeLoaded && frame.src && frame.src.startsWith(state.sidecarUrl)) {
+      if (state.iframeReady && frame.src && frame.src.startsWith(state.sidecarUrl)) {
         const sent = postToIframe({
           type: "rooftop-lab:navigate-settings",
           view: targetView,
@@ -936,6 +943,8 @@
         });
         if (sent) return;
       }
+      state.iframeReady = false;
+      state.iframeLoaded = false;
       frame.src = targetUrl;
     }
 
@@ -995,6 +1004,24 @@
       const offlineEl = document.getElementById("offlineOverlay");
       if (offlineEl) {
         offlineEl.hidden = sidecarReachable || withinGrace;
+      }
+      if (!sidecarReachable) {
+        state.iframeReady = false;
+      } else if (!state.iframeReady) {
+        // Sidecar is reachable (e.g. just finished restarting after plugin update),
+        // but iframe never completed handshake (may be stuck on Chromium ERR_CONNECTION_RESET).
+        // Ping first; if still un-handshaked after reload cooldown, force-reload iframe automatically.
+        postToIframe({ type: "rooftop-lab:ping" });
+        const nowTs = Date.now();
+        if ((nowTs - state.lastIframeReloadAt) >= 2500 && state.iframeReloadAttempts < 6) {
+          state.lastIframeReloadAt = nowTs;
+          state.iframeReloadAttempts += 1;
+          if (state.settingsMode) {
+            openPluginSettingsView(state.settingsSubView || "userinfo", state.settingsSection || "profile");
+          } else {
+            navigateExtensionView(state.activeView, {}, true);
+          }
+        }
       }
       renderChrome();
     }
@@ -1158,6 +1185,16 @@
       if (!msg || typeof msg !== "object") return;
 
       // 1. Messages from embedded RoofTop Lab web workbench (127.0.0.1:18765)
+      if (typeof msg.type === "string" && msg.type.startsWith("rooftop-lab:")) {
+        state.iframeReady = true;
+        state.iframeLoaded = true;
+        state.iframeReloadAttempts = 0;
+        const offlineEl = document.getElementById("offlineOverlay");
+        if (offlineEl) offlineEl.hidden = true;
+      }
+      if (msg.type === "rooftop-lab:ready") {
+        return;
+      }
       if (msg.type === "rooftop-lab:lang-changed") {
         applyLang(msg.lang, true);
         return;
@@ -1273,7 +1310,8 @@
     if (iframeEl) {
       iframeEl.addEventListener("load", () => {
         state.iframeLoaded = true;
-        document.getElementById("offlineOverlay").hidden = true;
+        // Verify the loaded frame is actually RoofTop Lab workbench (not Chromium ERR_CONNECTION_RESET)
+        postToIframe({ type: "rooftop-lab:ping" });
       });
     }
 

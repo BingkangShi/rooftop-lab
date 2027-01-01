@@ -272,21 +272,41 @@ def _resolve_strategy_tuned_metadata(
     if s_dir is not None and s_dir.is_dir():
         own_t = local_skills._read_manifest_tuned_meta(s_dir)
         if own_t:
-            # Don't let a pre-tuning collected manifest's legacy execution_policy overwrite
-            # a freshly synced `max_return_tuned` execution_policy from official/backend.
-            if (
-                merged.get("tuning_status") == "max_return_tuned"
+            # Never let a pre-anti-whipsaw (v0.6.7 or legacy) collected manifest overwrite
+            # a newer `anti_whipsaw_tuned` / `anti_whipsaw_net_return_v3` tuning from official/backend.
+            merged_is_v3 = (
+                merged.get("tuning_status") == "anti_whipsaw_tuned"
+                or merged.get("optimization_objective") == "anti_whipsaw_net_return_v3"
+            )
+            own_is_v3 = (
+                own_t.get("tuning_status") == "anti_whipsaw_tuned"
+                or own_t.get("optimization_objective") == "anti_whipsaw_net_return_v3"
+            )
+            if merged_is_v3 and not own_is_v3:
+                own_t = {}
+            elif (
+                merged.get("tuning_status") in ("max_return_tuned", "anti_whipsaw_tuned")
                 and not own_t.get("recommended_params")
                 and not own_t.get("tuned_params")
-                and own_t.get("tuning_status") != "max_return_tuned"
+                and own_t.get("tuning_status") not in ("max_return_tuned", "anti_whipsaw_tuned")
             ):
                 own_t = {k: v for k, v in own_t.items() if k != "execution_policy"}
-            merged.update(own_t)
+            if own_t:
+                merged.update(own_t)
 
-    # 4. Highest priority: direct fields already attached to `item`
+    # 4. Highest priority: direct fields already attached to `item` (skip stale non-v3 overrides when backend/official is v3)
     item_t = local_skills._extract_tuned_meta(item)
     if item_t:
-        merged.update(item_t)
+        merged_is_v3 = (
+            merged.get("tuning_status") == "anti_whipsaw_tuned"
+            or merged.get("optimization_objective") == "anti_whipsaw_net_return_v3"
+        )
+        item_is_v3 = (
+            item_t.get("tuning_status") == "anti_whipsaw_tuned"
+            or item_t.get("optimization_objective") == "anti_whipsaw_net_return_v3"
+        )
+        if not (merged_is_v3 and not item_is_v3):
+            merged.update(item_t)
 
     if isinstance(merged.get("recommended_params"), dict) or isinstance(merged.get("tuned_params"), dict) or isinstance(merged.get("execution_policy"), dict):
         base_rec = dict(merged.get("tuned_params") or {}) if isinstance(merged.get("tuned_params"), dict) else {}
@@ -6682,6 +6702,171 @@ def _waterfill_top_n_weights_local(
     return out
 
 
+def _compute_causal_anti_whipsaw_signals_local(
+    close_df: Any,
+    high_df: Any,
+    low_df: Any,
+    open_df: Optional[Any] = None,
+) -> Tuple[Any, Any]:
+    """Strictly causal (<= t, max_prefix_diff == 0.0) microstructure sawtooth penalty and anti-chase spike mask."""
+    import numpy as np
+    import pandas as pd
+
+    c_df = close_df.astype(float)
+    h_df = high_df.reindex(index=c_df.index, columns=c_df.columns).astype(float).fillna(c_df)
+    l_df = low_df.reindex(index=c_df.index, columns=c_df.columns).astype(float).fillna(c_df)
+    if open_df is not None:
+        o_df = open_df.reindex(index=c_df.index, columns=c_df.columns).astype(float).fillna(c_df)
+    else:
+        o_df = c_df.shift(1).fillna(c_df)
+
+    c_arr = c_df.to_numpy(dtype=np.float64)
+    o_arr = o_df.to_numpy(dtype=np.float64)
+    h_arr = np.maximum(h_df.to_numpy(dtype=np.float64), np.maximum(c_arr, o_arr))
+    l_arr = np.minimum(l_df.to_numpy(dtype=np.float64), np.minimum(c_arr, o_arr))
+
+    bar_range = np.maximum(h_arr - l_arr, 1e-8)
+    valid_hl = np.isfinite(h_arr) & np.isfinite(l_arr) & np.isfinite(c_arr) & ((h_arr - l_arr) > 1e-8) & (c_arr > 0.0)
+    body = np.abs(c_arr - o_arr)
+    wick_ratio = np.where(valid_hl, 1.0 - np.clip(body / bar_range, 0.0, 1.0), 0.0)
+    upper_fade = np.where(valid_hl, np.clip((h_arr - np.maximum(o_arr, c_arr)) / bar_range, 0.0, 1.0), 0.0)
+
+    wick_chop_20 = (
+        pd.DataFrame(wick_ratio, index=c_df.index, columns=c_df.columns)
+        .rolling(20, min_periods=5)
+        .mean()
+        .fillna(0.0)
+        .to_numpy(dtype=np.float64)
+    )
+    upper_fade_20 = (
+        pd.DataFrame(upper_fade, index=c_df.index, columns=c_df.columns)
+        .rolling(20, min_periods=5)
+        .mean()
+        .fillna(0.0)
+        .to_numpy(dtype=np.float64)
+    )
+
+    ret_1d_df = c_df.pct_change(1).replace([np.inf, -np.inf], 0.0).fillna(0.0)
+    ret_3d_df = c_df.pct_change(3).replace([np.inf, -np.inf], 0.0).fillna(0.0)
+    r_prev_df = ret_1d_df.shift(1).fillna(0.0)
+
+    mean_x = ret_1d_df.rolling(20, min_periods=6).mean()
+    mean_y = r_prev_df.rolling(20, min_periods=6).mean()
+    cov_xy = (ret_1d_df * r_prev_df).rolling(20, min_periods=6).mean() - mean_x * mean_y
+    var_x = (ret_1d_df * ret_1d_df).rolling(20, min_periods=6).mean() - mean_x * mean_x
+    var_y = (r_prev_df * r_prev_df).rolling(20, min_periods=6).mean() - mean_y * mean_y
+    denom = np.sqrt(np.maximum(var_x.to_numpy(dtype=np.float64), 0.0) * np.maximum(var_y.to_numpy(dtype=np.float64), 0.0))
+    ac1_20 = np.where(denom > 1e-10, np.clip(cov_xy.to_numpy(dtype=np.float64) / np.where(denom > 1e-10, denom, 1.0), -1.0, 1.0), 0.0)
+    ac1_20 = np.nan_to_num(ac1_20, nan=0.0, posinf=0.0, neginf=0.0)
+
+    micro_mult = np.clip(
+        np.exp(-2.2 * np.maximum(0.0, wick_chop_20 - 0.52))
+        * np.exp(-2.5 * np.maximum(0.0, -0.05 - ac1_20))
+        * np.exp(-1.8 * np.maximum(0.0, upper_fade_20 - 0.45)),
+        0.20,
+        1.0,
+    )
+    micro_mult = np.nan_to_num(micro_mult, nan=1.0, posinf=1.0, neginf=0.20)
+
+    rvol_20 = (
+        ret_1d_df.rolling(20, min_periods=5)
+        .std()
+        .fillna(0.015)
+        .clip(lower=0.008)
+        .to_numpy(dtype=np.float64)
+    )
+    ret_1d_arr = ret_1d_df.to_numpy(dtype=np.float64)
+    ret_3d_arr = ret_3d_df.to_numpy(dtype=np.float64)
+    chase_spike = (ret_1d_arr > 0.035) | (ret_1d_arr > (2.2 * rvol_20)) | (ret_3d_arr > 0.075)
+    return micro_mult, chase_spike
+
+
+def _apply_anti_whipsaw_rebalance_step_local(
+    adj_scores_t: Any,
+    cur_w: Any,
+    chase_spike_t: Any,
+    *,
+    top_n: Optional[int],
+    max_exposure_frac: float,
+    max_position_frac: float,
+    deadband: float = 0.12,
+) -> Any:
+    import numpy as np
+
+    scores = np.where(np.isfinite(adj_scores_t) & (adj_scores_t > 1e-9), adj_scores_t, 0.0).astype(np.float64)
+    cur = np.where(np.isfinite(cur_w) & (cur_w > 1e-9), cur_w, 0.0).astype(np.float64)
+    spike = np.asarray(chase_spike_t, dtype=bool)
+    n_cols = scores.shape[0]
+    exp_cap = max(0.05, min(1.0, float(max_exposure_frac)))
+    pos_cap = max(0.05, min(1.0, float(max_position_frac)))
+
+    raw_pos_sum = float(np.sum(scores))
+    if raw_pos_sum <= 1e-9:
+        return np.zeros(n_cols, dtype=np.float64)
+    intended_gross = min(exp_cap, raw_pos_sum)
+
+    pos_idx = np.flatnonzero(scores > 1e-9)
+    if pos_idx.size == 0:
+        return np.zeros(n_cols, dtype=np.float64)
+
+    order = pos_idx[np.argsort(-scores[pos_idx], kind="mergesort")]
+    rank_of = {int(j): r for r, j in enumerate(order)}
+    held_mask = cur > 1e-5
+
+    if top_n is not None and 0 < top_n < n_cols:
+        keep_rank = max(int(math.ceil(top_n * 2.5)), int(top_n) + 3)
+        kept_held = [int(j) for j in order if held_mask[j] and rank_of[int(j)] < keep_rank]
+        if len(kept_held) > top_n:
+            kept_held = kept_held[:top_n]
+        selected = list(kept_held)
+        selected_set = set(selected)
+        for j in order:
+            if len(selected) >= top_n:
+                break
+            ji = int(j)
+            if ji in selected_set:
+                continue
+            if spike[ji]:
+                continue
+            selected.append(ji)
+            selected_set.add(ji)
+    else:
+        selected = [int(j) for j in order if held_mask[int(j)] or (not spike[int(j)])]
+
+    if not selected:
+        selected = [int(j) for j in order if held_mask[int(j)]]
+        if not selected:
+            return np.zeros(n_cols, dtype=np.float64)
+
+    row_sel = np.zeros(n_cols, dtype=np.float64)
+    row_sel[selected] = scores[selected]
+    sel_sum = float(np.sum(row_sel))
+    if sel_sum > 1e-12:
+        row_sel = row_sel * (intended_gross / sel_sum)
+    next_w = _waterfill_top_n_weights_local(
+        row_sel[None, :],
+        top_n=None,
+        max_exposure_frac=intended_gross,
+        max_position_frac=pos_cap,
+    )[0]
+
+    add_spike = held_mask & spike & (next_w > cur)
+    if np.any(add_spike):
+        next_w[add_spike] = cur[add_spike]
+
+    if deadband > 0.0:
+        stay_held = held_mask & (next_w > 1e-5)
+        tiny_diff = stay_held & (np.abs(next_w - cur) < deadband)
+        if np.any(tiny_diff):
+            next_w[tiny_diff] = cur[tiny_diff]
+
+    next_w = np.clip(next_w, 0.0, pos_cap)
+    tot = float(np.sum(next_w))
+    if tot > (exp_cap + 1e-7) and tot > 1e-9:
+        next_w *= (exp_cap / tot)
+    return next_w
+
+
 def _slice_curves_and_kpis_from_sim_local(
     period_key: str,
     dates_all: List[str],
@@ -6873,6 +7058,7 @@ def _run_local_causal_v2_parity(
     max_drawdown_pct = float(parameters.get("max_drawdown_pct", 15.0))
     max_daily_loss_pct = float(parameters.get("max_daily_loss_pct", 5.0))
     cooldown_days = int(parameters.get("cooldown_days", 5))
+    anti_whipsaw_guard = bool(parameters.get("anti_whipsaw_guard", True))
 
     max_exp_frac = max(0.05, min(1.0, max_exposure_pct / 100.0))
     pos_cap_frac = max(0.05, min(1.0, (float(max_position_pct) / 100.0) if max_position_pct is not None else 0.35))
@@ -6916,8 +7102,15 @@ def _run_local_causal_v2_parity(
     )
     clean_w_df = clean_w_df.where(active_df, 0.0)
 
+    if anti_whipsaw_guard:
+        l_micro_mult, l_chase_spike = _compute_causal_anti_whipsaw_signals_local(close_df, high_df, low_df)
+        adj_scores_mat = clean_w_df.to_numpy(dtype=float) * l_micro_mult
+    else:
+        l_chase_spike = np.zeros(clean_w_df.shape, dtype=bool)
+        adj_scores_mat = clean_w_df.to_numpy(dtype=float)
+
     target_w_mat = _waterfill_top_n_weights_local(
-        clean_w_df.to_numpy(dtype=float),
+        adj_scores_mat,
         top_n=top_n,
         max_exposure_frac=max_exp_frac,
         max_position_frac=pos_cap_frac,
@@ -6972,7 +7165,17 @@ def _run_local_causal_v2_parity(
             drifted_w = held_w.copy()
 
         if (t - start_sim_idx) % rebalance_days == 0:
-            next_w = target_w_mat[t].copy()
+            if anti_whipsaw_guard:
+                next_w = _apply_anti_whipsaw_rebalance_step_local(
+                    adj_scores_mat[t],
+                    drifted_w,
+                    l_chase_spike[t],
+                    top_n=top_n,
+                    max_exposure_frac=max_exp_frac,
+                    max_position_frac=pos_cap_frac,
+                )
+            else:
+                next_w = target_w_mat[t].copy()
         else:
             next_w = drifted_w.copy()
 
@@ -7051,6 +7254,7 @@ def _run_local_causal_v2_parity(
             "daily_loss_breach_count": int(daily_loss_breach_count),
             "max_daily_loss_pct": float(max_daily_loss_pct),
             "de_risking_mode": "causal_next_bar",
+            "anti_whipsaw_guard": bool(anti_whipsaw_guard),
         }
     )
     out["execution_audit"] = base_audit

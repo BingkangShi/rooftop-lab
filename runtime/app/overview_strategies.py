@@ -376,14 +376,24 @@ def get_symbol_trading_session(
     if not clean_syms:
         clean_syms = ['510300']
 
+    from . import market_sessions
+
     cn_holiday_checked = False
     cn_is_holiday = False
+    cn_holiday_reason = ''
 
-    def _check_cn_holiday() -> bool:
-        nonlocal cn_holiday_checked, cn_is_holiday
+    def _check_cn_holiday() -> tuple[bool, str]:
+        nonlocal cn_holiday_checked, cn_is_holiday, cn_holiday_reason
         if cn_holiday_checked:
-            return cn_is_holiday
+            return cn_is_holiday, cn_holiday_reason
         cn_holiday_checked = True
+        # 1. Authoritative fail-closed exchange calendar (covers 2026 & 2027 CN statutory holidays)
+        is_td_ms, reason_ms = market_sessions.is_trading_day('CN', now_cn.date())
+        if not is_td_ms:
+            cn_is_holiday = True
+            cn_holiday_reason = reason_ms
+            return cn_is_holiday, cn_holiday_reason
+        # 2. Strict intersection with SQLite trading_calendar (if populated and explicitly marks closed)
         if conn is not None:
             try:
                 has_cal = conn.execute(
@@ -396,9 +406,10 @@ def get_symbol_trading_session(
                     ).fetchone()
                     if cal_row is not None and int(cal_row[0] or 0) == 0:
                         cn_is_holiday = True
+                        cn_holiday_reason = 'SQLITE_CALENDAR_CLOSED'
             except Exception:
                 pass
-        return cn_is_holiday
+        return cn_is_holiday, cn_holiday_reason
 
     per_symbol: list[dict] = []
     for raw_sym in clean_syms:
@@ -408,45 +419,64 @@ def get_symbol_trading_session(
             per_symbol.append({
                 'market': 'CRYPTO',
                 'is_open': True,
+                'is_holiday': False,
                 'session_label': '加密货币 7×24小时',
                 'session_end_dt': end_dt,
                 'has_ended_today': now_cn >= end_dt,
             })
         elif s.startswith(('HK.', 'HKI.', 'HKEX.')) or s.endswith('.HK'):
-            is_wd = now_cn.weekday() < 5
+            hk_is_td, hk_reason = market_sessions.is_trading_day('HK', now_cn.date())
+            is_half_day = today_iso in market_sessions.HK_HALF_DAYS
             t = (now_cn.hour, now_cn.minute, now_cn.second)
-            in_window = ((9, 30, 0) <= t <= (12, 0, 0)) or ((13, 0, 0) <= t < (16, 0, 0))
-            end_dt = now_cn.replace(hour=16, minute=0, second=0, microsecond=0)
+            if is_half_day:
+                in_window = (9, 30, 0) <= t < (12, 0, 0)
+                end_dt = now_cn.replace(hour=12, minute=0, second=0, microsecond=0)
+                lbl = '港股半日市 09:30-12:00'
+            else:
+                in_window = ((9, 30, 0) <= t <= (12, 0, 0)) or ((13, 0, 0) <= t < (16, 0, 0))
+                end_dt = now_cn.replace(hour=16, minute=0, second=0, microsecond=0)
+                lbl = '港股交易日 09:30-12:00 / 13:00-16:00'
             per_symbol.append({
                 'market': 'HK',
-                'is_open': bool(is_wd and in_window),
-                'session_label': '港股交易日 09:30-12:00 / 13:00-16:00',
+                'is_open': bool(hk_is_td and in_window),
+                'is_holiday': not hk_is_td,
+                'holiday_reason': '' if hk_is_td else hk_reason,
+                'session_label': f'港股休市 ({hk_reason})' if not hk_is_td else lbl,
                 'session_end_dt': end_dt,
-                'has_ended_today': (not is_wd) or (now_cn >= end_dt),
+                'has_ended_today': (not hk_is_td) or (now_cn >= end_dt),
             })
         elif s.startswith(('US.', 'USI.', 'NYSE.', 'NASDAQ.')) or s.endswith('.US'):
             now_et = _to_us_eastern(now_cn)
-            is_us_wd = now_et.weekday() < 5
+            us_today_iso = now_et.strftime('%Y-%m-%d')
+            us_is_td, us_reason = market_sessions.is_trading_day('US', now_et.date())
+            is_early_close = us_today_iso in market_sessions.US_HALF_DAYS
+            close_h = 13 if is_early_close else 16
             t_et = (now_et.hour, now_et.minute, now_et.second)
-            in_window = (9, 30, 0) <= t_et < (16, 0, 0)
-            et_end = now_et.replace(hour=16, minute=0, second=0, microsecond=0)
+            in_window = (9, 30, 0) <= t_et < (close_h, 0, 0)
+            et_end = now_et.replace(hour=close_h, minute=0, second=0, microsecond=0)
             end_dt = et_end.astimezone(CN_TZ)
+            lbl = f'美股交易日 09:30-{close_h:02d}:00 (美东)'
             per_symbol.append({
                 'market': 'US',
-                'is_open': bool(is_us_wd and in_window),
-                'session_label': '美股交易日 09:30-16:00 (美东)',
+                'is_open': bool(us_is_td and in_window),
+                'is_holiday': not us_is_td,
+                'holiday_reason': '' if us_is_td else us_reason,
+                'session_label': f'美股休市 ({us_reason})' if not us_is_td else lbl,
                 'session_end_dt': end_dt,
-                'has_ended_today': (not is_us_wd) or (now_et >= et_end),
+                'has_ended_today': (not us_is_td) or (now_et >= et_end),
             })
         else:
-            is_td = (now_cn.weekday() < 5) and (not _check_cn_holiday())
+            cn_hol, cn_reason = _check_cn_holiday()
+            is_td = (now_cn.weekday() < 5) and (not cn_hol)
             t = (now_cn.hour, now_cn.minute, now_cn.second)
             in_window = ((9, 30, 0) <= t <= (11, 30, 0)) or ((13, 0, 0) <= t < (15, 0, 0))
             end_dt = now_cn.replace(hour=15, minute=0, second=0, microsecond=0)
             per_symbol.append({
                 'market': 'CN',
                 'is_open': bool(is_td and in_window),
-                'session_label': 'A股交易日 09:30-11:30 / 13:00-15:00',
+                'is_holiday': not is_td,
+                'holiday_reason': '' if is_td else (cn_reason or 'WEEKEND'),
+                'session_label': f'A股休市 ({cn_reason or "WEEKEND"})' if not is_td else 'A股交易日 09:30-11:30 / 13:00-15:00',
                 'session_end_dt': end_dt,
                 'has_ended_today': (not is_td) or (now_cn >= end_dt),
             })
@@ -1221,23 +1251,30 @@ def _load_watch_manifest_defaults(strategy_id: str, relative_path: str = '') -> 
                         manifest_defaults.update(m_obj['tuned_params'])
                     if isinstance(m_obj.get('recommended_params'), dict):
                         manifest_defaults.update(m_obj['recommended_params'])
+                    if m_obj.get('optimization_objective'):
+                        manifest_defaults['_optimization_objective'] = m_obj.get('optimization_objective')
                     if manifest_defaults:
                         break
         except Exception:
             continue
 
-    if not manifest_defaults:
-        try:
-            from . import skill_backtest
-            t_meta = skill_backtest._resolve_strategy_tuned_metadata({'strategy_id': strategy_id})
+    try:
+        from . import skill_backtest
+        t_meta = skill_backtest._resolve_strategy_tuned_metadata({'strategy_id': strategy_id})
+        is_newer_v3 = (
+            t_meta.get('tuning_status') == 'anti_whipsaw_tuned'
+            or t_meta.get('optimization_objective') == 'anti_whipsaw_net_return_v3'
+        )
+        if (not manifest_defaults) or (is_newer_v3 and manifest_defaults.get('_optimization_objective') != 'anti_whipsaw_net_return_v3'):
             if isinstance(t_meta.get('execution_policy'), dict):
                 manifest_defaults.update(t_meta['execution_policy'])
             if isinstance(t_meta.get('tuned_params'), dict):
                 manifest_defaults.update(t_meta['tuned_params'])
             if isinstance(t_meta.get('recommended_params'), dict):
                 manifest_defaults.update(t_meta['recommended_params'])
-        except Exception:
-            pass
+    except Exception:
+        pass
+    manifest_defaults.pop('_optimization_objective', None)
     return manifest_defaults
 
 
@@ -2558,11 +2595,63 @@ def compute_watch_strategy_signal(
                 'ma', close_df, high_df, low_df, vol_df, max_gross_exposure=max_exp_frac
             )
 
-        last_row = weights_df.iloc[-1].fillna(0.0).clip(lower=0.0)
+        raw_last_row = weights_df.iloc[-1].fillna(0.0).clip(lower=0.0)
+        cur_qty_map = {str(p['symbol']): int(p.get('quantity') or 0) for p in cur_positions if p.get('symbol')}
+        cur_weight_map: dict[str, float] = {}
+        for sym_k, q_k in cur_qty_map.items():
+            px_k = live_prices.get(sym_k, 0.0)
+            if q_k > 0 and px_k > 0 and live_equity > 0:
+                cur_weight_map[sym_k] = (q_k * px_k) / live_equity
+
+        # Strictly causal Anti-Whipsaw & Anti-Chase Guard (100% parity with backtest engine):
+        # 1) Penalize sawtooth / long-wick / negative-AC1 K-line microstructure (<= t)
+        # 2) Block vertical chase spikes on NEW/ADD entries while keeping already-held winners
+        # 3) Apply rank hysteresis (keep_rank) + 12% weight deadband to prevent T0 whipsaw churn
+        anti_whipsaw_enabled = bool(watch_config.get('anti_whipsaw_guard', True))
+        anti_whipsaw_blocked: list[dict[str, Any]] = []
+        micro_mult_map: dict[str, float] = {}
+        chase_spike_map: dict[str, bool] = {}
+
+        if anti_whipsaw_enabled and len(close_df) >= 5:
+            try:
+                from .skill_backtest import _compute_causal_anti_whipsaw_signals_local
+                _aw_mult, _aw_spike = _compute_causal_anti_whipsaw_signals_local(close_df, high_df, low_df)
+                _last_mult = _aw_mult[-1]
+                _last_spike = _aw_spike[-1]
+                _c_last = close_df.iloc[-1]
+                _c_prev1 = close_df.iloc[-2] if len(close_df) >= 2 else _c_last
+                _c_prev3 = close_df.iloc[-4] if len(close_df) >= 4 else _c_prev1
+                for ci, col_sym in enumerate(close_df.columns):
+                    s_key = str(col_sym)
+                    m_val = float(_last_mult[ci]) if np.isfinite(_last_mult[ci]) else 1.0
+                    micro_mult_map[s_key] = round(m_val, 4)
+                    is_sp = bool(_last_spike[ci])
+                    chase_spike_map[s_key] = is_sp
+                    if is_sp and float(raw_last_row.get(col_sym, 0.0)) >= 0.02 and cur_qty_map.get(s_key, 0) <= 0:
+                        r1_v = (float(_c_last.iloc[ci]) / float(_c_prev1.iloc[ci]) - 1.0) * 100.0 if float(_c_prev1.iloc[ci]) > 0 else 0.0
+                        r3_v = (float(_c_last.iloc[ci]) / float(_c_prev3.iloc[ci]) - 1.0) * 100.0 if float(_c_prev3.iloc[ci]) > 0 else 0.0
+                        anti_whipsaw_blocked.append({
+                            'symbol': s_key,
+                            'name': _clean_asset_display_name(s_key, names.get(s_key, s_key)),
+                            'ret_1d_pct': round(r1_v, 2),
+                            'ret_3d_pct': round(r3_v, 2),
+                            'micro_mult': round(m_val, 3),
+                            'reason': 'ANTI_CHASE_SPIKE_BLOCKED',
+                        })
+            except Exception:
+                pass
+
+        last_row = raw_last_row.copy()
+        if micro_mult_map:
+            for col_sym in last_row.index:
+                s_key = str(col_sym)
+                if s_key in micro_mult_map:
+                    last_row.loc[col_sym] = float(last_row.loc[col_sym]) * float(micro_mult_map[s_key])
+
         raw_positive = [
             (str(sym), float(w))
             for sym, w in last_row.sort_values(ascending=False).items()
-            if float(w) >= 0.02 and str(sym) not in forced_sell_syms and live_prices.get(str(sym), 0) > 0
+            if float(w) >= 0.015 and str(sym) not in forced_sell_syms and live_prices.get(str(sym), 0) > 0
         ]
         # Filter to symbols whose 100-share lot fits inside the user's capital
         max_single_lot = live_equity * (0.48 if len(raw_positive) > 1 else max_exp_frac)
@@ -2576,8 +2665,36 @@ def compute_watch_strategy_signal(
                 if (live_prices[sym] * 100.0 * (1.0 + fee_bps / 10000.0)) <= live_equity * min(0.98, max_exp_frac)
             ]
 
-        # Respect user's `top_n` if set; NEVER arbitrarily hardcode 4 when unlimited!
-        selected_targets = affordable[:top_n] if top_n is not None else affordable
+        # Respect user's `top_n` with Rank Hysteresis + Anti-Chase Gate (never initiate NEW buy on vertical spike!)
+        if anti_whipsaw_enabled:
+            if top_n is not None and top_n > 0:
+                keep_rank = max(int(math.ceil(top_n * 2.5)), int(top_n) + 3)
+                kept_held = [
+                    (sym, w) for idx_r, (sym, w) in enumerate(affordable)
+                    if cur_qty_map.get(sym, 0) > 0 and idx_r < keep_rank
+                ][:top_n]
+                selected_targets = list(kept_held)
+                sel_syms = {s for s, _ in selected_targets}
+                for sym, w in affordable:
+                    if len(selected_targets) >= top_n:
+                        break
+                    if sym in sel_syms:
+                        continue
+                    if chase_spike_map.get(sym, False):
+                        continue  # Anti-Chase Gate: skip vertical spikes for NEW entries
+                    selected_targets.append((sym, w))
+                    sel_syms.add(sym)
+            else:
+                selected_targets = [
+                    (sym, w) for sym, w in affordable
+                    if (cur_qty_map.get(sym, 0) > 0) or (not chase_spike_map.get(sym, False))
+                ]
+            if not selected_targets:
+                # Preserve existing positive-score holdings instead of panic-liquidating
+                selected_targets = [(sym, w) for sym, w in affordable if cur_qty_map.get(sym, 0) > 0]
+        else:
+            selected_targets = affordable[:top_n] if top_n is not None else affordable
+
         raw_total_w = sum(float(w) for _, w in last_row.items() if float(w) > 0)
         effective_gross_cap = max_exp_frac
         if account_derisk_sell_ratio > 0:
@@ -2590,15 +2707,25 @@ def compute_watch_strategy_signal(
         if sub_sum > 1e-8 and desired_gross > 0:
             for sym, w in selected_targets:
                 tw = min(pos_cap_frac, (w / sub_sum) * desired_gross)
-                target_weights[sym] = round(tw, 4)
+                if anti_whipsaw_enabled and cur_qty_map.get(sym, 0) > 0:
+                    cw = cur_weight_map.get(sym, 0.0)
+                    # Anti-chase on ADD-ON legs: keep held winner, never chase-add on a vertical spike
+                    if chase_spike_map.get(sym, False) and tw > cw:
+                        tw = cw
+                    # 12% weight deadband on minor tweaks when no risk trigger fired
+                    if (not risk_triggered) and abs(tw - cw) < 0.12:
+                        tw = cw
+                target_weights[sym] = round(min(pos_cap_frac, max(0.0, tw)), 4)
 
-        cur_qty_map = {str(p['symbol']): int(p.get('quantity') or 0) for p in cur_positions if p.get('symbol')}
         target_qty_map: dict[str, int] = {}
         for sym, tw in target_weights.items():
             px = live_prices.get(sym, 0.0)
             lot_cost = px * 100.0 * (1.0 + fee_bps / 10000.0)
             if lot_cost > 0:
-                target_qty_map[sym] = int((live_equity * tw) // lot_cost) * 100
+                if anti_whipsaw_enabled and (not risk_triggered) and cur_qty_map.get(sym, 0) > 0 and abs(tw - cur_weight_map.get(sym, 0.0)) < 0.12:
+                    target_qty_map[sym] = cur_qty_map[sym]
+                else:
+                    target_qty_map[sym] = int((live_equity * tw) // lot_cost) * 100
 
         # Honor take-profit 65% trim even on regular rebalance bars
         for tp_sym, trim_q in take_profit_trim_map.items():
@@ -2670,6 +2797,10 @@ def compute_watch_strategy_signal(
                 'execution_timing': execution_timing,
                 'today_volumes': today_volumes_used,
                 'state_updates': state_updates,
+                'anti_whipsaw_audit': {
+                    'enabled': anti_whipsaw_enabled,
+                    'blocked_chase_candidates': anti_whipsaw_blocked,
+                },
             }
 
         # When positions already exist and no risk trigger fired, require meaningful portfolio turnover (>= 8% equity or >= ¥600)
@@ -2720,6 +2851,10 @@ def compute_watch_strategy_signal(
             'today_volumes': today_volumes_used,
             't1_locked_symbols': {k: v for k, v in t1_locked_map.items() if v > 0},
             'state_updates': state_updates,
+            'anti_whipsaw_audit': {
+                'enabled': anti_whipsaw_enabled,
+                'blocked_chase_candidates': anti_whipsaw_blocked,
+            },
         }
     finally:
         if own:
@@ -2976,6 +3111,26 @@ def evaluate_watch_strategies_and_notify(
                     'strategy_id': sid,
                     'reason': 'OUTSIDE_TRADING_HOURS',
                     'trading_session': sess['session_label'],
+                })
+                continue
+
+            # Extra fail-closed guard against unannounced exchange closures / holiday stale quotes:
+            # if the computed signal has no market data from today_cn at all, never fire a routine rebalance alert.
+            sig_as_of = str(sig_res.get('as_of_date') or '')[:10]
+            has_today_vols = bool(sig_res.get('today_volumes'))
+            if (
+                not force
+                and not sig_res.get('stop_loss_triggered')
+                and not sig_res.get('risk_triggered')
+                and sig_as_of
+                and sig_as_of < today_cn
+                and not has_today_vols
+            ):
+                skipped.append({
+                    'strategy_id': sid,
+                    'reason': 'STALE_MARKET_DATA_NON_TRADING_DAY',
+                    'as_of_date': sig_as_of,
+                    'trade_date': today_cn,
                 })
                 continue
 

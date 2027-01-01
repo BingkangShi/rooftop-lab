@@ -2067,6 +2067,14 @@ function bindNavigation() {
   });
 
   window.addEventListener('message', event => {
+    if (event.data?.type === 'rooftop-lab:ping') {
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'rooftop-lab:ready' }, '*');
+        }
+      } catch (_) {}
+      return;
+    }
     if (event.data?.type === 'rooftop-lab:navigate-settings') {
       const targetView = event.data.view || 'userinfo';
       const navCtx = { ...(event.data.context || {}), ...(event.data.section ? { section: event.data.section } : {}) };
@@ -2081,6 +2089,10 @@ function bindNavigation() {
     if (event.data?.type === 'rooftop:portfolio-invalidated') { handlePortfolioInvalidation(event); return; }
     if (event.data?.type === 'rooftop:navigate') window.navigateWorkspace(event.data.route, event.data.context);
   });
+
+  if (window.parent && window.parent !== window) {
+    try { window.parent.postMessage({ type: 'rooftop-lab:ready' }, '*'); } catch (_) {}
+  }
 
   document.querySelectorAll('.top-nav-pills .nav-item, #standaloneTopStrip .nav-item').forEach(button => {
     button.onclick = () => activateExtension(button.dataset.view);
